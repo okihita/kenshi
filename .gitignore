@@ -1,0 +1,23 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors / IDEs
+.idea/
+.vscode/
+*.swp
+
+# Environment
+.env
+.env.*
+
+# Go
+backend/bin/
+*.exe
+*.test
+
+# Node
+node_modules/
+
+# Tooling
+.commandcode/
