@@ -238,8 +238,14 @@ shadcn's `InputGroup` send button (see §5).
   activity log, plus quick questions. Closed-month logic compares against the last closed month; the running month
   is flagged `berjalan`.
 - **AI Box:** two columns — intake (file dropzone or paste editor with three sample chips) and agent (two stat
-  tiles, four step rows with `StatusMark`, run button, mint result panel). Documents open a drawer with parsed rows
-  and `raw` quotes. Table headers are numbered columns; statuses: Belum diproses / Cocok / Dokumen / Bank.
+  tiles, four step rows with `StatusMark`, run button, mint result panel). Documents sit in a paginated library
+  (6 / 12 / 24 per page, default 6) with a search field (`Cari nama, ID, atau jenis…`, multi-token, clear button
+  + Esc), kind filter with counts, newest/oldest/name sort, a range line (`Menampilkan 1–6 dari 25 dokumen`) with
+  `aria-live`, accessible `Prev / 1…N / Next` pagination (ellipsis beyond 7 pages) and a distinct filtered-empty
+  state with `Hapus filter`. Rows are 57px single-line metadata (`Kind · n baris · short date`, full date in
+  `title`; mono ID appears only at 2xl); the open document drawer is deep-linkable via `?doc=DOC-…` and the
+  library view is mirrored in `docQ / docKind / docSort / docPer / docPage`. Documents open a drawer with parsed
+  rows and `raw` quotes. Table headers are numbered columns; statuses: Belum diproses / Cocok / Dokumen / Bank.
 - **Persetujuan:** header "Persetujuan" with one factual sentence explaining the approval + 24h reversal rule, a
   compact rules bar ("Otomatis jika nominal ≤ Rp… dan keyakinan ≥ 90%", "Ubah aturan", pending count & total,
   reversible count), underline tabs, then draft cards in two panes: evidence (ID chip, date, reasoning box labelled

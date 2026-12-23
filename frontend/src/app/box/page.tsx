@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
 import {
@@ -14,6 +14,11 @@ import {
   Kicker,
   PageHeader,
   SectionTitle,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
   Textarea,
   buttonStyles,
@@ -22,14 +27,26 @@ import {
 import CountStat from "@/components/reactbits/CountStat";
 import RubberSegment from "@/components/reactbits/RubberSegment";
 import StatusMark from "@/components/reactbits/StatusMark";
+import { Pagination } from "@/components/Pagination";
 import { useToast } from "@/components/toast";
 import { notifyDataChanged, useApi } from "@/lib/hooks";
 import { formatDate, formatDateTime, formatIDR } from "@/lib/format";
 import { docKindTone, kindLabel } from "@/lib/labels";
+import {
+  DEFAULT_DOC_PAGE_SIZE,
+  DOC_PAGE_SIZES,
+  DOC_SORTS,
+  DOC_SORT_LABELS,
+  documentKinds,
+  sliceDocuments,
+  type DocPageSize,
+  type DocSort,
+} from "@/lib/documents";
 import { sendJSON, uploadFile } from "@/lib/api";
 import type { Document, IngestResult, Overview, RunResult, SourceItem } from "@/lib/api";
 
 const ACCEPT = ".csv,.txt,.json,text/csv,text/plain,application/json";
+const NO_DOCUMENTS: Document[] = [];
 
 const SAMPLES: Array<{ label: string; filename: string; hint: string; content: string }> = [
   {
@@ -88,14 +105,128 @@ export default function BoxPage() {
   const [running, setRunning] = useState(false);
   const [stage, setStage] = useState(0);
   const [runResult, setRunResult] = useState<RunResult | null>(null);
-  const [docDetail, setDocDetail] = useState<Document | null>(null);
+
+  // Document library: search, kind filter, sort, pagination and open document
+  // are reflected in the URL (?docQ=…&docKind=…&docSort=…&docPage=…&docPer=…&doc=DOC-…)
+  // so a reload / shared link restores the exact view.
+  const [docQuery, setDocQuery] = useState("");
+  const [docKind, setDocKind] = useState("all");
+  const [docSort, setDocSort] = useState<DocSort>("newest");
+  const [docPage, setDocPage] = useState(1);
+  const [docPer, setDocPer] = useState<DocPageSize>(DEFAULT_DOC_PAGE_SIZE);
+  const [docDetailId, setDocDetailId] = useState<string | null>(null);
+  const [docUrlRestored, setDocUrlRestored] = useState(false);
+  const docSearchRef = useRef<HTMLInputElement>(null);
 
   const overview = overviewApi.data;
   const unprocessed = overview?.unprocessed_items ?? 0;
   const pending = overview?.pending_count ?? 0;
-  const documents = docsApi.data?.documents ?? [];
+  const documents = useMemo(() => docsApi.data?.documents ?? NO_DOCUMENTS, [docsApi.data]);
   const items = itemsApi.data?.items ?? [];
+  const docKinds = useMemo(() => documentKinds(documents), [documents]);
+  // Keep a restored kind until the documents arrive, then fall back to "all"
+  // if it no longer exists (e.g. stale shared link after a demo reset).
+  const activeDocKind =
+    docKind === "all" || docKinds.length === 0 || docKinds.some((k) => k.kind === docKind) ? docKind : "all";
+  const docLibrary = useMemo(
+    () =>
+      sliceDocuments(documents, {
+        query: docQuery,
+        kind: activeDocKind,
+        sort: docSort,
+        page: docPage,
+        pageSize: docPer,
+      }),
+    [documents, docQuery, activeDocKind, docSort, docPage, docPer],
+  );
+  const hasDocFilters = docQuery.trim() !== "" || activeDocKind !== "all";
+  const docDetail = docDetailId ? (documents.find((d) => d.id === docDetailId) ?? null) : null;
   const docItems = docDetail ? items.filter((it) => it.document_id === docDetail.id) : [];
+
+  // Restore the library view from the URL after mount (localStorage-safe timer,
+  // same pattern as other client-only restores; SSR keeps the defaults).
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      const params = new URLSearchParams(window.location.search);
+      const query = params.get("docQ");
+      if (query) setDocQuery(query);
+      const kind = params.get("docKind");
+      if (kind) setDocKind(kind);
+      const sort = params.get("docSort");
+      if (sort && (DOC_SORTS as readonly string[]).includes(sort)) setDocSort(sort as DocSort);
+      const per = Number(params.get("docPer"));
+      if ((DOC_PAGE_SIZES as readonly number[]).includes(per)) setDocPer(per as DocPageSize);
+      const page = Number(params.get("docPage"));
+      if (Number.isFinite(page) && page >= 1) setDocPage(Math.trunc(page));
+      const doc = params.get("doc");
+      if (doc) setDocDetailId(doc);
+      setDocUrlRestored(true);
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  // Keep the page state in range when filtering shrinks the result set or a
+  // deep-linked page is past the last page.
+  useEffect(() => {
+    if (!docUrlRestored || !docsApi.data || docPage === docLibrary.page) return;
+    const id = window.setTimeout(() => setDocPage(docLibrary.page), 0);
+    return () => window.clearTimeout(id);
+  }, [docUrlRestored, docsApi.data, docPage, docLibrary.page]);
+
+  // A stale ?doc= id (after a reset, say) shouldn't keep an empty drawer linked.
+  useEffect(() => {
+    if (!docUrlRestored || !docsApi.data || !docDetailId) return;
+    if (documents.some((d) => d.id === docDetailId)) return;
+    const id = window.setTimeout(() => setDocDetailId(null), 0);
+    return () => window.clearTimeout(id);
+  }, [docUrlRestored, docsApi.data, docDetailId, documents]);
+
+  // Mirror the library state into the URL (replaceState keeps Next's router
+  // state and avoids polluting history while typing / paging).
+  useEffect(() => {
+    if (!docUrlRestored || !docsApi.data) return;
+    const params = new URLSearchParams(window.location.search);
+    const query = docQuery.trim();
+    if (query) params.set("docQ", query);
+    else params.delete("docQ");
+    if (activeDocKind !== "all") params.set("docKind", activeDocKind);
+    else params.delete("docKind");
+    if (docSort !== "newest") params.set("docSort", docSort);
+    else params.delete("docSort");
+    if (docPer !== DEFAULT_DOC_PAGE_SIZE) params.set("docPer", String(docPer));
+    else params.delete("docPer");
+    if (docLibrary.page > 1) params.set("docPage", String(docLibrary.page));
+    else params.delete("docPage");
+    if (docDetailId) params.set("doc", docDetailId);
+    else params.delete("doc");
+    const qs = params.toString();
+    const next = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (next !== current) window.history.replaceState(window.history.state, "", next);
+  }, [docUrlRestored, docsApi.data, docQuery, activeDocKind, docSort, docPer, docLibrary.page, docDetailId]);
+
+  const changeDocQuery = (value: string) => {
+    setDocQuery(value);
+    setDocPage(1);
+  };
+  const changeDocKind = (value: string) => {
+    setDocKind(value);
+    setDocPage(1);
+  };
+  const changeDocSort = (value: string) => {
+    if ((DOC_SORTS as readonly string[]).includes(value)) setDocSort(value as DocSort);
+    setDocPage(1);
+  };
+  const changeDocPer = (value: string) => {
+    const size = Number(value);
+    if ((DOC_PAGE_SIZES as readonly number[]).includes(size)) setDocPer(size as DocPageSize);
+    setDocPage(1);
+  };
+  const resetDocFilters = () => {
+    setDocQuery("");
+    setDocKind("all");
+    setDocPage(1);
+  };
 
   const ingestFile = async (file: File) => {
     setIngesting(true);
@@ -107,6 +238,12 @@ export default function BoxPage() {
         description: `${res.document.filename} · ${res.items.length} baris siap diproses.`,
       });
       setRunResult(null);
+      // Make the newly ingested document visible immediately: newest first,
+      // page 1, with any search/kind filter cleared.
+      setDocQuery("");
+      setDocKind("all");
+      setDocSort("newest");
+      setDocPage(1);
       notifyDataChanged();
     } catch (e) {
       toast.push({
@@ -132,6 +269,10 @@ export default function BoxPage() {
       setFilename("");
       setContent("");
       setRunResult(null);
+      setDocQuery("");
+      setDocKind("all");
+      setDocSort("newest");
+      setDocPage(1);
       notifyDataChanged();
     } catch (e) {
       toast.push({
@@ -490,55 +631,212 @@ export default function BoxPage() {
         {/* ----------------------------------------------------- Documents */}
         <Card className="col-span-12 p-5 sm:p-6 xl:col-span-5">
           <SectionTitle
-            aside={<Badge tone="neutral">{documents.length} dokumen</Badge>}
+            aside={
+              <Badge tone="neutral">
+                {hasDocFilters && documents.length > 0
+                  ? `${docLibrary.total} dari ${documents.length} dokumen`
+                  : `${documents.length} dokumen`}
+              </Badge>
+            }
           >
             Dokumen di AI Box
           </SectionTitle>
           {docsApi.error ? (
             <ErrorBox message={docsApi.error} onRetry={docsApi.reload} />
-          ) : docsApi.loading && !docsApi.data ? (
+          ) : !docUrlRestored || (docsApi.loading && !docsApi.data) ? (
             <div className="mt-4 space-y-2.5">
-              {[0, 1, 2, 3].map((i) => (
+              {[0, 1, 2, 3, 4, 5].map((i) => (
                 <Skeleton key={i} className="h-[54px] rounded-lg" />
               ))}
             </div>
           ) : documents.length === 0 ? (
-            <EmptyState className="mt-4 border-0 bg-transparent py-8" title="Belum ada dokumen" description="Unggah file pertama Anda di sebelah kiri." />
+            <EmptyState
+              className="mt-4 border-0 bg-transparent py-8"
+              title="Belum ada dokumen"
+              description="Unggah file pertama Anda di sebelah kiri."
+            />
           ) : (
-            <ul className="mt-2 max-h-[420px] divide-y divide-line overflow-y-auto pr-1">
-              {documents.map((d) => (
-                <li key={d.id}>
-                  <button
-                    type="button"
-                    onClick={() => setDocDetail(d)}
-                    className="group flex w-full cursor-pointer items-center gap-3 rounded-md px-1 py-2.5 text-left transition-colors hover:bg-paper/70"
-                  >
-                    <span
-                      className={cx(
-                        "flex h-9 w-9 shrink-0 items-center justify-center rounded-md border",
-                        docKindTone(d.kind) === "sky"
-                          ? "border-sky-line bg-sky-soft text-sky-ink"
-                          : docKindTone(d.kind) === "violet"
-                            ? "border-violet-line bg-violet-soft text-violet-ink"
-                            : docKindTone(d.kind) === "amber"
-                              ? "border-amber-line bg-amber-soft text-amber-ink"
-                              : "border-line bg-paper text-ink-soft",
-                      )}
+            <>
+              <div className="mt-3 space-y-2">
+                <div className="relative">
+                  <label htmlFor="doc-search" className="sr-only">
+                    Cari dokumen
+                  </label>
+                  <Icon
+                    name="search"
+                    className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+                  />
+                  <Input
+                    ref={docSearchRef}
+                    id="doc-search"
+                    type="search"
+                    value={docQuery}
+                    onChange={(e) => changeDocQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape" && docQuery) {
+                        e.preventDefault();
+                        changeDocQuery("");
+                      }
+                    }}
+                    placeholder="Cari nama, ID, atau jenis…"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="h-9 pl-8 pr-8 text-[12.5px] placeholder:text-[12px] [&::-webkit-search-cancel-button]:hidden"
+                  />
+                  {docQuery ? (
+                    <button
+                      type="button"
+                      aria-label="Hapus pencarian dokumen"
+                      title="Hapus pencarian"
+                      onClick={() => {
+                        changeDocQuery("");
+                        docSearchRef.current?.focus();
+                      }}
+                      className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-paper hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35"
                     >
-                      <Icon name={d.kind === "bank_statement" ? "bank" : d.kind === "sales_invoice" ? "receipt" : "file-text"} className="h-4 w-4" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-mono text-[12px] font-medium text-ink">{d.filename}</span>
-                      <span className="mt-0.5 block text-[11.5px] text-muted">
-                        {kindLabel(d.kind)} · {d.item_count} baris · {formatDateTime(d.uploaded_at)}
-                      </span>
-                    </span>
-                    <span className="hidden font-mono text-[10.5px] text-muted sm:inline">{d.id}</span>
-                    <Icon name="chevron-right" className="h-4 w-4 shrink-0 text-muted/40 transition group-hover:text-forest" />
-                  </button>
-                </li>
-              ))}
-            </ul>
+                      <Icon name="x" className="h-3.5 w-3.5" />
+                    </button>
+                  ) : null}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <Select value={activeDocKind} onValueChange={changeDocKind}>
+                    <SelectTrigger
+                      size="sm"
+                      aria-label="Filter jenis dokumen"
+                      className="h-9 min-w-0 px-2.5 text-[12px]"
+                    >
+                      <SelectValue placeholder="Semua jenis" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua jenis</SelectItem>
+                      {docKinds.map((k) => (
+                        <SelectItem key={k.kind} value={k.kind}>
+                          {k.label} ({k.count})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select value={docSort} onValueChange={changeDocSort}>
+                    <SelectTrigger size="sm" aria-label="Urutkan dokumen" className="h-9 min-w-0 px-2.5 text-[12px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {DOC_SORTS.map((sort) => (
+                        <SelectItem key={sort} value={sort}>
+                          {DOC_SORT_LABELS[sort]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              {docLibrary.total === 0 ? (
+                <EmptyState
+                  className="mt-3 border-0 bg-transparent py-8"
+                  icon="search"
+                  title="Tidak ada dokumen yang cocok"
+                  description="Ubah kata kunci atau hapus filter untuk melihat semua dokumen di AI Box."
+                  action={
+                    <Button variant="secondary" size="sm" onClick={resetDocFilters}>
+                      Hapus filter
+                    </Button>
+                  }
+                />
+              ) : (
+                <>
+                  <ul className="mt-2 divide-y divide-line" aria-label="Daftar dokumen di AI Box">
+                    {docLibrary.items.map((d) => (
+                      <li key={d.id}>
+                        <button
+                          type="button"
+                          onClick={() => setDocDetailId(d.id)}
+                          aria-label={`Buka dokumen ${d.filename}`}
+                          className={cx(
+                            "group flex w-full cursor-pointer items-center gap-3 rounded-md px-1 py-2.5 text-left transition-colors hover:bg-paper/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35",
+                            docDetailId === d.id && "bg-paper",
+                          )}
+                        >
+                          <span
+                            className={cx(
+                              "flex h-9 w-9 shrink-0 items-center justify-center rounded-md border",
+                              docKindTone(d.kind) === "sky"
+                                ? "border-sky-line bg-sky-soft text-sky-ink"
+                                : docKindTone(d.kind) === "violet"
+                                  ? "border-violet-line bg-violet-soft text-violet-ink"
+                                  : docKindTone(d.kind) === "amber"
+                                    ? "border-amber-line bg-amber-soft text-amber-ink"
+                                    : "border-line bg-paper text-ink-soft",
+                            )}
+                          >
+                            <Icon
+                              name={d.kind === "bank_statement" ? "bank" : d.kind === "sales_invoice" ? "receipt" : "file-text"}
+                              className="h-4 w-4"
+                            />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span
+                              className="block truncate font-mono text-[12px] font-medium text-ink"
+                              title={d.filename}
+                            >
+                              {d.filename}
+                            </span>
+                            <span
+                              className="mt-0.5 block truncate text-[11.5px] text-muted"
+                              title={`${kindLabel(d.kind)} · ${d.item_count} baris · ${formatDateTime(d.uploaded_at)}`}
+                            >
+                              {kindLabel(d.kind)} · {d.item_count} baris · {formatDate(d.uploaded_at)}
+                            </span>
+                          </span>
+                          <span className="hidden font-mono text-[10.5px] text-muted 2xl:inline">{d.id}</span>
+                          <Icon
+                            name="chevron-right"
+                            className="h-4 w-4 shrink-0 text-muted/40 transition group-hover:text-forest"
+                          />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="mt-3 border-t border-line pt-3">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                      <p
+                        aria-live="polite"
+                        data-slot="doc-range"
+                        className="text-[11.5px] leading-relaxed text-muted"
+                      >
+                        Menampilkan {docLibrary.start}–{docLibrary.end} dari {docLibrary.total} dokumen
+                      </p>
+                      {documents.length > DOC_PAGE_SIZES[0] ? (
+                        <Select value={String(docPer)} onValueChange={changeDocPer}>
+                          <SelectTrigger
+                            size="sm"
+                            aria-label="Dokumen per halaman"
+                            className="h-8 w-[124px] shrink-0 px-2 text-[11.5px]"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {DOC_PAGE_SIZES.map((size) => (
+                              <SelectItem key={size} value={String(size)}>
+                                {size} per halaman
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : null}
+                    </div>
+                    <Pagination
+                      page={docLibrary.page}
+                      pageCount={docLibrary.pageCount}
+                      onPageChange={setDocPage}
+                      label="Paginasi dokumen"
+                      className="mt-2.5"
+                    />
+                  </div>
+                </>
+              )}
+            </>
           )}
         </Card>
 
@@ -631,11 +929,11 @@ export default function BoxPage() {
 
       <Drawer
         open={docDetail !== null}
-        onClose={() => setDocDetail(null)}
+        onClose={() => setDocDetailId(null)}
         subtitle={docDetail ? `${docDetail.id} · ${kindLabel(docDetail.kind)}` : undefined}
         title={docDetail?.filename ?? ""}
         footer={
-          <Button variant="secondary" onClick={() => setDocDetail(null)}>
+          <Button variant="secondary" onClick={() => setDocDetailId(null)}>
             Tutup
           </Button>
         }
@@ -673,7 +971,7 @@ export default function BoxPage() {
                         ) : it.journal_id ? (
                           <Link
                             href="/review"
-                            onClick={() => setDocDetail(null)}
+                            onClick={() => setDocDetailId(null)}
                             className="font-mono text-[11px] font-semibold text-forest hover:underline"
                           >
                             {it.journal_id}

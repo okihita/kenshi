@@ -394,9 +394,10 @@ width):
 
 Runner: `npm test` → `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test --import ./test/register.mjs test/*.test.mts`
 (Node ≥22.18 native type stripping; zero dependencies). The loader (`test/register.mjs`) resolves `@/` and
-extensionless TS imports. 21 tests total: `test/assistant.test.mts` (12 tests over pure functions in
-`src/lib/assistant.ts`, the mock engine and chat snapshot), `test/system-diagram.test.mts` (2 tests) and
-`test/guide.test.mts` (7 tests for the Panduan resolver). Assistant coverage:
+extensionless TS imports. 26 tests total: `test/assistant.test.mts` (12 tests over pure functions in
+`src/lib/assistant.ts`, the mock engine and chat snapshot), `test/system-diagram.test.mts` (2 tests),
+`test/guide.test.mts` (7 tests for the Panduan resolver) and `test/documents.test.mts` (5 tests for the AI Box
+document library search/filter/sort/pagination helpers). Assistant coverage:
 
 1. `routeLabelForPath` / `contextLabelForContext` / `railVisibleForPath`: route labels, trailing slash,
    `/kepatuhan/tutup` before the `/kepatuhan` prefix, ledger tab labels, laporan `tax` → "Rekonsiliasi
