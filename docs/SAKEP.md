@@ -4,9 +4,9 @@ Scope: make Kenshi's UI prototype *SAK EP–compliant in function* (standards-aw
 assurance) while keeping the AI as a non-authoritative drafting layer and keeping default screens calm through
 progressive disclosure. Implemented mock-first; the Go API can adopt the same contracts later.
 
-**Status:** implemented end to end in the UI on `develop` (mock backend, seed v4). Verified with type-check,
-lint, production build and in-browser DOM flows at 1440 px and 390 px; no new screenshots were captured for this
-pass (the screenshots in `docs/screenshots/` predate the SAK EP screens).
+**Status:** implemented end to end in the UI, released as `v0.2.0-sak-ep` on `main` (merged from `develop`, mock
+backend, seed v4). Verified with type-check, lint, production build and in-browser DOM flows at 1440 px and 390 px;
+no new screenshots were captured for this pass (the screenshots in `docs/screenshots/` predate the SAK EP screens).
 
 > **SAK EP** = Standar Akuntansi Keuangan Entitas Privat (IFRS for SMEs adoption, effective 1 Jan 2025, replacing
 > SAK ETAP). SAK EMKM remains the lighter framework for micro/small/medium entities. SAK EP compliance belongs to
@@ -312,7 +312,7 @@ deleted after merge). No direct commits were made to `main`.
 | `feature/dashboard-compliance-strip` | Ringkasan level-1 compliance strip | merged |
 | `feature/mobile-compliance-nav` | Mobile bottom tabs lead with Laporan + Kepatuhan; expanded `Lainnya` sheet | merged |
 | `docs/sakep-documentation` | README, DESIGN, frontend README cross-links and verification notes | merged |
-| `release/v0.2.0` | Optional release merge to `main` / tag | not created in this pass |
+| `release/v0.2.0` | Release branch: frontend version 0.2.0, docs status update; merged to `main` with `--no-ff`, merged back to `develop`, tagged `v0.2.0-sak-ep` | merged + tagged |
 
 Each feature branch ran `npx tsc --noEmit`, `npm run lint` and `npm run build` where UI changed. Final repo-wide
 check: `make check` (Go + frontend). UI was verified from code and DOM-level browser checks at 1440 px, 1920 px and
