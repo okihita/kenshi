@@ -199,15 +199,17 @@ export default function SettingsPage() {
                   <SectionTitle>Data demo</SectionTitle>
                 </div>
                 <p className="mt-2 text-[13px] leading-relaxed text-muted">
-                  Prototipe ini berjalan sepenuhnya di browser Anda: {overview?.documents ?? 0} dokumen,{" "}
+                  Prototipe ini berjalan di browser Anda: {overview?.documents ?? 0} dokumen,{" "}
                   {overview?.journals ?? 0} jurnal, {overview?.pending_count ?? 0} draf menunggu. Semua perubahan tersimpan
-                  di <span className="font-mono text-[11.5px] text-ink-soft">localStorage</span> perangkat ini saja —
-                  tidak ada backend, tidak ada LLM, tidak ada data yang dikirim keluar.
+                  di <span className="font-mono text-[11.5px] text-ink-soft">localStorage</span> perangkat ini saja.
+                  Tanpa kunci LLM di server, tidak ada data yang dikirim keluar; jika <span className="font-mono text-[11.5px] text-ink-soft">KENSHI_LLM_API_KEY</span>{" "}
+                  dikonfigurasi, pertanyaan chat dan ringkasan buku besar dikirim ke penyedia AI (Command Code) untuk
+                  dirumuskan ulang — semua angka tetap dihitung lokal.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Badge tone="neutral" icon="shield">CV Kopi Lereng Merbabu · fiktif</Badge>
                   <Badge tone="neutral" icon="clock">6 bulan · Jun–Nov 2026</Badge>
-                  <Badge tone="neutral" icon="lock">Tanpa jaringan</Badge>
+                  <Badge tone="neutral" icon="lock">Data lokal</Badge>
                 </div>
               </div>
               <div className="shrink-0">

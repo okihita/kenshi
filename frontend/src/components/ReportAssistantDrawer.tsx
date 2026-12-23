@@ -32,6 +32,7 @@ import {
 } from "./shadcn/message-scroller";
 import { Spinner } from "./shadcn/spinner";
 import { sendJSON, type FinancialStatements, type ReportQuestionResult, type StatementId } from "@/lib/api";
+import { refineGroundedAnswer } from "@/lib/llm";
 
 type Citation = ReportQuestionResult["citations"][number];
 
@@ -43,6 +44,8 @@ interface ReportChatMessage {
   citations?: Citation[];
   disclaimer?: string;
   error?: boolean;
+  provider?: "commandcode";
+  model?: string;
 }
 
 const SUGGESTIONS = [
@@ -98,15 +101,23 @@ export default function ReportAssistantDrawer({
     setSending(true);
     try {
       const res = await sendJSON<ReportQuestionResult>("/api/compliance/ask", "POST", { question: q });
+      const refined = await refineGroundedAnswer({
+        mode: "report",
+        question: q,
+        official: res.answer,
+        details: { intent: res.intent, citations: res.citations, disclaimer: res.disclaimer },
+      });
       setMessages((prev) => [
         ...prev,
         {
           id: nextId.current++,
           role: "assistant",
-          text: res.answer,
+          text: refined?.answer ?? res.answer,
           intent: res.intent,
           citations: res.citations,
           disclaimer: res.disclaimer,
+          provider: refined?.provider,
+          model: refined?.model,
         },
       ]);
     } catch (e) {
@@ -186,6 +197,17 @@ export default function ReportAssistantDrawer({
                               <span className="font-semibold text-ink">Asisten</span>
                               {m.intent ? (
                                 <Badge tone="sky">{INTENT_LABEL[m.intent] ?? m.intent}</Badge>
+                              ) : null}
+                              {m.provider === "commandcode" ? (
+                                <span
+                                  title={
+                                    m.model
+                                      ? `Dijawab dengan Command Code · ${m.model}`
+                                      : "Dijawab dengan Command Code"
+                                  }
+                                >
+                                  <Badge tone="violet">Command Code</Badge>
+                                </span>
                               ) : null}
                             </MessageHeader>
 

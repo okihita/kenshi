@@ -12,6 +12,7 @@ import {
 } from "react";
 import { usePathname } from "next/navigation";
 import { sendJSON, type AnswerSource, type AskAction, type AskContext, type AskResult } from "@/lib/api";
+import { refineGroundedAnswer } from "@/lib/llm";
 import { railVisibleForPath, routeLabelForPath } from "@/lib/assistant";
 
 export interface AssistantMessage {
@@ -24,6 +25,8 @@ export interface AssistantMessage {
   scopeLabel?: string;
   animate?: boolean;
   error?: boolean;
+  provider?: "commandcode";
+  model?: string;
 }
 
 export const ASSISTANT_GREETING =
@@ -93,18 +96,37 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       setMessages((prev) => [...prev, { id: nextId.current++, role: "user", text: question }]);
       try {
         const res = await sendJSON<AskResult>("/api/ask", "POST", { question, context });
+        // Guard refusals stay verbatim; everything else can be phrased by Command Code
+        // against the official deterministic answer + ledger snapshot (falls back on error).
+        const refined = res.intent.startsWith("guard_")
+          ? null
+          : await refineGroundedAnswer({
+              mode: "ledger",
+              question,
+              official: res.answer,
+              details: {
+                intent: res.intent,
+                sources: res.sources,
+                actions: res.actions,
+                scope_label: res.scope_label,
+                context,
+              },
+              context,
+            });
         const id = nextId.current++;
         setMessages((prev) => [
           ...prev,
           {
             id,
             role: "assistant",
-            text: res.answer,
+            text: refined?.answer ?? res.answer,
             intent: res.intent,
             sources: res.sources,
             actions: res.actions,
             scopeLabel: res.scope_label,
             animate: true,
+            provider: refined?.provider,
+            model: refined?.model,
           },
         ]);
       } catch (e) {

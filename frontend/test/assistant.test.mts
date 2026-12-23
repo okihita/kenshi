@@ -10,7 +10,7 @@ import {
   routeLabelForPath,
   suggestionsForContext,
 } from "../src/lib/assistant.ts";
-import { buildAnswer, mockGet, mockSend, resetMockState } from "../src/lib/mock/engine.ts";
+import { buildAnswer, buildChatSnapshot, mockGet, mockSend, resetMockState } from "../src/lib/mock/engine.ts";
 import { buildSeedState } from "../src/lib/mock/seed.ts";
 import type { AskContext, AskResult, AuditEvent } from "../src/lib/api.ts";
 
@@ -275,4 +275,33 @@ test("POST /api/ask records sanitized context in the audit trail", async () => {
   assert.equal(detail.journal_id, "JR-0070");
   assert.ok(!("month" in detail), "blank month is dropped");
   assert.ok(!("ignored" in detail), "unknown keys are dropped");
+});
+
+// ----------------------------------------------------------- LLM snapshot
+
+test("buildChatSnapshot exposes compact grounded ledger facts for the optional LLM bridge", () => {
+  resetMockState();
+  const snap = buildChatSnapshot();
+  assert.equal(snap.data_source, "mock");
+  assert.equal(snap.company, "CV Kopi Lereng Merbabu");
+  assert.equal(snap.currency, "IDR");
+  assert.ok(snap.months.length >= 6, "monthly P&L rows included");
+  const nov = snap.months.find((m) => m.month === "2026-11");
+  assert.ok(nov, "Nov 2026 P&L present");
+  assert.equal(nov?.revenue, 88000000);
+  assert.equal(nov?.net_profit, 46555000);
+  assert.equal(nov?.gross_margin, 0.808);
+
+  const bank = snap.balances.find((b) => b.code === "1-1100");
+  assert.equal(bank?.name, "Bank BCA");
+  assert.equal(bank?.balance, 278870000);
+  assert.equal(snap.posted_journals, 80);
+  assert.ok(snap.recent_posted_journals.length > 0 && snap.recent_posted_journals.length <= 18);
+  assert.ok(snap.recent_posted_journals.every((j) => /^JR-\d{4}$/.test(j.id) && j.lines.length >= 2));
+  assert.equal(snap.pending_drafts.length, 3);
+  assert.equal(snap.totals.pending_count, 3);
+  assert.equal(snap.totals.pending_total, 9700000);
+  assert.equal(typeof snap.vat.payable, "number");
+  assert.ok(snap.vat.output_vat >= 0 && snap.vat.input_vat >= 0);
+  assert.ok(!JSON.stringify(snap).includes("kenshi.mock.state"), "no raw localStorage key leaks into snapshot");
 });

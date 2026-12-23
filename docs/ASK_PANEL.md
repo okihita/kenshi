@@ -227,6 +227,31 @@ Computed for every answer including guards:
 `Dihitung dari ${postedCount} jurnal posted · ${firstLabel}–${lastLabel}` (or single month; zero months →
 `Belum ada jurnal posted`). Month labels come from posted journal dates (`Jun 2026` style).
 
+### 6.9 Optional Command Code phrasing (server-only LLM)
+- The deterministic `buildAnswer` result is computed first and remains the source of truth. After it resolves,
+  `src/lib/llm.ts` (`refineGroundedAnswer`) calls the same-origin server route `POST /llm/chat` with the
+  question, official answer, context details (`intent`, sources, actions, scope/context — or report citations and
+  disclaimer) and, in mock mode, a compact ledger snapshot (`buildChatSnapshot`: monthly P&L, balances, VAT,
+  recent 18 posted journals with lines, pending drafts, totals, roster counts). In `NEXT_PUBLIC_USE_API=1` mode
+  the snapshot is omitted; the official answer + details are still sent.
+- Guard intents (`guard_action`, `guard_scope`) **never** call the LLM: the verbatim deterministic refusal is
+  shown (no Command Code badge).
+- `src/app/llm/chat/route.ts` holds the key (`.env.local`: `KENSHI_LLM_BASE_URL`
+  default `https://api.commandcode.ai/provider/v1`, `KENSHI_LLM_API_KEY`, `KENSHI_LLM_MODEL` default
+  `deepseek/deepseek-v4.1-flash-fast`, `KENSHI_LLM_TIMEOUT_MS` default 20s) and calls
+  `POST /provider/v1/chat/completions` with `response_format: json_object`, temperature 0.2, max 1200 tokens and
+  a `CommandCode-Session-Id` header. The Indonesian system prompt allows only facts from the official answer,
+  context and snapshot; forbids new numbers/percentages/journal IDs; preserves refusals and disclaimers; caps the
+  answer at ~110 words; requires `{"answer":"..."}` and nothing else.
+- Only the answer text is replaced in the UI. `sources`, `citations`, `actions`, `scope_label`, `intent` and the
+  report disclaimer stay deterministic, so citation attachments, action links and scope markers never come from
+  the model. Refined assistant messages carry `provider: "commandcode"` + `model` and show a violet
+  **Command Code** badge in `MessageHeader` (tooltip: "Dijawab dengan Command Code · <model>").
+- Failure is silent: 503 (`llm_not_configured`) disables refinement for the page session; 502 (upstream error,
+  timeout, invalid JSON) or a network error returns null and the caller keeps `res.answer`. The API key is read
+  only in the server route, never exposed via `NEXT_PUBLIC_*`; `.env.local` is gitignored. The route is outside
+  `/api/*` so it does not collide with the Go API rewrite in `next.config.ts`.
+
 ## 7. API contract
 
 ```ts
