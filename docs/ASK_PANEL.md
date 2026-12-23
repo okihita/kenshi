@@ -180,8 +180,9 @@ Each assistant message renders:
   menunggu persetujuan?", "Siapa yang menyetujui draf ini?") must **not** trigger the guard.
   - Answer: "Saya hanya membaca buku besar — saya tidak bisa membuat, mengubah, menyetujui, menolak,
     membatalkan, atau memposting jurnal. …" plus destination guidance.
-  - Actions: `/review` for approve/reject/cancel/draft verbs; `/box` for create/upload/posting;
-    `/kepatuhan/tutup` for close/lock; `/settings` for reset. Deduplicated, relevant only, at most three.
+  - Actions: `/review` for approve/reject/cancel/posting verbs; `/box` for create/upload/schedule verbs;
+    `/kepatuhan/tutup` for close/lock; `/settings` for reset. Deduplicated, relevant only, at most three;
+    empty when no destination is obvious (e.g. "hapus jurnal yang salah").
 - **Out-of-scope** (`guard_scope`) — clearly unrelated asks (caption, poem, recipe, weather, news, song,
   code, politics, film, game, crypto, etc.). Answer: "Saya hanya menjawab pertanyaan tentang pembukuan
   dan angka di buku besar …". No citations; action `Buka ringkasan`.
@@ -275,34 +276,41 @@ width):
 
 ## 11. Deterministic tests
 
-Runner: `npm test` → `node --test --import ./test/register.mjs test/*.test.mts` (Node ≥22.18 native type
-stripping; zero dependencies). The loader (`test/register.mjs`) resolves `@/` and extensionless TS imports.
+Runner: `npm test` → `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test --import ./test/register.mjs test/*.test.mts`
+(Node ≥22.18 native type stripping; zero dependencies). The loader (`test/register.mjs`) resolves `@/` and
+extensionless TS imports. 11 tests in `test/assistant.test.mts` (pure functions in `src/lib/assistant.ts` plus
+the mock engine):
 
-`test/assistant.test.mts` (pure functions, `src/lib/assistant.ts` + engine):
-
-1. `suggestionsForContext`: every route group returns 1–4 non-empty suggestions; ledger tabs map
-   distinctly; unknown route falls back to defaults.
-2. `contextLabelFor`: ledger tab labels; route labels; `/kepatuhan/tutup` beats `/kepatuhan` prefix.
-3. `guardQuestion` positives: approve/reject/cancel/upload/make/delete/close/reset phrasings return the
-   right intent and action destination(s), no duplicates, ≤3 actions.
-4. `guardQuestion` negatives: read-only questions mentioning the same verbs (pending queue, "apakah
-   saya harus setujui", "siapa yang menyetujui", "berapa jurnal diposting") return null.
-5. Out-of-scope guard positive ("buat caption instagram", "tulis puisi") and negative ("berapa pajak
-   bulan ini?").
-6. `actionsForIntent`: mapping + pending count label ("Tinjau 3 draf" vs "Buka persetujuan" when zero).
-7. `formatScopeLabel`: plural count/month ranges/single month/empty.
+1. `routeLabelForPath` / `contextLabelForContext`: route labels, trailing slash, `/kepatuhan/tutup` before
+   the `/kepatuhan` prefix, ledger tab labels, laporan `tax` → "Rekonsiliasi fiskal", null → "Ringkasan".
+2. `suggestionsForContext`: every route group returns 3–4 non-empty suggestions; ledger tabs map distinctly;
+   unknown route and null fall back to `DEFAULT_SUGGESTIONS`.
+3. `guardQuestion` positives: approve/reject/cancel/posting/upload/create/close/reset phrasings return
+   `guard_action`, the right destination action, unique hrefs, ≤3 actions; a request with no obvious
+   destination (`hapus jurnal yang salah`) still refuses.
+4. `guardQuestion` negatives: read-only questions mentioning the same verbs (pending queue, "apakah saya
+   harus setujui", "siapa yang menyetujui", "berapa jurnal diposting", "boleh minta ringkasan", "bisa
+   jelaskan margin") return null.
+5. Out-of-scope guard positive ("buat caption instagram", "tulis puisi", "bagaimana cuaca") → `guard_scope`
+   with `Buka ringkasan`; negative ("berapa pajak bulan ini?", "buatkan ringkasan kondisi bisnis").
+6. `actionsForIntent`: every intent mapping + pending count label (`Tinjau 3 draf` vs `Buka persetujuan`
+   when zero) + guards/unknown → `[]`.
+7. `formatScopeLabel`: range, single month, deduped months, empty → "Belum ada jurnal posted".
 8. `buildAnswer` on the deterministic seed (`buildSeedState`, fixed `todayMonth = "2026-12"`):
-   - question/intent/answer/scope_label/actions present for every intent sample (`margin`, `tax`,
-     `cash`, `profit`, `pending`, `summary`);
-   - `margin` cites journals and does not invent numbers (contains the seed's computed margin phrase);
-   - `pending` counts exactly the `draft` journals and lists at most three in `JR-…` order;
-   - write request returns `guard_action`, read question returns a normal intent;
-   - out-of-scope returns `guard_scope`;
-   - every non-guard, non-empty-data answer either has ≥1 source or the explicit pending/draft path
-     (guard: assertion utility `hasSourceOrExplicitEmpty`).
-9. `POST /api/ask` via `mockSend` (integration): context `{ route: "/ledger", tab: "tax" }` is accepted,
-   the new audit entry (`GET /api/audit?limit=1`) has `action === "question.asked"` and `detail.route`,
-   `detail.tab`; result carries `scope_label`.
+   - intent, `scope_label` prefix/range, answers, action href and valid `JR-\d{4}` sources for nine intent
+     samples (margin, expenses, profit, revenue, tax, cash, receivables_payables, summary, pending);
+   - `margin` answer matches the computed `/Margin kotor Nov 2026 (turun|naik|stabil) dari/` and cites ≥1
+     journal; `cash` cites bank/cash journals; `profit` carries the pending-draft caveat;
+   - read-only question "Apakah saya harus setujui draf ini?" lands on `pending`, not the guard;
+   - `pending` lists the exact draft count/total, the first three `• JR-… — description` lines, the
+     "…dan N draf lain." tail when >3, zero sources; cleared-queue state answers "Tidak ada draf yang
+     menunggu persetujuan" with `Buka persetujuan`;
+   - write request → `guard_action` with `Buka Persetujuan` action and no sources; out-of-scope →
+     `guard_scope` with the `Buka ringkasan` action; both still carry `scope_label`.
+9. `POST /api/ask` via `mockSend` (integration): `{ question, context }` is accepted; result carries
+   `scope_label` + `Buka PPN` action; `GET /api/audit?limit=1` returns the `question.asked` event whose
+   summary names `tax · /ledger (tax)` and whose detail copies `route`, `tab`, `journal_id` while dropping
+   blank `month` and unknown keys.
 
 DOM/browser checks (not automated here, recorded in the delivery report): 1280/1440 open overlay (no
 horizontal scroll introduced); 1600 pinned (`main` scrollWidth ≤ clientWidth; ledger table fits);
@@ -315,11 +323,11 @@ detail visible in `/audit`.
 Feature branch `feature/ask-panel`; commits:
 
 1. `docs(assistant): add PRD for the Tanya buku panel`
-2. `test(frontend): add dependency-free node --test harness`
-3. `feat(assistant): add context-aware ask contract, guards and actions`
-4. `feat(ui): extract shared AskThread and assistant provider`
+2. `feat(assistant): add context-aware ask contract, guards and actions`
+3. `test(frontend): add dependency-free node tests for the ask engine`
+4. `feat(ui): extract shared AskThread and assistant thread provider`
 5. `feat(shell): add collapsible Tanya buku panel with pin and shortcuts`
-6. `feat(pages): publish page ask context and deep-link ledger tabs`
+6. `feat(pages): publish ask context and deep-link ledger tabs`
 7. `docs: document the Tanya buku panel` (+ DESIGN.md §4/§6, README, FULLSTACK notes)
 
 Merge `--no-ff` into `develop`; no push.

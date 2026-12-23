@@ -101,6 +101,13 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
   repeat a bare link to a sidebar destination. Header `actions` either do something on the current page (modal, drawer)
   or carry state into the next workflow step (AI Box `Tinjau N draf`, Kepatuhan `Tutup periode` / closed-state
   `Lihat laporan final`). Contextual in-card links ("Tinjau semua", "Rincian", empty-state → AI Box) stay.
+- **Tanya buku panel.** One shared assistant thread (`AssistantProvider`) serves `/ask` and a global right-side
+  panel: overlay drawer 400px with backdrop below 1600px, pinned 380px rail (content wrapper gets
+  `padding-right: 380px`) only at ≥1600px with a `localStorage` preference; the sidebar **Tanya** row opens the
+  panel (normal link on `/ask`), `⌘J`/`Ctrl+J` toggles it, mobile has a top-bar chat icon, ⌘K quick questions ask
+  in the panel. Answer anatomy: intent badge → answer → scope line → journal citation chips → action links.
+  Read-only guard intents refuse write requests and out-of-scope questions; page context (`Buku besar · PPN`)
+  tunes the chips. Full spec: [`ASK_PANEL.md`](ASK_PANEL.md).
 - **Sidebar breakpoint is `md` (768px)**; content grids stay 1–2 columns until `xl` (1280). Two-pane Review cards
   use `lg`. Big figures never overflow: amounts are `20–36px` sans tabular figures. At 1920px the main column
   measures 1656px; statement/tax tables and the Kepatuhan tables use the extra width instead of leaving gutters.
@@ -126,6 +133,10 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
   tabs, statement tabs and the Kepatuhan hub; the AI Box mode switch uses `RubberSegment`), **Modal / Drawer**
   (role dialog, ESC/backdrop close, sticky footer), **Toast** (role status, auto-dismiss 4.6s), **Skeleton**,
   **EmptyState**, **ErrorBox**.
+- **Assistant components** — `AskThread` (messages, citation chips, action links, suggestion chips and composer;
+  `page` | `panel` variants), `AssistantProvider` (shared thread state, open/pin preference, ⌘J, page ask
+  context via `usePageAskContext`), `AssistantPanel` (header, pin toggle, context strip, JournalDrawer). `/ask`
+  renders the same thread in the page layout; `ReportAssistantDrawer` keeps its statement-scoped conversation.
 - **SAK EP compliance components** (`src/components/compliance/`) — `PolicyRegister` (collapsible cards, native
   radio options, apply button), `DisclosureRegister` (cards with facts, AI draft block, editable textarea,
   confirm / not-applicable), `MappingTable` (search + table). `ComplianceProfileForm` (in `src/components/`) uses
@@ -164,10 +175,13 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
   Trial balance: balanced banner + grouped sticky-thead table. Ledger: search box, account filter, export CSV,
   row drawer. PPN: three metric cards (Keluaran / Masukan / Posisi) or an explanatory empty state with steps.
 - **Tanya buku:** chat card with a book icon header ("Asisten buku besar", unbranded) and status dot, message
-  bubbles (user navy, assistant white with intent badge, book icon avatar, label "Asisten"), source chips opening
-  the journal drawer, composer with `FoldSend` paper-plane button and Enter/Shift+Enter behaviour. Right rail:
-  **Cakupan data** (documents / posted journals / pending drafts plus three "what counts" rules) and **Cara
-  menjawab** (numbered, cited, no invented numbers). Deep link `?q=` asks immediately.
+  bubbles (user navy, assistant white with intent badge, book icon avatar, label "Asisten"), scope line
+  (`Dihitung dari … jurnal posted · Jun 2026–Nov 2026`), source chips opening the journal drawer, action links
+  (`Buka PPN`, `Tinjau 3 draf`, …), composer with `FoldSend` paper-plane button and Enter/Shift+Enter behaviour.
+  Right rail: **Cakupan data** (documents / posted journals / pending drafts plus three "what counts" rules) and
+  **Cara menjawab** (numbered, cited, no invented numbers). Deep link `?q=` asks immediately. The same thread
+  powers the global **Tanya buku panel** (§4) with page-context chips, read-only guard refusals
+  (`guard_action`, `guard_scope`) and the `pending` intent; full PRD in [`ASK_PANEL.md`](ASK_PANEL.md).
 - **Jejak audit:** underline actor tabs + search, grouped day cards where each day is a **log table**: time column,
   actor column, event badge + summary + `action · entity/id` meta, chevron; clicking opens a modal with summary,
   four metadata tiles and a dark JSON block. Default 60 events with a "Tampilkan 60 lagi" footer.

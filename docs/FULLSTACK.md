@@ -47,7 +47,7 @@ number in the demo dataset is fictional.
 | **Ledger** | Posted journals become append-only ledger lines. Every journal is re-validated (≥ 2 lines, known accounts, one-sided lines, total debit = total credit) before posting. | `internal/ledger`, `/ledger` |
 | **Undo (24h)** | A posted journal can be cancelled within 24 hours: a reversal journal is posted (debit/credit swapped, dated on the original entry's date so it nets in the same period), the original is linked and marked `reversed` — nothing is deleted. | `POST /api/journals/{id}/reverse` |
 | **Reports** | Trial balance (must balance), monthly income statement (revenue − HPP = gross profit; − opex = net profit), and the raw ledger. | `/api/reports/*`, `/ledger` |
-| **Ask** | Natural-language questions answered by SQL over the posted ledger. Every answer includes the numbers, journal citations and a note about drafts that are still pending. No hallucinated figures. | `POST /api/ask`, `/ask` |
+| **Ask** | Natural-language questions answered by SQL over the posted ledger. Every answer includes the numbers, journal citations and a note about drafts that are still pending. No hallucinated figures. The browser mock adds a `pending` intent, read-only/out-of-scope guard intents (`guard_action`, `guard_scope`), `scope_label` and `actions` deep links (see `docs/ASK_PANEL.md`). | `POST /api/ask`, `/ask`, Tanya buku panel |
 | **Audit** | Every document, agent run, draft, approval, rejection, posting, reversal, settings change and answered question is recorded in the same transaction as the change. | `GET /api/audit`, `/audit` |
 
 ---
@@ -270,7 +270,7 @@ undo window expired / already seeded).
 | `GET` | `/api/reports/income-statement` | monthly revenue, COGS, opex, gross/net profit, margins |
 | `GET` | `/api/reports/tax` | PPN recap: output VAT (PPN Keluaran), input VAT (PPN Masukan), net payable and journal sources |
 | `GET` | `/api/audit?limit=100` | audit trail, newest first |
-| `POST` | `/api/ask` | `{question}` → `{intent, answer, sources[{journal_id, label, amount}]}` |
+| `POST` | `/api/ask` | `{question, context?}` → `{intent, answer, sources[{journal_id, label, amount}], scope_label?, actions?}` — the Go API ignores `context` and omits the optional fields; the mock implements both (docs/ASK_PANEL.md §7) |
 | `POST` | `/api/demo/seed` | load demo data (409 if the DB already has documents) |
 
 Example (after seeding / starting the server):
