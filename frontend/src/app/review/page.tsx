@@ -18,6 +18,7 @@ import {
   SectionTitle,
   Segmented,
   Skeleton,
+  Textarea,
   buttonStyles,
   cx,
 } from "@/components/ui";
@@ -368,13 +369,13 @@ export default function ReviewPage() {
         <label htmlFor="reject-reason" className="mb-1.5 mt-4 block text-[11.5px] font-medium text-muted">
           Alasan (opsional)
         </label>
-        <textarea
+        <Textarea
           id="reject-reason"
           value={rejectReason}
           onChange={(e) => setRejectReason(e.target.value)}
           rows={3}
           placeholder="Tulis alasan singkat…"
-          className="w-full resize-none rounded-lg border border-line-strong bg-card px-3 py-2.5 text-[13px] leading-relaxed text-ink shadow-[inset_0_1px_2px_rgba(13,33,55,0.05)] placeholder:text-muted/60 focus:border-forest/50 focus:outline-none focus:ring-2 focus:ring-forest/15"
+          className="resize-none text-[13px]"
         />
       </Modal>
 

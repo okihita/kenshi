@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { Icon } from "./icons";
-import { Badge, Button, SectionTitle, cx } from "./ui";
+import { Badge, Button, Input, SectionTitle, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cx } from "./ui";
 import { useToast } from "./toast";
 import { notifyDataChanged } from "@/lib/hooks";
 import { formatDateTime } from "@/lib/format";
@@ -36,8 +36,7 @@ const FRAMEWORKS: Array<{
   },
 ];
 
-const fieldClass =
-  "h-10 w-full rounded-lg border border-line-strong bg-card px-3 text-[12.5px] text-ink shadow-[inset_0_1px_2px_rgba(13,33,55,0.05)] placeholder:text-muted/60 focus:border-forest/50 focus:outline-none focus:ring-2 focus:ring-forest/15 disabled:cursor-not-allowed disabled:bg-paper/60 disabled:text-muted";
+const fieldClass = "h-10 text-[12.5px]";
 
 export default function ComplianceProfileForm({
   overview,
@@ -205,24 +204,24 @@ export default function ComplianceProfileForm({
                 <label htmlFor="compliance-purpose" className="mb-1.5 block text-[11.5px] font-medium text-muted">
                   Tujuan pelaporan
                 </label>
-                <select
-                  id="compliance-purpose"
-                  value={purpose}
-                  onChange={(e) => setPurpose(e.target.value as ReportingPurpose)}
-                  className={fieldClass}
-                >
-                  {PURPOSES.map((p) => (
-                    <option key={p.value} value={p.value}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
+                <Select value={purpose} onValueChange={(v) => setPurpose(v as ReportingPurpose)}>
+                  <SelectTrigger id="compliance-purpose" className={fieldClass}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PURPOSES.map((p) => (
+                      <SelectItem key={p.value} value={p.value}>
+                        {p.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div>
                 <label htmlFor="compliance-transition" className="mb-1.5 block text-[11.5px] font-medium text-muted">
                   Tanggal transisi
                 </label>
-                <input
+                <Input
                   id="compliance-transition"
                   type="date"
                   value={transitionDate}
@@ -234,7 +233,7 @@ export default function ComplianceProfileForm({
                 <label htmlFor="compliance-preparer" className="mb-1.5 block text-[11.5px] font-medium text-muted">
                   Penyusun laporan
                 </label>
-                <input
+                <Input
                   id="compliance-preparer"
                   type="text"
                   value={preparer}
@@ -247,7 +246,7 @@ export default function ComplianceProfileForm({
                 <label htmlFor="compliance-approver" className="mb-1.5 block text-[11.5px] font-medium text-muted">
                   Penanggung jawab
                 </label>
-                <input
+                <Input
                   id="compliance-approver"
                   type="text"
                   value={approver}

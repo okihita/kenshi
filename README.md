@@ -160,16 +160,24 @@ no pill-shaped controls or emoji.
   journal reversal **and for locking the accounting period**; `SlideCommit` is the slide-to-confirm control for
   resetting demo data; `FoldSend` is the paper-plane composer button in Tanya buku **and “Tanya laporan ini”**.
   Buttons share a 1px press travel and pressed-in shadow; inputs use an inset shadow.
-- **SAK EP extensions** — `ComplianceProfileForm` (framework radio cards + profile fields), `ReportAssistantDrawer`
+- **SAK EP extensions** — `ComplianceProfileForm` (framework radio cards + shadcn `Select`/`Input` profile fields), `ReportAssistantDrawer`
   (grounded report Q&A with citation buttons and FoldSend), `compliance/PolicyRegister` (collapsible policies with
-  native radios), `compliance/DisclosureRegister` (AI draft block, editable textarea, confirm / not-applicable
-  flows), `compliance/MappingTable` (search + table) — all built from the existing `ui.tsx` primitives, so the
+  shadcn `RadioGroup` options), `compliance/DisclosureRegister` (AI draft block, editable shadcn `Textarea`,
+  confirm / not-applicable flows), `compliance/MappingTable` (search input + table) — all built from the shared
+  `ui.tsx` / shadcn primitives, so the
   compliance layer looks and feels like the same bank back-office rather than a separate product.
-- **Components** — one small primitive library (`src/components/ui.tsx`): Button (6 variants × 3 sizes), Card,
-  Badge, ConfidenceTag, ConfidenceRing, IconTile, PageHeader (plain title + factual description), Segmented,
-  Modal, Drawer, Skeleton, EmptyState, ErrorBox, Kicker, SectionTitle — plus a 38-icon inline SVG set and a
-  context-based toast system. Layouts lean on tables and log grids (ledger, audit trail, statements, mapping)
-  instead of decorative cards.
+- **Components — shadcn/ui on the Kenshi theme** — `src/components/shadcn/` holds shadcn (radix-nova preset: Radix
+  primitives via `radix-ui`, CVA, `cn`, `lucide-react`, `cmdk`) components: Button, Card, Badge, Dialog, Sheet,
+  Tabs, Input, Textarea, Select, RadioGroup, Slider, Label, Separator, Skeleton and Command. `components.json`
+  points `aliases.ui` at `@/components/shadcn` so they sit beside `ui.tsx`; add more with
+  `npx shadcn@latest add <name>`. `src/components/ui.tsx` keeps the app API and wraps them — Button (6 variants ×
+  3 sizes), Card, Badge, Skeleton, Segmented → shadcn `Tabs`, Modal → shadcn `Dialog`, Drawer → shadcn `Sheet`,
+  Divider → `Separator` — while Input, Textarea, Select, RadioGroup and Slider are re-exported and used directly.
+  `globals.css` maps the shadcn CSS variables onto the ledger palette and keeps the 6–12px radius scale.
+  App-only pieces stay custom in `ui.tsx`: ConfidenceTag, ConfidenceRing, IconTile, PageHeader (plain title +
+  factual description), Kicker, SectionTitle, EmptyState, ErrorBox, LoadingBlock — plus a 38-icon inline SVG set
+  and a context-based toast system (Sonner not adopted; the existing tone-aware toast stays). Layouts lean on
+  tables and log grids (ledger, audit trail, statements, mapping) instead of decorative cards.
 - **Charts** — hand-built with **no chart dependency and no DOM measuring**: sparks are SVG paths, the monthly
   bar chart is pure flex CSS with percentage heights (renders on first paint, SSR, headless and after resize).
   Expense composition is a stacked horizontal bar with a right-aligned amount/percent list. Hover tooltips and
@@ -290,6 +298,26 @@ What the mock engine really does:
   journal drawer, CSV export; PPN sample → 3-line draft → approval → PPN recap populated; Ask via deep link, typed
   input and quick prompts, citations opening the drawer; audit actor filter + detail modal; command palette open →
   filter → Enter → answered question; document drawer; reset modal; custom 404; mobile navigation.
+- **Command palette on shadcn Command (cmdk)**: the DOM exposes `data-slot=command/command-input/command-list/
+  command-item`, the input is focused on open, the first item is selected (`data-selected=true`, forest icon tile),
+  the substring filter keeps quick-ask precision (`margin` → the single «Kenapa margin November turun?» item, not a
+  loose fuzzy match), Enter on it closes the palette and asks the question in the docked Tanya panel (`/` route
+  unchanged), `persetujuan` → Enter navigates to `/review`; ESC closes and restores `body.overflow`; 16 items in
+  Halaman + Tanya cepat groups, 52px header row.
+- **shadcn/ui migration exercised in the live DOM (1280 / 390)** — theme variables resolve (`--primary #0f2c46`,
+  paper body, IBM Plex Sans); Cards keep their 10px radius/border/shadow; Badges render 22px high, 5px radius, 11px
+  text with tone colours; `Segmented` = shadcn Tabs (`data-slot=tabs-*`, `role=tab`, 2px forest underline on the
+  active tab, `::after` hidden, count chips; pointer click switches `?tab=pl` → `?tab=tb` on ledger and
+  `?tab=catatan` on Kepatuhan); `Modal` = shadcn Dialog (z 60 over overlay 59, focus moved inside, Escape closes
+  and restores body pointer events, approval-rules modal with `Input` + `Slider`, reject modal with `Textarea`
+  81px); `Drawer` = shadcn Sheet (540px journal drawer, z 55 over overlay 54, title/description wired to
+  SheetTitle/SheetDescription, Escape restores the page); form controls keep the field look (ledger search 36px
+  high/36px left padding, mapping search 32px, Box filename 40px, compliance inputs/date 40px, disclosure textarea
+  8px radius, assistant composer 44px) and keep their `data-slot` markers; `Select` opens a 65-z listbox with four
+  purpose options and updates the trigger + dirty save button; `Slider` shows `aria-valuenow=90` (min 50/max 100,
+  label "Ambang keyakinan") and arrows update to 92% + the percentage readout; `RadioGroup` renders
+  `role=radiogroup` with two `role=radio` items, flips `data-state`/`aria-checked` on click and enables
+  `Terapkan kebijakan`; 390px keeps zero horizontal overflow, wrapped tabs (62px tablist) and the bottom nav.
 - **React Bits tactile flows exercised in the browser** (production build): rupiah balances render the exact
   figures immediately (no transient Rp0 while data loads); `CountStat` counts AI Box counters and settles on the
   exact integer; `RubberSegment` toggles AI Box to paste mode; `StatusMark` exposes localized "Menunggu/Berjalan/
@@ -336,12 +364,15 @@ frontend/
   src/app/                 / (Ringkasan) · /box · /review · /ledger · /ask · /audit · /settings · /roadmap
                            · /laporan · /kepatuhan · /kepatuhan/tutup · /transisi
                            + not-found.tsx, error.tsx, icon.svg, globals.css design tokens
-  src/components/          AppShell, CommandPalette, AskThread, AssistantProvider, AssistantPanel, ui.tsx primitives,
-                           charts.tsx (CSS/SVG), JournalDetail,
+  components.json          shadcn config (aliases.ui → @/components/shadcn, Tailwind v4 CSS vars)
+  src/components/          AppShell, CommandPalette (shadcn Command), AskThread, AssistantProvider, AssistantPanel,
+                           ui.tsx (app wrappers + custom primitives), shadcn/ (Button, Card, Dialog, Sheet, Tabs,
+                           Input, Select, RadioGroup, Slider, Command, …), charts.tsx (CSS/SVG), JournalDetail,
                            ApprovalRulesForm, ComplianceProfileForm, ReportAssistantDrawer, toast.tsx, icons.tsx
   src/components/compliance/  DisclosureRegister.tsx · PolicyRegister.tsx · MappingTable.tsx
   src/components/reactbits/  vendored React Bits tactile components + license/usage notes
-  src/lib/                 api.ts adapter + types, hooks.ts, format.ts, labels.ts, nav.ts, assistant.ts
+  src/lib/                 api.ts adapter + types, hooks.ts, format.ts, labels.ts, nav.ts, assistant.ts,
+                           utils.ts (re-exports cn)
   src/lib/mock/            engine.ts · compliance.ts · seed.ts · pipeline.ts · catalog.ts   (the in-browser backend)
   test/                    register.mjs (TS import loader) + assistant.test.mts (node --test, zero deps)
   next.config.ts           /api/* rewrite (for API mode) + Cache Components

@@ -180,7 +180,7 @@ ini." Every question logs `report.question_asked`.
     label (`Dikonfirmasi dari draf AI` / manual / ledger / template), overview pending count drops, audit event
     logged. Confirmed and not-applicable cards show locked text read-only.
   - Kebijakan: policy cards (collapsed summary: title, active option, standard ref, "memengaruhi pajak" tag for
-    tax policy). Expanded: native radio options with summaries, `Terapkan kebijakan` button (disabled until
+    tax policy). Expanded: shadcn `RadioGroup` radio options with summaries, `Terapkan kebijakan` button (disabled until
     changed/closed). On change: toast `${policy.title} diperbarui`; `kebijakan-akuntansi` note resets to
     `needs_human` for policies that affect the note; `tax_regime` changes `/laporan` tax tab and does not reopen
     C-02. Closed policies show lock copy and no apply button.

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Icon } from "@/components/icons";
-import { Badge, Card, EmptyState, ErrorBox, Skeleton } from "@/components/ui";
+import { Badge, Card, EmptyState, ErrorBox, Input, Skeleton } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { accountTypeLabel } from "@/lib/labels";
 import type { MappingResponse } from "@/lib/api";
@@ -46,12 +46,12 @@ export default function MappingTable() {
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <div className="relative min-w-[200px] flex-1 sm:flex-none">
             <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
-            <input
+            <Input
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Cari akun, baris, catatan…"
               aria-label="Cari pemetaan akun"
-              className="h-9 w-full rounded-lg border border-line-strong bg-card pl-8 pr-3 text-[12px] text-ink shadow-[inset_0_1px_2px_rgba(13,33,55,0.05)] placeholder:text-muted/60 focus:border-forest/50 focus:outline-none focus:ring-2 focus:ring-forest/15 sm:w-[240px]"
+              className="h-9 pl-8 pr-3 text-[12px] sm:w-[240px]"
             />
           </div>
           <Badge tone="neutral">
