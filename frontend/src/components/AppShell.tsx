@@ -127,7 +127,7 @@ function Shell({ children }: { children: ReactNode }) {
         id="app-sidebar"
         aria-label="Sidebar aplikasi"
         className={cx(
-          "fixed inset-y-0 left-0 z-40 hidden flex-col overflow-y-auto border-r border-white/[0.07] bg-forest-deep text-paper md:flex",
+          "fixed inset-y-0 left-0 z-40 hidden flex-col overflow-x-hidden overflow-y-auto border-r border-white/[0.07] bg-forest-deep text-paper md:flex",
           sidebarCollapsed ? "w-16" : "w-[264px]",
         )}
       >

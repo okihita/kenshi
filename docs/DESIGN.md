@@ -317,6 +317,11 @@ shadcn's `InputGroup` send button (see §5).
   subtle paper tint; no hover translation tricks on text.
 - No page-load stagger carousels; surfaces settle with a quiet fade (`fade-in 0.16s`); drawers slide in; modals
   fade/scale minimally. `prefers-reduced-motion: reduce` collapses durations.
+- Shell geometry shares one curve: `#app-sidebar` width and `.app-shell-content` left/right insets tween
+  `240ms cubic-bezier(0.22, 1, 0.36, 1)`, paired with the docked panel's `dock-panel-in` (translateX 18px→0,
+  opacity 0→1 over 240ms) so Ringkasan content glides when the sidebar collapses/expands, the Tanya/Panduan panel
+  docks or closes, or the fresh-demo guide auto-opens. The pre-hydration width pin prevents any refresh animation;
+  reduced motion (and the global 0.01ms rule) disables the transition and panel animation.
 - Agent run: four status marks cycle pending → running → done; result panel summarises drafted/pending/matched.
 - Ask answers reveal word-by-word with CSS animation; full text is in the DOM immediately.
 - Hold/Slide/Fold components cancel or recover safely: blur/visibility change cancels a hold, slide springs back

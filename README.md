@@ -96,7 +96,10 @@ kepatuhan → tanya & audit.**
 keuangan, Kepatuhan with blocker badge, Transisi SAK EP) — it **collapses to a 64px icon rail** from the chevron
 button in its header (persisted; tooltips + `sr-only` labels, badge dots, search icon), shifting the content
 wrapper's left padding from 264px to 64px (a pre-paint inline bootstrap script applies the persisted collapsed
-state before hydration, so refreshing a collapsed sidebar never flashes wide). The sidebar footer has a utility
+state before hydration, so refreshing a collapsed sidebar never flashes wide). Sidebar collapse/expand, docked
+Tanya/Panduan panel open/close and the first-run guide auto-open tween `.app-shell-content`'s insets with the same
+240ms `cubic-bezier(0.22,1,0.36,1)` curve, paired with a panel slide/fade, so Ringkasan glides instead of snapping;
+reduced motion removes the motion. The sidebar footer has a utility
 group with **Cara kerja directly above
 Pengaturan** (both 36px rows; icon-only with tooltips in the collapsed rail). On mobile it becomes a sticky top bar
 showing the workspace name plus a six-cell bottom bar — **Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya** —
@@ -460,6 +463,20 @@ What the mock engine really does:
   Mobile 390 with collapsed storage: sidebar `display:none`, docOverflow 0, top bar and bottom nav intact. Dev SSR
   HTML places the inline script at index 2897 before `#app-sidebar` at 3109; the production prerender
   (`.next/server/app/index.html` and `cara-kerja.html`) places it at 1967 before 2179.
+- **Main-content layout transitions (1280, frame-sampled every 12ms)** — `.app-shell-content` now transitions
+  `padding-left`/`padding-right` 240ms `cubic-bezier(0.22,1,0.36,1)`, `#app-sidebar` transitions `width` on the
+  same curve, and the docked `#assistant-panel` slides/fades via `assistant-panel-docked`. **Sidebar collapse:**
+  10 intermediate widths (`264 → 206 → 159.6 → 125.9 → 88.3 → 68.9 → 64`) over ~245ms; padding-left matched the
+  sidebar exactly at every sample (`264 → 64`), `main` left moved 264→64 and width 972→1172 with max docOverflow 0.
+  **Expand:** 10 intermediates (`64 → 168.6 → 202.2 → 239.8 → 255.4 → 264`), padding-left →264, main width
+  1172→972. **Docked panel open** (rail): padding-right glided 44→141.9→219.8→276.2→355.4→375.7→379.7→380 (~240ms),
+  main width 972→636, panel `opacity` 0→0.29→0.52→0.69→0.93→1 and `translateX` 18px→0; **close:** padding-right
+  380→109.5→84.6→48.3→44.9→44 (~245ms), main 636→972; zero overflow and `assistant-panel-docked` on the docked
+  aside. **Fresh-demo refresh with collapsed sidebar + guide auto-open** (225 samples): sidebar width and
+  padding-left were `64/64` in every frame (pre-hydration chrome hidden at t=13–49ms, visible by 61ms; attrs gone),
+  panel mounted at t=810ms and padding-right tweened `44 → 314.4 → 339.4 → 355.4 → 375.7 → 377.9 → 379.7 → 380`
+  by t=1035ms with main width 1172→836 and panel opacity 0→1; zero console errors, docOverflow 0.
+  **Reduced motion:** computed transition durations collapse to `1e-05s` and panel animation becomes `none`.
 - **Responsive audit** at 1440 / 390 across all thirteen routes (`/cara-kerja` re-audited at 1440/390): no horizontal
   page overflow, one `h1` per route and zero unnamed visible interactive controls; at 1920 px the main column is
   1656 px wide beside the sidebar (the old 1280 px cap is gone). Earlier iterations also checked 1280 / 1024 / 768
