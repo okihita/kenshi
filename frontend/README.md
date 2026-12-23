@@ -6,7 +6,7 @@ small Indonesian businesses. Designed in Bahasa Indonesia, Rupiah-first, and bui
 By default the app talks to an **in-browser mock backend** (`src/lib/mock/`): deterministic seed data, an agent
 pipeline that really parses/classifies/matches/drafts, append-only ledger behaviour, grounded Q&A, audit trail,
 **SAK EP compliance** (statements, AI-drafted disclosures with human confirmation, policy register, COA mapping,
-period close, first-time adoption) and twelve fully interactive routes — all persisted to `localStorage`. No
+period close, first-time adoption) and thirteen fully interactive routes — all persisted to `localStorage`. No
 server, no database, no LLM key, no network calls required. Reset anytime from **Pengaturan → Reset data demo**. The
 compliance layer's architecture, screen spec and flows live in [`../docs/SAKEP.md`](../docs/SAKEP.md).
 
@@ -42,6 +42,7 @@ See [`../docs/ASK_PANEL.md`](../docs/ASK_PANEL.md) §6.9 for the prompt contract
 | Buku besar (Laba rugi, Neraca saldo, Buku besar, PPN) | `/ledger` |
 | Tanya (grounded Q&A with journal citations) | `/ask` |
 | Jejak audit | `/audit` |
+| Cara kerja (Mermaid LR accounting flowchart + system map, Mermaid source disclosure, honest limits) | `/cara-kerja` |
 | Pengaturan (profile, SAK EP/EMKM framework card, rules, chart of accounts, reset) | `/settings` |
 | Peta jalan (accounting live; payroll & inventory soon) | `/roadmap` |
 | Laporan keuangan (SAK EP statements, tie-outs, tax reconciliation, report AI drawer) | `/laporan` |
@@ -66,10 +67,11 @@ components/     AppShell, CommandPalette, AssistantPanel, AssistantAvatar, AskTh
                 JournalDetail (lines/sources/drawer), ApprovalRulesForm, ComplianceProfileForm,
                 ReportAssistantDrawer, toast.tsx, icons.tsx
 components/compliance/  DisclosureRegister (AI draft/edit/confirm), PolicyRegister, MappingTable
+components/system/  MermaidDiagram.tsx (client-only Mermaid LR diagrams for /cara-kerja)
 components/reactbits/  CountUp/CountMoney, RubberSegment, StatusMark, HoldButton, SlideCommit (+ README)
 lib/            api.ts (typed adapter: mock default ↔ NEXT_PUBLIC_USE_API=1 real API), hooks.ts, format.ts,
                 labels.ts (semantic tones), nav.ts (primary + SAK EP reporting items), llm.ts (optional
-                Command Code refinement client)
+                Command Code refinement client), system-diagram.ts (Mermaid LR sources + limits copy)
 lib/mock/       engine.ts (in-browser backend + API router), compliance.ts (SAK EP statements/tax/disclosures/
                 mapping/transition/close/ask), seed.ts (Jun–Nov 2026 dataset + seed v4 compliance state),
                 pipeline.ts (parse → classify → reconcile → draft), catalog.ts (accounts, defaults)

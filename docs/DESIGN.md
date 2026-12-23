@@ -94,7 +94,7 @@ shadcn's `InputGroup` send button (see §5).
 
 - **Desktop (≥ 768px):** fixed 264px `forest-deep` sidebar — workspace card ("Mode demo · data fiktif"), ⌘K search
   trigger, six primary pages with counts, a **"Pelaporan SAK EP"** group (Laporan keuangan, Kepatuhan with blocker
-  badge, Transisi SAK EP), settings. No brand block, agent-status card, profile block, or "Segera hadir" menu (removed as
+  badge, Transisi SAK EP), and a footer utility group with **Cara kerja directly above Pengaturan**. No brand block, agent-status card, profile block, or "Segera hadir" menu (removed as
   fluff). **The sidebar collapses** via a chevron button in its header to a 64px icon rail (state persisted under
   `kenshi.sidebar.collapsed`): workspace card and text labels are replaced by icons + `sr-only` labels + `title`
   tooltips, the ⌘K trigger becomes a search icon button, sections get a hairline divider, and the pending/blocker
@@ -123,7 +123,7 @@ shadcn's `InputGroup` send button (see §5).
 - **Mobile (< 768px):** sticky top bar (workspace name, Demo chip, search → command palette, settings) plus a
   six-cell bottom bar — **Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya** — with a 2px active bar and amber
   pending/blocker badges; `main` reserves `pb-28` for it. `Lainnya` opens a bottom sheet: **Kerja** (Buku besar,
-  Tanya, Jejak audit, Pengaturan) and **Pelaporan SAK EP** (Transisi SAK EP); backdrop/close/Escape/navigation closes
+  Tanya, Jejak audit, Cara kerja, Pengaturan) and **Pelaporan SAK EP** (Transisi SAK EP); backdrop/close/Escape/navigation closes
   it and body scroll locks while open. Verified at 390px.
 - Tables live in `overflow-x-auto` wrappers with a sensible `min-w` (trial balance 820px, mapping 820px); numeric
   columns are right-aligned, tabular and `whitespace-nowrap`. Ledger/log rows are CSS grids with fixed time/actor
@@ -204,7 +204,9 @@ shadcn's `InputGroup` send button (see §5).
   section in `app/page.tsx`; it renders only after the mock overview resolves.
 - **Charts** (`src/components/charts.tsx`) — `Sparkline`, `MonthlyBarsChart` (pure CSS/SVG columns, zero measuring
   observers so it renders in prerender/SSR), and a residual `DonutChart` (no page currently uses it). Ledger expense
-  composition is a horizontal **stacked bar** + list, not a donut.
+  composition is a horizontal **stacked bar** + list, not a donut. **System-design diagrams** use Mermaid 13 only
+  (`mermaid` dep, lazily imported by `src/components/system/MermaidDiagram.tsx`, sources in
+  `src/lib/system-diagram.ts`) — Mermaid only, no graph library or chart runtime.
 
 ## 6. Screen decisions worth preserving
 
@@ -256,8 +258,19 @@ shadcn's `InputGroup` send button (see §5).
   slider, live-before/after preview), chart of accounts grouped by type with PPN tags, demo data card with reset
   button → confirmation modal using **SlideCommit** ("Geser untuk reset") and explicit replacement counts.
 - **Peta jalan:** navy "Akuntansi · Fase 01" card listing shipped features; two white "Segera hadir" cards for
-  Penggajian (BPJS, PPh 21 TER) and Persediaan (FIFO/avg, opname) with interest buttons; closing card states the
-  two product invariants (no number without a source; no change without approval).
+  Penggajian (BPJS, PPh 21 TER) and Persediaan (FIFO/avg, opname) with interest buttons; closing card states the two
+  product invariants (no number without a source; no change without approval).
+- **Cara kerja:** reviewer-facing system-design page (`/cara-kerja`, directly above Pengaturan in the sidebar
+  footer). Two **Mermaid 13 `flowchart LR`** diagrams rendered client-only by `MermaidDiagram` (dynamic import,
+  `ssr: false`, Kenshi `themeVariables` + `classDef` node styles, `role="img"` with Indonesian description):
+  (1) **Alur akuntansi** — AI Box → Agen → Gerbang (≤ batas & ≥ ambang) → Posting otomatis / Menunggu Persetujuan
+  / Ditolak → Buku besar append-only → Keluaran (laba rugi, PPN, SAK EP, Tanya, audit) + Pembatalan ≤ 24 jam;
+  (2) **Peta sistem** — UI Browser → Adaptor API → Mock browser (default) / Go API + SQLite
+  (`NEXT_PUBLIC_USE_API=1`), plus the dotted optional path UI → `/llm/chat` → Command Code. Each diagram keeps its
+  source under **Lihat kode Mermaid**; the card header has no Mermaid badge. Four **Batas yang jujur** cards state
+  deterministic-first rules, no LangGraph/tool-calling/RAG, mock vs Go parity (`/api/compliance/*` mock-only), and
+  the server-only `KENSHI_LLM_API_KEY`. Internal `overflow-x-auto` containers carry the wide LR diagrams on mobile
+  (min 720px, zero page overflow at 390). Single library only (Mermaid 13); no second diagram dependency.
 - **SAK EP surfaces** (full spec: [`SAKEP.md`](SAKEP.md)):
   - **Laporan keuangan** — 12-column card + right rail: status strip, Segmented statement tabs with wrap, blocks
     with right-aligned `.tnum` money, highlighted total rows, source-count buttons (mobile shows count only),
@@ -287,9 +300,10 @@ shadcn's `InputGroup` send button (see §5).
 
 - Contrast checked with the WCAG formula across tones; sidebar microcopy bumped from white/45→60 and labels from
   white/35→50+; confidence-ring numerals use dark inks (`#74490d`, `#7f1d13`, `#0c5741`) on their light tracks.
-- In-browser scan across **all twelve routes** at 1440 and 390: **zero unnamed visible interactive controls**,
-  exactly one `h1` per page, zero horizontal page overflow (the original eight screens were scanned in the
-  earlier pass; the four SAK EP pages + dashboard strip were added to the same scan).
+- In-browser scan across **all thirteen routes** at 1440 and 390 (the `/cara-kerja` Mermaid page rescanned at both
+  widths): **zero unnamed visible interactive controls**, exactly one `h1` per page, zero horizontal page overflow
+  (the original eight screens were scanned in the earlier pass; the four SAK EP pages + dashboard strip + Cara kerja
+  were added to the same scan).
 - Inputs and icon-only controls have `aria-label`s or labels; tabs use `role="tab"` + `aria-selected`; framework
   radios use `role="radiogroup"`/`role="radio"` + `aria-checked` with arrow-key switching; policy options use a
   shadcn/Radix `RadioGroup` in a `fieldset`/`legend`; nav links use `aria-current="page"`; modals/drawers use

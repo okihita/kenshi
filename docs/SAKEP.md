@@ -339,10 +339,11 @@ check: `make check` (Go + frontend). UI was verified from code and DOM-level bro
 
 ### 5.2 Verification performed
 
-- `npx tsc --noEmit`, `npm run lint`, `npm run build` clean; all twelve routes prerender statically
-  (`/`, `/box`, `/review`, `/ledger`, `/ask`, `/audit`, `/settings`, `/roadmap`, `/laporan`, `/kepatuhan`,
-  `/kepatuhan/tutup`, `/transisi`).
-- In-browser DOM scan at **1440 px and 390 px** across all twelve routes: zero page overflow, exactly one `h1` per
+- `npx tsc --noEmit`, `npm run lint`, `npm run build` clean; all thirteen routes prerender statically (Mermaid
+  diagrams are client-only via `next/dynamic`, `ssr: false`)
+  (`/`, `/box`, `/review`, `/ledger`, `/ask`, `/audit`, `/settings`, `/roadmap`, `/cara-kerja`, `/laporan`,
+  `/kepatuhan`, `/kepatuhan/tutup`, `/transisi`).
+- In-browser DOM scan at **1440 px and 390 px** across all thirteen routes: zero page overflow, exactly one `h1` per
   route, zero unnamed visible interactive controls. At 1920 px the main column measured 1656 px beside the
   sidebar (no 1280 px cap).
 - Flows: Settings SAK EP → SAK EMKM save and back; `/laporan` tabs + deep link (`?tab=`), source count → line
