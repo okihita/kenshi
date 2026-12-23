@@ -13,6 +13,7 @@ import {
   cx,
 } from "@/components/ui";
 import CountMoney from "@/components/reactbits/CountMoney";
+import GuideSummaryCard from "@/components/GuideSummaryCard";
 import { MonthlyBarsChart, Sparkline } from "@/components/charts";
 import { useApi, useJakartaMonth, useTodayLabel } from "@/lib/hooks";
 import { formatDate, formatIDR, formatPct, formatSigned, formatTime } from "@/lib/format";
@@ -109,6 +110,8 @@ export default function DashboardPage() {
 
       {/* SAK EP compliance strip — level 1: outcome only, details live in /kepatuhan */}
       {complianceApi.data ? <ComplianceStrip data={complianceApi.data} /> : null}
+
+      <GuideSummaryCard />
 
       <div className="grid grid-cols-12 gap-4">
         {/* Account card */}

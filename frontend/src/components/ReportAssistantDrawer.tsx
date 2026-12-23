@@ -33,6 +33,7 @@ import {
 import { Spinner } from "./shadcn/spinner";
 import { sendJSON, type FinancialStatements, type ReportQuestionResult, type StatementId } from "@/lib/api";
 import { refineGroundedAnswer } from "@/lib/llm";
+import { notifyDataChanged } from "@/lib/hooks";
 
 type Citation = ReportQuestionResult["citations"][number];
 
@@ -101,6 +102,7 @@ export default function ReportAssistantDrawer({
     setSending(true);
     try {
       const res = await sendJSON<ReportQuestionResult>("/api/compliance/ask", "POST", { question: q });
+      notifyDataChanged();
       const refined = await refineGroundedAnswer({
         mode: "report",
         question: q,

@@ -6,11 +6,13 @@ import { usePathname } from "next/navigation";
 import { Icon } from "@/components/icons";
 import AskThread from "@/components/AskThread";
 import AssistantAvatar from "@/components/AssistantAvatar";
+import GuidePanel from "@/components/GuidePanel";
 import { JournalDrawer } from "@/components/JournalDetail";
 import { useAssistant } from "@/components/AssistantProvider";
 import { contextLabelForContext, railVisibleForPath, suggestionsForContext } from "@/lib/assistant";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/shadcn/marker";
 import { Button } from "@/components/shadcn/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
 import { cx } from "@/components/ui";
 
 const HEADER_BUTTON =
@@ -27,7 +29,20 @@ const HEADER_BUTTON =
  * Geometry and breakpoints: docs/ASK_PANEL.md §6.2 / §8.
  */
 export default function AssistantPanel() {
-  const { open, openPanel, dockedViewport, closePanel, messages, sending, ask, reset, context } = useAssistant();
+  const {
+    open,
+    openPanel,
+    dockedViewport,
+    closePanel,
+    messages,
+    sending,
+    ask,
+    reset,
+    context,
+    panelMode,
+    setPanelMode,
+    guide,
+  } = useAssistant();
   const pathname = usePathname() ?? "/";
   const [detailId, setDetailId] = useState<string | null>(null);
 
@@ -114,10 +129,14 @@ export default function AssistantPanel() {
               <MarkerIcon className="h-3 w-3">
                 <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-mint-ink" />
               </MarkerIcon>
-              <MarkerContent className="truncate">Terhubung ke jurnal yang sudah diposting</MarkerContent>
+              <MarkerContent className="truncate">
+                {panelMode === "guide"
+                  ? "Panduan · dihitung dari aktivitas nyata"
+                  : "Terhubung ke jurnal yang sudah diposting"}
+              </MarkerContent>
             </Marker>
           </div>
-          {hasUserMessages ? (
+          {panelMode === "ask" && hasUserMessages ? (
             <Button
               variant="outline"
               size="lg"
@@ -130,18 +149,20 @@ export default function AssistantPanel() {
               <Icon name="refresh" className="size-4" />
             </Button>
           ) : null}
-          <Button
-            asChild
-            variant="outline"
-            size="lg"
-            aria-label="Buka halaman penuh"
-            title="Buka halaman penuh"
-            className={cx(HEADER_BUTTON, "hidden sm:inline-flex")}
-          >
-            <Link href="/ask" onClick={closePanel}>
-              <Icon name="arrow-up-right" className="size-4" />
-            </Link>
-          </Button>
+          {panelMode === "ask" ? (
+            <Button
+              asChild
+              variant="outline"
+              size="lg"
+              aria-label="Buka halaman penuh"
+              title="Buka halaman penuh"
+              className={cx(HEADER_BUTTON, "hidden sm:inline-flex")}
+            >
+              <Link href="/ask" onClick={closePanel}>
+                <Icon name="arrow-up-right" className="size-4" />
+              </Link>
+            </Button>
+          ) : null}
           <Button
             variant="outline"
             size="lg"
@@ -155,31 +176,57 @@ export default function AssistantPanel() {
           </Button>
         </header>
 
-        {/* Context strip */}
-        <Marker className="min-h-0 w-full justify-between gap-2 border-b border-line bg-paper/45 px-4 py-2 text-[11px] text-muted">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <MarkerIcon className="h-3 w-3">
-              <Icon name="lock" className="size-3 shrink-0" />
-            </MarkerIcon>
-            <MarkerContent className="truncate">
-              Konteks: <span className="font-medium text-ink-soft">{contextLabel}</span>
-            </MarkerContent>
-          </span>
-          <kbd className="hidden shrink-0 rounded-[4px] border border-line-strong bg-card px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted sm:inline-block">
-            ⌘J
-          </kbd>
-        </Marker>
+        {/* Mode switch + context / progress strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper/45 px-4 py-2">
+          <Tabs value={panelMode} onValueChange={(value) => setPanelMode(value as "ask" | "guide")}>
+            <TabsList
+              aria-label="Mode asisten"
+              className="h-8 gap-0.5 rounded-lg border border-line bg-card p-0.5"
+            >
+              <TabsTrigger
+                value="ask"
+                className="h-7 rounded-md px-2.5 text-[11.5px] font-medium text-muted hover:text-ink data-[state=active]:bg-paper data-[state=active]:text-ink data-[state=active]:shadow-[0_1px_2px_rgba(13,33,55,0.06)]"
+              >
+                Tanya
+              </TabsTrigger>
+              <TabsTrigger
+                value="guide"
+                className="h-7 rounded-md px-2.5 text-[11.5px] font-medium text-muted hover:text-ink data-[state=active]:bg-paper data-[state=active]:text-ink data-[state=active]:shadow-[0_1px_2px_rgba(13,33,55,0.06)]"
+              >
+                Panduan
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+          {panelMode === "ask" ? (
+            <Marker className="min-h-0 min-w-0 flex-1 justify-end gap-1.5 text-[11px] text-muted">
+              <MarkerIcon className="h-3 w-3">
+                <Icon name="lock" className="size-3 shrink-0" />
+              </MarkerIcon>
+              <MarkerContent className="truncate">
+                Konteks: <span className="font-medium text-ink-soft">{contextLabel}</span>
+              </MarkerContent>
+            </Marker>
+          ) : (
+            <span className="tnum shrink-0 font-mono text-[10.5px] text-muted" data-slot="guide-progress">
+              {guide ? `${guide.completed}/${guide.total} langkah` : "Panduan"}
+            </span>
+          )}
+        </div>
 
-        <AskThread
-          messages={messages}
-          sending={sending}
-          suggestions={suggestions}
-          onAsk={(q) => {
-            void ask(q);
-          }}
-          onOpenJournal={setDetailId}
-          variant="panel"
-        />
+        {panelMode === "guide" ? (
+          <GuidePanel />
+        ) : (
+          <AskThread
+            messages={messages}
+            sending={sending}
+            suggestions={suggestions}
+            onAsk={(q) => {
+              void ask(q);
+            }}
+            onOpenJournal={setDetailId}
+            variant="panel"
+          />
+        )}
       </aside>
       <JournalDrawer journalId={detailId} onClose={() => setDetailId(null)} />
     </>
