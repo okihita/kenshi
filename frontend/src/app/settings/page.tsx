@@ -14,13 +14,14 @@ import {
   Skeleton,
 } from "@/components/ui";
 import ApprovalRulesForm from "@/components/ApprovalRulesForm";
+import ComplianceProfileForm from "@/components/ComplianceProfileForm";
 import SlideCommit from "@/components/reactbits/SlideCommit";
 import { useToast } from "@/components/toast";
 import { useApi } from "@/lib/hooks";
 import { formatDateTime } from "@/lib/format";
 import { accountTypeLabel } from "@/lib/labels";
 import { isMockData, resetDemoData } from "@/lib/api";
-import type { Account, Company, Overview } from "@/lib/api";
+import type { Account, Company, ComplianceOverview, Overview } from "@/lib/api";
 
 const ACCOUNT_TYPES = ["asset", "liability", "equity", "revenue", "expense"];
 
@@ -29,6 +30,7 @@ export default function SettingsPage() {
   const companyApi = useApi<Company>("/api/company");
   const accountsApi = useApi<{ accounts: Account[] }>("/api/accounts");
   const overviewApi = useApi<Overview>("/api/overview");
+  const complianceApi = useApi<ComplianceOverview>("/api/compliance/overview");
 
   const [resetOpen, setResetOpen] = useState(false);
   const mock = isMockData();
@@ -51,7 +53,7 @@ export default function SettingsPage() {
     <div>
       <PageHeader
         title="Pengaturan"
-        description="Semua yang mengatur cara agen bekerja: identitas bisnis, batas persetujuan, bagan akun, dan data demo."
+        description="Semua yang mengatur cara agen bekerja: kerangka pelaporan, identitas bisnis, batas persetujuan, bagan akun, dan data demo."
       />
 
       {companyApi.error && !company ? (
@@ -98,6 +100,29 @@ export default function SettingsPage() {
               </div>
             </dl>
           </Card>
+
+          {/* Accounting framework & reporting profile */}
+          {complianceApi.error && !complianceApi.data ? (
+            <Card className="col-span-12 p-5 sm:p-6">
+              <SectionTitle>Kerangka &amp; pelaporan</SectionTitle>
+              <div className="mt-3">
+                <ErrorBox message={complianceApi.error} onRetry={complianceApi.reload} />
+              </div>
+            </Card>
+          ) : complianceApi.data ? (
+            <ComplianceProfileForm
+              key={`${complianceApi.data.profile.framework}-${complianceApi.data.profile.updated_at ?? "seed"}-${complianceApi.data.period.status}`}
+              overview={complianceApi.data}
+            />
+          ) : (
+            <Card className="col-span-12 p-5 sm:p-6">
+              <SectionTitle>Kerangka &amp; pelaporan</SectionTitle>
+              <div className="mt-4 grid gap-3 lg:grid-cols-2">
+                <Skeleton className="h-36 rounded-lg" />
+                <Skeleton className="h-36 rounded-lg" />
+              </div>
+            </Card>
+          )}
 
           {/* Approval rules */}
           <Card className="col-span-12 p-5 sm:p-6 lg:col-span-7">
