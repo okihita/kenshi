@@ -613,6 +613,117 @@ export function buildAnswer(s: SeedState, question: string, todayMonth: string =
   return finish("summary", text, revenueMonthJournals(s, latest.month, 2));
 }
 
+// ------------------------------------------------ LLM grounding snapshot
+
+/**
+ * Compact, JSON-safe view of the in-browser ledger used by the optional
+ * Command Code chat refinement (`/llm/chat`). Never leaves the demo except to
+ * the same-origin server route, which holds the API key.
+ */
+export interface LedgerChatSnapshot {
+  data_source: "mock";
+  company: string;
+  currency: string;
+  months: Array<{
+    month: string;
+    label: string;
+    revenue: number;
+    cogs: number;
+    opex: number;
+    gross_profit: number;
+    net_profit: number;
+    gross_margin: number;
+    net_margin: number;
+  }>;
+  balances: Array<{ code: string; name: string; type: string; balance: number }>;
+  vat: { output_vat: number; input_vat: number; payable: number };
+  posted_journals: number;
+  recent_posted_journals: Array<{
+    id: string;
+    date: string;
+    description: string;
+    amount: number;
+    lines: Array<{ account_code: string; account_name: string; debit: number; credit: number }>;
+  }>;
+  pending_drafts: Array<{
+    id: string;
+    date: string;
+    description: string;
+    amount: number;
+    confidence: number;
+  }>;
+  totals: { documents: number; unprocessed_items: number; pending_count: number; pending_total: number };
+  notes: { running_month?: string };
+}
+
+const journalAmount = (j: Journal): number => j.lines.reduce((sum, l) => sum + l.debit, 0);
+
+export function buildChatSnapshot(): LedgerChatSnapshot {
+  const s = load();
+  const months = monthlyPL(s);
+  const balances = [...ledgerBalances(s).entries()].map(([code, balance]) => {
+    const acc = ACCOUNTS.find((a) => a.code === code);
+    return { code, name: acc?.name ?? code, type: acc?.type ?? "unknown", balance };
+  });
+  const vat = taxReport(s);
+  const recent = [...posted(s)]
+    .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq)
+    .slice(0, 18)
+    .map((j) => ({
+      id: j.id,
+      date: j.date,
+      description: j.description,
+      amount: journalAmount(j),
+      lines: j.lines.map((l) => ({
+        account_code: l.account_code,
+        account_name: ACCOUNTS.find((a) => a.code === l.account_code)?.name ?? "",
+        debit: l.debit,
+        credit: l.credit,
+      })),
+    }));
+  const drafts = s.journals
+    .filter((j) => j.status === "draft")
+    .slice(0, 12)
+    .map((j) => ({
+      id: j.id,
+      date: j.date,
+      description: j.description,
+      amount: journalAmount(j),
+      confidence: j.confidence,
+    }));
+  const pending = pendingInfo(s);
+  const currentMonth = jakartaMonthKey();
+  const openMonth = months.find((m) => m.month >= currentMonth);
+  return {
+    data_source: "mock",
+    company: s.company.name,
+    currency: s.company.currency,
+    months: months.map((m) => ({
+      month: m.month,
+      label: m.label,
+      revenue: m.revenue,
+      cogs: m.cogs,
+      opex: m.opex,
+      gross_profit: m.gross_profit,
+      net_profit: m.net_profit,
+      gross_margin: m.gross_margin,
+      net_margin: m.net_margin,
+    })),
+    balances,
+    vat: { output_vat: vat.output_vat, input_vat: vat.input_vat, payable: vat.payable },
+    posted_journals: posted(s).length,
+    recent_posted_journals: recent,
+    pending_drafts: drafts,
+    totals: {
+      documents: s.documents.length,
+      unprocessed_items: s.sourceItems.filter((it) => !it.processed).length,
+      pending_count: pending.count,
+      pending_total: pending.total,
+    },
+    notes: openMonth ? { running_month: `${openMonth.label} masih berjalan` } : {},
+  };
+}
+
 // --------------------------------------------------------------- mutations
 
 async function ingest({ filename: filenameInput, content }: { filename: string; content: string }): Promise<IngestResult> {

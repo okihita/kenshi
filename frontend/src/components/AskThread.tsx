@@ -92,6 +92,11 @@ export default function AskThread({
                         <MessageHeader className="gap-2 px-0 text-[12px] font-normal">
                           <span className="font-semibold text-ink">Asisten</span>
                           {m.intent ? <Badge tone="sky">{intentLabel(m.intent)}</Badge> : null}
+                          {m.provider === "commandcode" ? (
+                            <span title={m.model ? `Dijawab dengan Command Code · ${m.model}` : "Dijawab dengan Command Code"}>
+                              <Badge tone="violet">Command Code</Badge>
+                            </span>
+                          ) : null}
                         </MessageHeader>
 
                         <Bubble variant={m.error ? "destructive" : "outline"}>
