@@ -23,10 +23,9 @@ const MOBILE_SHORT: Record<string, string> = {
 
 const MOBILE_PRIMARY_HREFS = ["/", "/box", "/review", "/laporan", "/kepatuhan"];
 
-const MORE_WORK_ITEMS: Array<{ href: string; label: string; icon: IconName }> = [
-  ...NAV_ITEMS.filter((item) => ["/ledger", "/ask", "/audit"].includes(item.href)),
-  { href: "/roadmap", label: "Peta jalan", icon: "trending-up" },
-];
+const MORE_WORK_ITEMS: Array<{ href: string; label: string; icon: IconName }> = NAV_ITEMS.filter((item) =>
+  ["/ledger", "/ask", "/audit"].includes(item.href),
+);
 const MORE_PATHS = [...MORE_WORK_ITEMS.map((i) => i.href), "/transisi", SETTINGS_ITEM.href];
 
 export default function AppShell({ children }: { children: ReactNode }) {
@@ -70,12 +69,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[264px] flex-col overflow-y-auto border-r border-white/[0.07] bg-forest-deep text-paper md:flex">
         <div className="flex min-h-full flex-col px-3 pb-4 pt-5">
           {/* Workspace */}
-          <div className="border-y border-white/10 px-2 py-3">
-            <p className="text-[10.5px] font-medium text-white/55">Ruang kerja</p>
-            <p className="mt-1 truncate text-[12.5px] font-medium text-white">
+          <div className="px-2.5 pb-1">
+            <p className="truncate text-[13px] font-semibold text-white">
               {company?.name ?? "CV Kopi Lereng Merbabu"}
             </p>
-            <p className="mt-1 flex items-center gap-1.5 text-[11px] text-white/65">
+            <p className="mt-1 flex items-center gap-1.5 text-[11px] text-white/60">
               <span className="h-1.5 w-1.5 rounded-full bg-lime" />
               Mode demo · data fiktif
             </p>
@@ -157,7 +155,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
           <div className="flex-1" />
 
-          {/* Settings + profile */}
+          {/* Settings */}
           <div className="mt-4 border-t border-white/10 pt-2">
             <Link
               href={SETTINGS_ITEM.href}
@@ -170,17 +168,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             >
               <Icon name="settings" className="h-4 w-4" />
               <span className="flex-1">Pengaturan</span>
-              <Icon name="chevron-right" className="h-3.5 w-3.5 text-white/40" />
             </Link>
-            <div className="mt-1 flex items-center gap-2.5 px-2.5 py-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-md border border-white/15 bg-white/[0.06] font-mono text-[11px] text-white/80">
-                P
-              </span>
-              <div className="min-w-0">
-                <p className="truncate text-[12px] font-medium text-white/90">Pemilik</p>
-                <p className="truncate text-[11px] text-white/60">{company?.name ?? "CV Kopi Lereng Merbabu"}</p>
-              </div>
-            </div>
           </div>
         </div>
       </aside>
@@ -300,10 +288,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <div className="absolute inset-x-0 bottom-0 max-h-[82vh] overflow-y-auto rounded-t-2xl border-t border-line bg-card px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-16px_40px_rgba(8,28,47,0.28)]">
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-strong" aria-hidden="true" />
             <div className="mb-3 flex items-center justify-between gap-3">
-              <div>
-                <p className="text-[14px] font-semibold text-ink">Lainnya</p>
-                <p className="mt-0.5 text-[11px] text-muted">Kerja harian, pelaporan SAK EP, dan pengaturan.</p>
-              </div>
+              <p className="text-[14px] font-semibold text-ink">Lainnya</p>
               <button
                 type="button"
                 aria-label="Tutup"

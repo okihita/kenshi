@@ -75,7 +75,7 @@ kepatuhan → tanya & audit.**
 **Global UX:** desktop sidebar with workspace card, live pending badge and a **“Pelaporan SAK EP”** group (Laporan
 keuangan, Kepatuhan with blocker badge, Transisi SAK EP). On mobile it becomes a sticky top bar showing the
 workspace name plus a six-cell bottom bar — **Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya** — where
-`Lainnya` opens a bottom sheet for Buku besar, Tanya, Jejak audit, Peta jalan, Pengaturan and Transisi. The main
+`Lainnya` opens a bottom sheet for Buku besar, Tanya, Jejak audit, Pengaturan and Transisi. The main
 column now fills the screen beside the sidebar (no 1280px cap) and remains responsive down to 390px. **⌘K / Ctrl+K
 command palette** jumps to any page (including reporting pages and `Tutup periode`) or launches a quick question.
 Toast notifications, modals, right-side drawers, skeletons, empty states, error states, a custom 404 (“Halaman ini
