@@ -16,6 +16,27 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/audit", label: "Jejak audit", icon: "history", keywords: "audit log riwayat" },
 ];
 
+export const REPORTING_ITEMS: NavItem[] = [
+  {
+    href: "/laporan",
+    label: "Laporan keuangan",
+    icon: "file-text",
+    keywords: "laporan statements posisi keuangan laba rugi arus kas ekuitas pajak",
+  },
+  {
+    href: "/kepatuhan",
+    label: "Kepatuhan",
+    icon: "shield",
+    keywords: "kepatuhan compliance sak ep catatan kebijakan tutup periode",
+  },
+  {
+    href: "/transisi",
+    label: "Transisi SAK EP",
+    icon: "layers",
+    keywords: "transisi first time adoption penerapan pertama",
+  },
+];
+
 export const SETTINGS_ITEM: NavItem = {
   href: "/settings",
   label: "Pengaturan",
