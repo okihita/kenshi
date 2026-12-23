@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon, type IconName } from "./icons";
 import { cx } from "./ui";
+import { useAssistant } from "./AssistantProvider";
 import { NAV_ITEMS, REPORTING_ITEMS, SETTINGS_ITEM } from "@/lib/nav";
 
 interface Command {
@@ -25,6 +26,7 @@ const QUICK_QUESTIONS: Array<{ label: string; q: string; icon: IconName }> = [
 
 export default function CommandPalette({ onClose }: { onClose: () => void }) {
   const router = useRouter();
+  const { ask, openPanel } = useAssistant();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
@@ -82,6 +84,12 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
 
   const go = (cmd: Command) => {
     onClose();
+    // Quick questions ask in the global panel (or in the shared thread on /ask).
+    if (cmd.group === "Tanya cepat") {
+      openPanel();
+      void ask(cmd.label);
+      return;
+    }
     router.push(cmd.href);
   };
 

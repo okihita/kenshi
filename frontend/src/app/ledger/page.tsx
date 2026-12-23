@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
+import { usePageAskContext } from "@/components/AssistantProvider";
 import {
   Badge,
   Button,
@@ -41,6 +42,24 @@ export default function LedgerPage() {
   const [q, setQ] = useState("");
   const [visible, setVisible] = useState(60);
   const [detailId, setDetailId] = useState<string | null>(null);
+
+  usePageAskContext(useMemo(() => ({ tab }), [tab]));
+
+  // Deep links: /ledger?tab=pl|tb|ledger|tax — also the target of assistant actions.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const raw = new URLSearchParams(window.location.search).get("tab");
+      if (raw && ["pl", "tb", "ledger", "tax"].includes(raw)) setTab(raw as Tab);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const changeTab = (next: Tab) => {
+    setTab(next);
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", next === "pl" ? "/ledger" : `/ledger?tab=${next}`);
+    }
+  };
 
   const months = plApi.data?.months ?? [];
   const tb = tbApi.data ?? null;
@@ -107,7 +126,7 @@ export default function LedgerPage() {
       <div className="mb-4">
         <Segmented<Tab>
           value={tab}
-          onChange={setTab}
+          onChange={changeTab}
           options={[
             { value: "pl", label: "Laba rugi" },
             { value: "tb", label: "Neraca saldo" },

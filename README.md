@@ -21,7 +21,7 @@ number in the demo dataset is fictional.
 
 ## Quick start
 
-Prerequisites: **Node.js 20+** and npm. Nothing else.
+Prerequisites: **Node.js 20+** and npm (`npm test` needs Node ≥22.18). Nothing else.
 
 ```bash
 cd frontend
@@ -40,6 +40,7 @@ the books a question, export the ledger to CSV — it all works offline, in one 
 | `npm run build` | Production build — all routes prerender statically |
 | `npm run start` | Serve the production build (works on any static/Node host) |
 | `npm run lint` | ESLint (Next.js core-web-vitals + TypeScript + React Compiler rules) |
+| `npm test` | Deterministic node tests for the assistant engine, guards, context chips and audit metadata (Node ≥22.18) |
 | `npx tsc --noEmit` | Type-check the whole frontend |
 
 > **Optional full-stack mode.** The original Go API + SQLite backend still lives in `backend/`. The UI adapter
@@ -61,7 +62,7 @@ kepatuhan → tanya & audit.**
 | **AI Box** | `/box` | Drag-and-drop or pick a CSV/TXT/JSON file, or paste text. Three built-in samples (bank statement, vendor bill, sales invoice *with PPN*). Real parsing happens in the browser; rows land in “Baris terbaca”. “Jalankan agen” animates four stages, then reports journals drafted / auto-posted / pending / matched. Click any document to open a drawer with the exact rows that were read. |
 | **Persetujuan** | `/review` | Draft cards with line-by-line debit/credit, quoted source documents, “Kenapa begini?” reasoning, confidence ring, and two explicit rule checks (amount vs approval limit, confidence vs threshold). **Setujui & posting**, **Tolak** with reason chips, or edit the rule in a modal (limit presets, slider, live example preview). Tabs for Menunggu / Diposting / Dibatalkan / Ditolak. Posted rows can be **Batalkan** within 24 hours (countdown; creates a reversal journal on the same date). Any row opens a full detail drawer. |
 | **Buku besar** | `/ledger` | Four tabs: **Laba rugi** (chart, expense-composition donut from ledger lines, six-month table with totals), **Neraca saldo** (grouped by account type, balanced banner, debit/credit/saldo), **Buku besar** (searchable posting rows, journal detail drawer, **Ekspor CSV**), **PPN** (PPN Keluaran, PPN Masukan, position, source journals — empty state explains how to populate it). The running month shows a `berjalan` badge while closed months drive comparisons. |
-| **Tanya** | `/ask` | Chat UI with a greeting, quick prompts, free-form input, animated answers and an intent badge. Answers are computed from posted journals only, always cite `JR-…` journals (chips open the journal drawer), and mention pending drafts. Deep linkable: `/ask?q=Kenapa%20margin%20November%20turun%3F`. Empty-data cases answer “belum ada”, never guess. |
+| **Tanya** | `/ask` | Chat UI with a greeting, quick prompts, free-form input, animated answers and an intent badge. Answers are computed from posted journals only, always cite `JR-…` journals (chips open the journal drawer), show the scope line (`Dihitung dari N jurnal posted · …`) and deep-link actions (`Buka PPN`, `Tinjau 3 draf`), and mention pending drafts. The same thread is available on any page through the collapsible **Tanya buku panel** (sidebar Tanya, `⌘J`/Ctrl+J, mobile top-bar chat icon, ⌘K quick questions); page context tunes its suggestions and chips. Write requests (“tolong setujui draf…”, “buatkan jurnal…”) and unrelated topics are refused read-only. Deep linkable: `/ask?q=Kenapa%20margin%20November%20turun%3F`. Empty-data cases answer “belum ada”, never guess. |
 | **Jejak audit** | `/audit` | Full trail by day (Hari ini / Kemarin / dates), filterable by actor (Anda / Agen / Sistem) and free-text search; each event opens a detail modal with entity, action and technical JSON. |
 | **Pengaturan** | `/settings` | Company profile, **“Kerangka & pelaporan”** (SAK EP ↔ SAK EMKM, purpose, transition date, preparer/penanggung jawab; saves via `PATCH /api/compliance/profile`), approval rules (same shared form as the review modal), the 21-account chart with PPN tags, and “Reset data demo” with confirmation. |
 | **Peta jalan** | `/roadmap` | Accounting is live; Penggajian & Persediaan are “soon” previews with a local “Saya tertarik” state — mirroring Keibi's accounting → payroll → inventory roadmap. |
@@ -75,7 +76,11 @@ keuangan, Kepatuhan with blocker badge, Transisi SAK EP). On mobile it becomes a
 workspace name plus a six-cell bottom bar — **Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya** — where
 `Lainnya` opens a bottom sheet for Buku besar, Tanya, Jejak audit, Pengaturan and Transisi. The main
 column now fills the screen beside the sidebar (no 1280px cap) and remains responsive down to 390px. **⌘K / Ctrl+K
-command palette** jumps to any page (including reporting pages and `Tutup periode`) or launches a quick question.
+command palette** jumps to any page (including reporting pages and `Tutup periode`); its quick questions ask in
+the **Tanya buku panel** — a collapsible right-hand assistant available on every route (sidebar **Tanya**,
+`⌘J`/Ctrl+J, mobile top-bar chat icon). It overlays the page by default and can be pinned as a 380px rail at
+≥1600px; it shares one thread with `/ask`, shows the current page context (`Konteks: Buku besar · PPN`) with
+matching suggestion chips, and every answer carries a scope line, journal citations and deep-link actions.
 Toast notifications, modals, right-side drawers, skeletons, empty states, error states, a custom 404 (“Halaman ini
 tidak ada di buku besar.”), an error boundary, a favicon, visible focus rings and `prefers-reduced-motion` support
 are all part of the build.
@@ -115,7 +120,9 @@ are all part of the build.
    citations `JR-0070` and `JR-0072` that open the journal drawer.
 6. **Jejak audit** — filter by **Agen**, search “JR-0082”, open an event: every document, agent run, draft, approve,
    reject, reverse, settings change and question is recorded by actor, entity, action and timestamp.
-7. **⌘K** — type “ke mana” and hit Enter: you land on `/ask` with *“Ke mana uang pergi bulan ini?”* already answered.
+7. **⌘K** — type “ke mana” and hit Enter: the **Tanya buku panel** opens with *“Ke mana uang pergi bulan ini?”*
+   already answered (on `/ask` the shared thread shows it), with its scope line, citations and `Buka laba rugi`
+   action. Ask *“Tolong setujui draf JR-0083”* to see the read-only refusal and the `Buka Persetujuan` action.
 8. **SAK EP** — from Ringkasan click **Lihat laporan**; switch statement tabs, click a source count (e.g. *Kas dan
    setara kas*) → pick `JR-…` to open the journal drawer; open **Tanya laporan ini** and ask “Kenapa laba November
    turun?” for a grounded answer with citations. Then **Tinjau kepatuhan** → **Catatan**: both pending notes start
@@ -297,6 +304,11 @@ What the mock engine really does:
   controls, every page has exactly one `h1`, zero horizontal page overflow. Earlier contrast fixes landed on the
   confidence-ring numerals, sidebar microcopy (white/45→60) and the hero eyebrow; the compliance screens reuse the
   same AA-checked token set.
+- **Assistant tests:** `npm test` runs the deterministic `node --test` suite (11 tests, zero dependencies) over the
+  mock engine, read-only/out-of-scope guards, context chips, intent actions, scope labels and ask-audit metadata.
+  The Tanya buku panel was verified in-browser by DOM at 1280/1440 (overlay, no page overflow) and 1600 (pinned
+  380px rail, no table overflow), plus the 390 mobile sheet, `⌘J`, palette quick-ask, shared thread with `/ask`,
+  stacked journal drawer and guard refusal.
 - The optional Go backend is untouched and still green: **61 test functions** across five packages
   (`make check` runs both sides). The UI adapter was also smoke-tested against that live API
   (`NEXT_PUBLIC_USE_API=1` + `go run ./cmd/server -seed`) on the original eight routes: they load from real
@@ -313,15 +325,18 @@ frontend/
   src/app/                 / (Ringkasan) · /box · /review · /ledger · /ask · /audit · /settings · /roadmap
                            · /laporan · /kepatuhan · /kepatuhan/tutup · /transisi
                            + not-found.tsx, error.tsx, icon.svg, globals.css design tokens
-  src/components/          AppShell, CommandPalette, ui.tsx primitives, charts.tsx (CSS/SVG), JournalDetail,
+  src/components/          AppShell, CommandPalette, AskThread, AssistantProvider, AssistantPanel, ui.tsx primitives,
+                           charts.tsx (CSS/SVG), JournalDetail,
                            ApprovalRulesForm, ComplianceProfileForm, ReportAssistantDrawer, toast.tsx, icons.tsx
   src/components/compliance/  DisclosureRegister.tsx · PolicyRegister.tsx · MappingTable.tsx
   src/components/reactbits/  vendored React Bits tactile components + license/usage notes
-  src/lib/                 api.ts adapter + types, hooks.ts, format.ts, labels.ts, nav.ts
+  src/lib/                 api.ts adapter + types, hooks.ts, format.ts, labels.ts, nav.ts, assistant.ts
   src/lib/mock/            engine.ts · compliance.ts · seed.ts · pipeline.ts · catalog.ts   (the in-browser backend)
+  test/                    register.mjs (TS import loader) + assistant.test.mts (node --test, zero deps)
   next.config.ts           /api/* rewrite (for API mode) + Cache Components
 backend/                   optional Go 1.27 API + SQLite (agents, ledger, store, HTTP API) — see docs/FULLSTACK.md
 docs/DESIGN.md             design system, tokens, layout & interaction notes
+docs/ASK_PANEL.md          PRD — Tanya buku in-context ask panel: context, guards, actions, tests
 docs/SAKEP.md              SAK EP architecture, screen spec, function flows, implementation map
 docs/FULLSTACK.md          full-stack notes: Go API, agent internals, API reference, legacy walkthrough
 README.md                  this file
@@ -341,6 +356,9 @@ README.md                  this file
   assurance, no signed statements, no PDF/XLSX export, no official SAK EP chapter text, no Go API parity for the
   new compliance endpoints yet (mock-only; contracts are in `docs/SAKEP.md`).
 - **Payroll & inventory** — roadmap previews only (`/roadmap`), matching Keibi's published roadmap.
+- **A generative assistant / vector-store RAG.** “Tanya buku” is deterministic intent routing over posted journals
+  with citations or an explicit “belum ada”; the demo has no embeddings, no LLM chat and no write actions from
+  chat — write requests are refused and pointed at the right page (docs/ASK_PANEL.md).
 - PDF/scan OCR, bank/accounting integrations, multi-user roles/auth, multi-tenant isolation, real-time
   collaboration. The dataset is fictitious and the demo is single-company.
 

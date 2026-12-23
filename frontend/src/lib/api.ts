@@ -148,11 +148,27 @@ export interface TaxReport {
   input_sources: AnswerSource[];
 }
 
+export interface AskContext {
+  route?: string;
+  route_label?: string;
+  tab?: string;
+  month?: string;
+  journal_id?: string;
+  draft_id?: string;
+}
+
+export interface AskAction {
+  label: string;
+  href: string;
+}
+
 export interface AskResult {
   question: string;
   intent: string;
   answer: string;
   sources: AnswerSource[];
+  scope_label?: string;
+  actions?: AskAction[];
 }
 
 export interface Metrics {

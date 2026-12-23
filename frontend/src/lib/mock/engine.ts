@@ -5,6 +5,7 @@
 // reverse → grounded Q&A). No network, no server, no LLM.
 import type {
   AnswerSource,
+  AskContext,
   AskResult,
   AuditEvent,
   Company,
@@ -23,6 +24,7 @@ import type {
   TrialBalanceRow,
 } from "../api";
 import { formatIDR, formatPct, jakartaMonthKey } from "../format";
+import { actionsForIntent, formatScopeLabel, guardQuestion } from "../assistant";
 import { ACCOUNTS, SEED_VERSION, UNDO_WINDOW_HOURS } from "./catalog";
 import {
   askReport,
@@ -417,10 +419,24 @@ function noDataAnswer(): string {
   return "Belum ada data yang diposting ke buku besar. Masukkan dokumen ke AI Box dan jalankan agen terlebih dahulu.";
 }
 
-function buildAnswer(s: SeedState, question: string): AskResult {
+export function buildAnswer(s: SeedState, question: string, todayMonth: string = jakartaMonthKey()): AskResult {
   const q = question.toLowerCase();
-  const currentMonth = jakartaMonthKey();
+  const currentMonth = todayMonth;
   const allMonths = monthlyPL(s);
+  const touch = pendingInfo(s);
+  const scopeLabel = formatScopeLabel(posted(s).length, allMonths.map((m) => m.label));
+  // Read-only guard first: write requests and unrelated topics never reach intent routing.
+  const guard = guardQuestion(question);
+  if (guard) {
+    return {
+      question,
+      intent: guard.intent,
+      answer: guard.answer,
+      sources: [],
+      scope_label: scopeLabel,
+      actions: guard.actions,
+    };
+  }
   // Comparisons use closed months; the running month is mentioned as a note.
   const closedMonths = allMonths.filter((m) => m.month < currentMonth);
   const months = closedMonths.length > 0 ? closedMonths : allMonths;
@@ -428,13 +444,36 @@ function buildAnswer(s: SeedState, question: string): AskResult {
   const note =
     pendingNote(s) +
     (openMonth ? ` Catatan: ${openMonth.label} masih berjalan; angkanya bisa berubah sampai bulan ditutup.` : "");
-  const res: AskResult = { question, intent: "summary", answer: "", sources: [] };
   const finish = (intent: string, answer: string, sources: AnswerSource[] = []): AskResult => ({
-    ...res,
+    question,
     intent,
     answer,
     sources,
+    scope_label: scopeLabel,
+    actions: actionsForIntent(intent, touch.count),
   });
+
+  if (containsAny(q, ["draf", "menunggu", "persetujuan", "pending", "antrean", "antrian", "approval", "setujui", "disetujui"])) {
+    if (touch.count === 0) {
+      return finish(
+        "pending",
+        `Tidak ada draf yang menunggu persetujuan — antrean bersih. Semua dokumen yang sudah diproses telah diposting ke buku besar.${
+          openMonth ? ` Catatan: ${openMonth.label} masih berjalan; angkanya bisa berubah sampai bulan ditutup.` : ""
+        }`,
+      );
+    }
+    const drafts = s.journals.filter((j) => j.status === "draft");
+    const lines = drafts
+      .slice(0, 3)
+      .map((j) => `• ${j.id} — ${j.description} — ${formatIDR(j.amount)} (keyakinan ${Math.round(j.confidence * 100)}%)`);
+    const more = drafts.length > 3 ? `\n…dan ${drafts.length - 3} draf lain.` : "";
+    return finish(
+      "pending",
+      `Ada ${touch.count} draf senilai ${formatIDR(touch.total)} yang menunggu persetujuan dan belum masuk buku besar:\n${lines.join(
+        "\n",
+      )}${more}\nBuka halaman Persetujuan untuk menyetujui atau menolak draf.`,
+    );
+  }
 
   if (containsAny(q, ["ringkas", "ringkasan", "kondisi bisnis", "overview", "summary", "gambaran umum"])) {
     if (months.length === 0) return finish("summary", noDataAnswer());
@@ -563,6 +602,7 @@ function buildAnswer(s: SeedState, question: string): AskResult {
     return finish(
       "cash",
       `Saldo kas (1-1000): ${formatIDR(cash)}. Saldo Bank BCA (1-1100): ${formatIDR(bank)}. Total kas & bank: ${formatIDR(cash + bank)}.${note}`,
+      journalsOnAccounts(s, ["1-1000", "1-1100"], 3),
     );
   }
 
@@ -884,6 +924,20 @@ function buildOverview(s: SeedState): Overview {
 
 type Method = "GET" | "POST" | "PATCH";
 
+const ASK_CONTEXT_KEYS = ["route", "route_label", "tab", "month", "journal_id", "draft_id"] as const;
+
+/** Whitelist + trim the optional ask context before it reaches buildAnswer/audit. */
+function sanitizeAskContext(raw: unknown): AskContext {
+  const out: AskContext = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  const record = raw as Record<string, unknown>;
+  for (const key of ASK_CONTEXT_KEYS) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim() !== "") out[key] = value.trim().slice(0, 64);
+  }
+  return out;
+}
+
 function query(pathWithQuery: string): { path: string; params: URLSearchParams } {
   const [path, qs = ""] = pathWithQuery.split("?");
   return { path, params: new URLSearchParams(qs) };
@@ -1071,9 +1125,15 @@ export async function mockSend<T>(pathWithQuery: string, method: Method, bodyInp
     if (!question) throw new Error("Permintaan tidak valid: pertanyaan wajib diisi.");
     await delay(520 + Math.random() * 260);
     const result = buildAnswer(s, question);
-    pushAudit(s, new Date().toISOString(), "user", "question.asked", "question", result.intent, `Pertanyaan dijawab (${result.intent}): ${truncate(question, 120)}`, {
-      intent: result.intent,
-    });
+    const context = sanitizeAskContext(body.context);
+    const detail: Record<string, unknown> = { intent: result.intent };
+    if (context.route) detail.route = context.route;
+    if (context.tab) detail.tab = context.tab;
+    if (context.month) detail.month = context.month;
+    if (context.journal_id) detail.journal_id = context.journal_id;
+    if (context.draft_id) detail.draft_id = context.draft_id;
+    const where = context.route ? ` · ${context.route}${context.tab ? ` (${context.tab})` : ""}` : "";
+    pushAudit(s, new Date().toISOString(), "user", "question.asked", "question", result.intent, `Pertanyaan dijawab (${result.intent}${where}): ${truncate(question, 120)}`, detail);
     save();
     return result as T;
   }

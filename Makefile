@@ -13,8 +13,8 @@ help:
 	@echo "  make seed    load the demo dataset into backend/kenshi.db (only if empty)"
 	@echo "  make server  run the Go API on :$(API_PORT) (auto-seeds an empty DB)"
 	@echo "  make web     run the Next.js app on :$(WEB_PORT) (proxies /api → :$(API_PORT))"
-	@echo "  make test    go test ./... + eslint"
-	@echo "  make check   go vet + go test + eslint + next build"
+	@echo "  make test    go test ./... + frontend node tests + eslint"
+	@echo "  make check   go vet + go test + node tests + eslint + next build"
 	@echo "  make build   compile the API binary to backend/bin/kenshi-server"
 	@echo "  make clean   remove the demo database and frontend build output"
 
@@ -33,14 +33,14 @@ web:
 
 test:
 	cd backend && $(GO) test ./...
-	cd frontend && npm run lint
+	cd frontend && npm test && npm run lint
 
 vet:
 	cd backend && $(GO) vet ./...
 
 check:
 	cd backend && $(GO) vet ./... && $(GO) test ./...
-	cd frontend && npm run lint && npm run build
+	cd frontend && npm test && npm run lint && npm run build
 
 build:
 	cd backend && $(GO) build -o bin/kenshi-server ./cmd/server

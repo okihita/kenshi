@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "./icons";
 import { cx } from "./ui";
 import CommandPalette from "./CommandPalette";
+import { AssistantProvider, useAssistant } from "./AssistantProvider";
+import AssistantPanel from "./AssistantPanel";
 import { useApi } from "@/lib/hooks";
 import { NAV_ITEMS, REPORTING_ITEMS, SETTINGS_ITEM, isActivePath } from "@/lib/nav";
 import type { ComplianceOverview, Overview } from "@/lib/api";
@@ -29,7 +31,16 @@ const MORE_WORK_ITEMS: Array<{ href: string; label: string; icon: IconName }> = 
 const MORE_PATHS = [...MORE_WORK_ITEMS.map((i) => i.href), "/transisi", SETTINGS_ITEM.href];
 
 export default function AppShell({ children }: { children: ReactNode }) {
+  return (
+    <AssistantProvider>
+      <Shell>{children}</Shell>
+    </AssistantProvider>
+  );
+}
+
+function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const { open: assistantOpen, openPanel, panelPinned } = useAssistant();
   const { data: overview } = useApi<Overview>("/api/overview");
   const { data: compliance } = useApi<ComplianceOverview>("/api/compliance/overview");
   const pending = overview?.pending_count ?? 0;
@@ -95,13 +106,23 @@ export default function AppShell({ children }: { children: ReactNode }) {
           {/* Main nav */}
           <nav className="mt-5 flex flex-col gap-0.5" aria-label="Navigasi utama">
             {NAV_ITEMS.map((item) => {
-              const active = isActivePath(pathname, item.href);
+              const isAsk = item.href === "/ask";
+              const active = isAsk
+                ? isActivePath(pathname, item.href) || (assistantOpen && pathname !== "/ask")
+                : isActivePath(pathname, item.href);
               const badge = item.href === "/review" && pending > 0 ? pending : null;
               return (
                 <Link
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
+                  aria-expanded={isAsk && pathname !== "/ask" ? assistantOpen : undefined}
+                  onClick={(e) => {
+                    if (isAsk && pathname !== "/ask") {
+                      e.preventDefault();
+                      openPanel();
+                    }
+                  }}
                   className={cx(
                     "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors active:translate-y-px",
                     active ? "bg-white/[0.09] text-white" : "text-white/60 hover:bg-white/[0.05] hover:text-white",
@@ -116,6 +137,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
                     <span className="flex h-5 min-w-5 items-center justify-center rounded-[5px] bg-lime px-1.5 font-mono text-[10.5px] font-semibold text-[#1c1506]">
                       {badge}
                     </span>
+                  ) : null}
+                  {isAsk && !badge ? (
+                    <kbd className="rounded-[4px] border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] leading-none text-white/55">
+                      ⌘J
+                    </kbd>
                   ) : null}
                 </Link>
               );
@@ -184,6 +210,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </span>
         </Link>
         <div className="flex items-center gap-1.5">
+          {pathname === "/ask" ? null : (
+            <button
+              type="button"
+              aria-label="Tanya buku"
+              onClick={openPanel}
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-line bg-card text-ink-soft transition-colors hover:bg-paper active:translate-y-px"
+            >
+              <Icon name="chat" className="h-[17px] w-[17px]" />
+            </button>
+          )}
           <button
             type="button"
             aria-label="Cari atau lompat ke halaman"
@@ -208,7 +244,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       {/* ------------------------------------------------------ Main content */}
-      <div className="md:pl-[264px]">
+      <div className={cx("md:pl-[264px]", panelPinned && "min-[1600px]:pr-[380px]")}>
         <main className="w-full min-w-0 px-4 pb-28 pt-5 sm:px-6 sm:pt-7 md:pb-12 lg:px-8 lg:pt-8 xl:px-10">
           {children}
         </main>
@@ -307,7 +343,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
                   <Link
                     key={item.href}
                     href={item.href}
-                    onClick={() => setMoreOpen(false)}
+                    onClick={(e) => {
+                      setMoreOpen(false);
+                      if (item.href === "/ask" && pathname !== "/ask") {
+                        e.preventDefault();
+                        openPanel();
+                      }
+                    }}
                     aria-current={active ? "page" : undefined}
                     className={cx(
                       "flex h-11 items-center gap-3 rounded-lg border px-3 text-[13px] font-medium transition-colors active:translate-y-px",
@@ -349,6 +391,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       ) : null}
+
+      <AssistantPanel />
 
       {paletteOpen ? <CommandPalette onClose={() => setPaletteOpen(false)} /> : null}
     </div>
