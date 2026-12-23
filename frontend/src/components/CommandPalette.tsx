@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon, type IconName } from "./icons";
 import { cx } from "./ui";
-import { NAV_ITEMS, SETTINGS_ITEM } from "@/lib/nav";
+import { NAV_ITEMS, REPORTING_ITEMS, SETTINGS_ITEM } from "@/lib/nav";
 
 interface Command {
   group: "Halaman" | "Tanya cepat";
@@ -31,7 +31,17 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
   const [active, setActive] = useState(0);
 
   const commands = useMemo<Command[]>(() => {
-    const pages: Command[] = [...NAV_ITEMS, SETTINGS_ITEM].map((n) => ({
+    const pages: Command[] = [
+      ...NAV_ITEMS,
+      ...REPORTING_ITEMS,
+      {
+        href: "/kepatuhan/tutup",
+        label: "Tutup periode",
+        icon: "lock" as const,
+        keywords: "tutup periode close kunci final",
+      },
+      SETTINGS_ITEM,
+    ].map((n) => ({
       group: "Halaman",
       label: n.label,
       hint: "Buka halaman",
