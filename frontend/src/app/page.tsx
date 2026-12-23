@@ -68,7 +68,6 @@ export default function DashboardPage() {
     <div>
       <PageHeader
         title="Ringkasan"
-        description={`per ${metrics.latest_label}`}
         meta={today}
         actions={
           <>
