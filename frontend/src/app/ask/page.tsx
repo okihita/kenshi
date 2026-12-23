@@ -130,7 +130,7 @@ export default function AskPage() {
     <div>
       <PageHeader
         title="Tanya buku"
-        description="Jawaban dihitung ulang dari jurnal yang sudah diposting, lalu dikutipkan sumbernya. Tidak ada tebakan — kalau datanya belum ada, Kenshi bilang belum ada."
+        description="Jawaban dihitung ulang dari jurnal yang sudah diposting, lalu dikutipkan sumbernya. Tidak ada tebakan — kalau datanya belum ada, jawabannya memang belum ada."
       />
 
       <div className="grid grid-cols-12 gap-4">
@@ -138,11 +138,11 @@ export default function AskPage() {
         <Card className="col-span-12 flex h-[68vh] min-h-[540px] flex-col overflow-hidden sm:h-[660px] xl:col-span-8">
           {/* Chat header */}
           <div className="flex items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-forest font-mono text-[13px] font-semibold text-lime">
-              K
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-forest text-lime">
+              <Icon name="book" className="h-4 w-4" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-[13.5px] font-semibold leading-tight text-ink">Kenshi · Asisten buku besar</p>
+              <p className="text-[13.5px] font-semibold leading-tight text-ink">Asisten buku besar</p>
               <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-muted">
                 <span className="inline-block h-1.5 w-1.5 rounded-full bg-mint-ink" />
                 Terhubung ke jurnal yang sudah diposting
@@ -168,15 +168,15 @@ export default function AskPage() {
                 <div key={m.id} className="flex items-start gap-3">
                   <span
                     className={cx(
-                      "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md font-mono text-[13px] font-semibold",
+                      "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
                       m.error ? "bg-rust-soft text-rust-ink" : "bg-forest text-lime",
                     )}
                   >
-                    {m.error ? <Icon name="alert" className="h-4 w-4" /> : "K"}
+                    {m.error ? <Icon name="alert" className="h-4 w-4" /> : <Icon name="book" className="h-4 w-4" />}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[12px] font-semibold text-ink">Kenshi</span>
+                      <span className="text-[12px] font-semibold text-ink">Asisten</span>
                       {m.intent ? <Badge tone="sky">{intentLabel(m.intent)}</Badge> : null}
                     </div>
                     <div
@@ -220,11 +220,11 @@ export default function AskPage() {
 
             {sending ? (
               <div className="flex items-start gap-3">
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-forest font-mono text-[13px] font-semibold text-lime">
-                  K
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-forest text-lime">
+                  <Icon name="book" className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
-                  <span className="text-[12px] font-semibold text-ink">Kenshi</span>
+                  <span className="text-[12px] font-semibold text-ink">Asisten</span>
                   <div className="mt-1.5 inline-flex items-center gap-2 rounded-lg rounded-tl-sm border border-line bg-paper/60 px-3.5 py-3">
                     <span className="flex items-center gap-1">
                       {[0, 1, 2].map((i) => (
@@ -311,7 +311,7 @@ export default function AskPage() {
         <div className="col-span-12 space-y-4 xl:col-span-4">
           <Card className="p-5 sm:p-6">
             <SectionTitle aside={<Badge tone="neutral">Hanya jurnal posted</Badge>}>Cakupan data</SectionTitle>
-            <p className="mt-1 text-[12px] text-muted">Angka yang boleh dipakai Kenshi saat menjawab.</p>
+            <p className="mt-1 text-[12px] text-muted">Angka yang dipakai asisten saat menjawab.</p>
             <dl className="mt-4 grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-line bg-line">
               <div className="flex flex-col bg-card px-3 py-3">
                 <dt className="min-h-[26px] text-[11px] font-medium leading-tight text-muted">Dokumen</dt>
@@ -343,7 +343,7 @@ export default function AskPage() {
           </Card>
 
           <Card className="p-5 sm:p-6">
-            <SectionTitle>Cara Kenshi menjawab</SectionTitle>
+            <SectionTitle>Cara menjawab</SectionTitle>
             <ul className="mt-3.5 space-y-3.5">
               {HOW_IT_WORKS.map((h, i) => (
                 <li key={h.title} className="flex items-start gap-2.5">

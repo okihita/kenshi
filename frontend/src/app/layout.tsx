@@ -22,9 +22,9 @@ const plexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Kenshi · Buku besar AI untuk bisnis kecil",
+  title: "Buku besar AI untuk bisnis kecil",
   description:
-    "Kenshi adalah lini produksi back-office AI: dokumen masuk ke AI Box, agen menyusun jurnal dengan sumber dan tingkat keyakinan, Anda menyetujui, buku besar menyimpan sisanya.",
+    "Lini produksi back-office AI: dokumen masuk ke AI Box, agen menyusun jurnal dengan sumber dan tingkat keyakinan, Anda menyetujui, buku besar menyimpan sisanya.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
