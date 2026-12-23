@@ -100,6 +100,13 @@ shadcn's `InputGroup` send button (see §5).
   tooltips, the ⌘K trigger becomes a search icon button, sections get a hairline divider, and the pending/blocker
   badges become small corner dots. The content wrapper's left padding follows (`md:pl-[264px]` ↔ `md:pl-16`), and the
   toggle exposes `aria-expanded` / `aria-controls="app-sidebar"`. Mobile (<768px) is unchanged (sidebar hidden).
+  **No refresh flash:** `app/layout.tsx` prints a tiny inline script before the app markup that reads
+  `kenshi.sidebar.collapsed` and, when `"1"`, sets `data-sidebar-collapsed` + `data-sidebar-booting` on `<html>`
+  during parse; `globals.css` pins `#app-sidebar` to `4rem`, `.app-shell-content` `padding-left` to `4rem` and
+  hides the sidebar's inner chrome while booting. `AppShell` restores the same state from localStorage, removes
+  both bootstrap attributes once React owns the layout, and `<html suppressHydrationWarning>` keeps the intentional
+  pre-hydration attributes from logging a hydration warning. Expanded workspaces see no attributes and hydrate
+  264px directly.
   Main column is **full width** beside the sidebar (`lg:px-8 xl:px-10`, no max-width cap), 12-column grid,
   gap 16px.
 - **Navigation lives in the shell only.** Sidebar, ⌘K palette and mobile tabs/sheet own every route; page headers never

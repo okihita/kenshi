@@ -95,7 +95,9 @@ kepatuhan → tanya & audit.**
 **Global UX:** desktop sidebar with workspace card, live pending badge and a **“Pelaporan SAK EP”** group (Laporan
 keuangan, Kepatuhan with blocker badge, Transisi SAK EP) — it **collapses to a 64px icon rail** from the chevron
 button in its header (persisted; tooltips + `sr-only` labels, badge dots, search icon), shifting the content
-wrapper's left padding from 264px to 64px. The sidebar footer has a utility group with **Cara kerja directly above
+wrapper's left padding from 264px to 64px (a pre-paint inline bootstrap script applies the persisted collapsed
+state before hydration, so refreshing a collapsed sidebar never flashes wide). The sidebar footer has a utility
+group with **Cara kerja directly above
 Pengaturan** (both 36px rows; icon-only with tooltips in the collapsed rail). On mobile it becomes a sticky top bar
 showing the workspace name plus a six-cell bottom bar — **Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya** —
 where `Lainnya` opens a bottom sheet for Buku besar, Tanya, Jejak audit, Cara kerja, Pengaturan and Transisi. The main
@@ -446,6 +448,18 @@ What the mock engine really does:
   docOverflow 0; active Panduan tab computes `rgb(241,243,242)` / `rgb(13,33,57)`. Guide never calls the LLM or
   mutates the ledger. 21 node tests (7 new `guide.test.mts` tests: baseline exclusion, event/visit completion,
   reject/approved actions, restart, dismiss, parse validation).
+- **Sidebar refresh flash fixed (1280, clean browser session)** — a tiny inline script in `app/layout.tsx` runs
+  during HTML parse before the app markup and sets `data-sidebar-collapsed` + `data-sidebar-booting` on `<html>`
+  when `localStorage["kenshi.sidebar.collapsed"] === "1"`; `globals.css` pins `#app-sidebar` to 4rem and
+  `.app-shell-content` padding-left to 4rem and hides sidebar inner chrome while booting. Probe on a collapsed
+  refresh: at `readyState=interactive` (t=42ms) and `complete` (94ms) width was already **64px**, padding-left
+  **64px**, inner chrome hidden, attributes present; after hydration (c50) width/padding stayed **64px**, chrome
+  visible, attributes removed; **zero console errors/warnings** (no hydration mismatch thanks to
+  `suppressHydrationWarning` on `<html>`). Expanded refresh: width 264px, padding 264px, no attributes, no hiding.
+  Toggle collapse → 64px/`"1"`/`Luaskan sidebar` + `aria-expanded=false`; reload stays 64px; expand → 264px/`"0"`.
+  Mobile 390 with collapsed storage: sidebar `display:none`, docOverflow 0, top bar and bottom nav intact. Dev SSR
+  HTML places the inline script at index 2897 before `#app-sidebar` at 3109; the production prerender
+  (`.next/server/app/index.html` and `cara-kerja.html`) places it at 1967 before 2179.
 - **Responsive audit** at 1440 / 390 across all thirteen routes (`/cara-kerja` re-audited at 1440/390): no horizontal
   page overflow, one `h1` per route and zero unnamed visible interactive controls; at 1920 px the main column is
   1656 px wide beside the sidebar (the old 1280 px cap is gone). Earlier iterations also checked 1280 / 1024 / 768
