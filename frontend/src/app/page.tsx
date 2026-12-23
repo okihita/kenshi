@@ -75,10 +75,6 @@ export default function DashboardPage() {
               <Icon name="plus" className="h-4 w-4" />
               Masukkan dokumen
             </Link>
-            <Link href="/ask" className={buttonStyles("secondary", "md")}>
-              <Icon name="chat" className="h-4 w-4" />
-              Tanya buku
-            </Link>
           </>
         }
       />

@@ -115,21 +115,11 @@ export default function KepatuhanPage() {
                   Lihat laporan final
                 </Link>
               ) : (
-                <>
-                  <Link href="/laporan" className={buttonStyles("secondary", "md")}>
-                    <Icon name="file-text" className="h-4 w-4" />
-                    Laporan
-                  </Link>
-                  <Link href="/kepatuhan/tutup" className={buttonStyles(blockers > 0 ? "secondary" : "primary", "md")}>
-                    <Icon name="lock" className="h-4 w-4" />
-                    {blockers > 0 ? `Tutup periode · ${blockers} hambatan` : "Tutup periode"}
-                  </Link>
-                </>
+                <Link href="/kepatuhan/tutup" className={buttonStyles(blockers > 0 ? "secondary" : "primary", "md")}>
+                  <Icon name="lock" className="h-4 w-4" />
+                  {blockers > 0 ? `Tutup periode · ${blockers} hambatan` : "Tutup periode"}
+                </Link>
               )}
-              <Link href="/transisi" className={buttonStyles("secondary", "md")}>
-                <Icon name="layers" className="h-4 w-4" />
-                Transisi
-              </Link>
             </>
           ) : undefined
         }

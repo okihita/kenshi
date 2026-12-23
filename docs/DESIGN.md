@@ -97,6 +97,10 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
   badge, Transisi SAK EP), settings. No brand block, agent-status card, profile block, or "Segera hadir" menu (removed as
   fluff). Main column is **full width** beside the sidebar (`lg:px-8 xl:px-10`, no max-width cap), 12-column grid,
   gap 16px.
+- **Navigation lives in the shell only.** Sidebar, ⌘K palette and mobile tabs/sheet own every route; page headers never
+  repeat a bare link to a sidebar destination. Header `actions` either do something on the current page (modal, drawer)
+  or carry state into the next workflow step (AI Box `Tinjau N draf`, Kepatuhan `Tutup periode` / closed-state
+  `Lihat laporan final`). Contextual in-card links ("Tinjau semua", "Rincian", empty-state → AI Box) stay.
 - **Sidebar breakpoint is `md` (768px)**; content grids stay 1–2 columns until `xl` (1280). Two-pane Review cards
   use `lg`. Big figures never overflow: amounts are `20–36px` sans tabular figures. At 1920px the main column
   measures 1656px; statement/tax tables and the Kepatuhan tables use the extra width instead of leaving gutters.
@@ -134,8 +138,10 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
 
 ## 6. Screen decisions worth preserving
 
-- **Ringkasan:** plain title "Ringkasan" with the today date at the header top right (workspace name lives in the
-  shell, not repeated here; no period subtitle); amber queue alert, a **level-1 SAK EP compliance strip**
+- **Ringkasan:** plain title "Ringkasan" with the today date at the header top right and one primary `Masukkan
+  dokumen` header action (workspace name lives in the shell, not repeated here; no period subtitle; Tanya is not
+  repeated in the header — it lives in the sidebar and the quick-ask card); amber queue alert, a **level-1 SAK EP
+  compliance strip**
   (framework badge, status dot, readiness line, `Lihat laporan` / `Tinjau kepatuhan`), then a 12-column dashboard:
   navy account panel (BCA ·•••• 4821, saldo kas & bank as exact `formatIDR`, brass sparkline, monthly profit line), a
   four-cell period summary strip (Penjualan / HPP / Laba bersih / Margin kotor with delta arrows), premium chart
