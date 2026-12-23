@@ -94,7 +94,7 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
 
 - **Desktop (≥ 768px):** fixed 264px `forest-deep` sidebar — workspace card ("Mode demo · data fiktif"), ⌘K search
   trigger, six primary pages with counts, a **"Pelaporan SAK EP"** group (Laporan keuangan, Kepatuhan with blocker
-  badge, Transisi SAK EP), settings + profile. No brand block, agent-status card, or "Segera hadir" menu (removed as
+  badge, Transisi SAK EP), settings. No brand block, agent-status card, profile block, or "Segera hadir" menu (removed as
   fluff). Main column is **full width** beside the sidebar (`lg:px-8 xl:px-10`, no max-width cap), 12-column grid,
   gap 16px.
 - **Sidebar breakpoint is `md` (768px)**; content grids stay 1–2 columns until `xl` (1280). Two-pane Review cards
@@ -103,8 +103,8 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
 - **Mobile (< 768px):** sticky top bar (workspace name, Demo chip, search → command palette, settings) plus a
   six-cell bottom bar — **Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya** — with a 2px active bar and amber
   pending/blocker badges; `main` reserves `pb-28` for it. `Lainnya` opens a bottom sheet: **Kerja** (Buku besar,
-  Tanya, Jejak audit, Peta jalan, Pengaturan) and **Pelaporan SAK EP** (Transisi SAK EP); backdrop/close/Escape/
-  navigation closes it and body scroll locks while open. Verified at 390px.
+  Tanya, Jejak audit, Pengaturan) and **Pelaporan SAK EP** (Transisi SAK EP); backdrop/close/Escape/navigation closes
+  it and body scroll locks while open. Verified at 390px.
 - Tables live in `overflow-x-auto` wrappers with a sensible `min-w` (trial balance 820px, mapping 820px); numeric
   columns are right-aligned, tabular and `whitespace-nowrap`. Ledger/log rows are CSS grids with fixed time/actor
   columns so values line up across days. Compliance statement rows use flex-wrap so labels wrap instead of

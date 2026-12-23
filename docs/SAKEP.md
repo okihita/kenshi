@@ -121,7 +121,7 @@ Rules:
 
 ### 2.1 Ringkasan — compliance strip (level 1)
 Between the pending-draft alert and the dashboard grid. White card, left: navy square badge (`SAK EP` / `SAK EMKM`)
-+ status dot + line "Periode Jun–Nov 2026 belum siap ditutup · SAK EP" with detail "2 catatan perlu dikonfirmasi ·
++ status dot + line "Periode Jun–Nov 2026 belum siap ditutup" with detail "2 catatan perlu dikonfirmasi ·
 5/9 pemeriksaan lulus · 3 peringatan" (amber dot while blockers exist; mint when clean; navy when closed).
 Right: `Lihat laporan` (secondary link) + `Tinjau kepatuhan` (primary). When closed: "Periode Jun–Nov 2026 ditutup ·
 laporan final", primary `Lihat laporan`; `Tinjau kepatuhan` is hidden.
@@ -229,11 +229,11 @@ Links to `/laporan`, `/kepatuhan`, and `/transisi` sit in the card header/help c
 ### 2.8 Navigation and command palette
 - Desktop sidebar: existing primary (Ringkasan, AI Box, Persetujuan with pending badge, Buku besar, Tanya, Jejak
   audit) plus a **"Pelaporan SAK EP"** group: **Laporan keuangan**, **Kepatuhan** (blocker badge while open),
-  **Transisi SAK EP**. Settings and profile stay below. No brand block, agent-status card, or "Segera hadir"
+  **Transisi SAK EP**. Settings stays below. No brand block, agent-status card, profile block, or "Segera hadir"
   Penggajian/Persediaan menu.
 - Mobile bottom bar (six equal cells): **Ringkas, AI Box, Tinjau (pending badge), Laporan, Kepatuhan (blocker
-  badge), Lainnya**. `Lainnya` opens a bottom sheet: **Kerja** (Buku besar, Tanya, Jejak audit, Peta jalan,
-  Pengaturan) and **Pelaporan SAK EP** (Transisi SAK EP). The sheet closes on backdrop, close button, Escape or
+  badge), Lainnya**. `Lainnya` opens a bottom sheet: **Kerja** (Buku besar, Tanya, Jejak audit, Pengaturan) and
+  **Pelaporan SAK EP** (Transisi SAK EP). The sheet closes on backdrop, close button, Escape or
   navigation; body scroll locks while open; the tab shows an active bar when a sheet destination is current.
 - Command palette (`CommandPalette`) gets Laporan keuangan, Kepatuhan, Transisi SAK EP and `Tutup periode`.
 - Main column no longer caps at 1280px: it fills the viewport beside the 264px sidebar (`lg:px-8 xl:px-10`), so
