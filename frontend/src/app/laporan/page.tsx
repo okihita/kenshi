@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
 import { JournalDrawer } from "@/components/JournalDetail";
 import ReportAssistantDrawer from "@/components/ReportAssistantDrawer";
+import { usePageAskContext } from "@/components/AssistantProvider";
 import {
   Badge,
   Button,
@@ -65,6 +66,8 @@ export default function LaporanPage() {
   const [lineDetail, setLineDetail] = useState<{ statement: Statement; line: StatementLine } | null>(null);
   const [journalId, setJournalId] = useState<string | null>(null);
   const [askOpen, setAskOpen] = useState(false);
+
+  usePageAskContext(useMemo(() => ({ tab }), [tab]));
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
