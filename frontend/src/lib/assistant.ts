@@ -47,6 +47,14 @@ export function routeLabelForPath(pathname: string): string {
   return ROUTE_LABELS[normalizePath(pathname)] ?? "Halaman ini";
 }
 
+/**
+ * The collapsed right-edge "Tanya buku" rail is shown on every desktop route
+ * except /ask, where the full-page thread is already on screen.
+ */
+export function railVisibleForPath(pathname: string): boolean {
+  return normalizePath(pathname) !== "/ask";
+}
+
 export function contextLabelForContext(context?: AskContext | null): string {
   const route = normalizePath(context?.route ?? "/");
   const base = context?.route_label?.trim() || routeLabelForPath(route);

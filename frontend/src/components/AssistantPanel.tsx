@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Icon } from "@/components/icons";
 import AskThread from "@/components/AskThread";
 import { JournalDrawer } from "@/components/JournalDetail";
 import { useAssistant } from "@/components/AssistantProvider";
-import { contextLabelForContext, suggestionsForContext } from "@/lib/assistant";
+import { contextLabelForContext, railVisibleForPath, suggestionsForContext } from "@/lib/assistant";
 import { cx } from "@/components/ui";
 
 const ICON_BUTTON =
@@ -18,8 +19,21 @@ const ICON_BUTTON =
  * (see docs/ASK_PANEL.md §6.2 / §8 for the geometry behind the threshold).
  */
 export default function AssistantPanel() {
-  const { open, panelPinned, pinned, setPinned, wideViewport, closePanel, messages, sending, ask, reset, context } =
-    useAssistant();
+  const {
+    open,
+    openPanel,
+    panelPinned,
+    pinned,
+    setPinned,
+    wideViewport,
+    closePanel,
+    messages,
+    sending,
+    ask,
+    reset,
+    context,
+  } = useAssistant();
+  const pathname = usePathname() ?? "/";
   const [detailId, setDetailId] = useState<string | null>(null);
 
   // Esc closes the panel unless another dialog (journal drawer, modal, palette) is stacked above it.
@@ -41,7 +55,34 @@ export default function AssistantPanel() {
     return () => previous?.focus?.();
   }, [open]);
 
-  if (!open) return null;
+  if (!open) {
+    // Persistent collapsed rail: the panel is always discoverable on desktop
+    // routes (hidden on /ask, where the full-page thread is already visible).
+    if (!railVisibleForPath(pathname)) return null;
+    return (
+      <button
+        type="button"
+        aria-label="Buka Tanya buku"
+        aria-controls="assistant-panel"
+        aria-expanded={false}
+        title="Tanya buku (⌘J)"
+        onClick={openPanel}
+        className="fixed inset-y-0 right-0 z-30 hidden w-11 cursor-pointer flex-col items-center gap-3 border-l border-line-strong bg-card pt-5 text-ink-soft transition-colors hover:bg-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-forest/35 md:flex"
+      >
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-forest text-lime">
+          <Icon name="book" className="h-4 w-4" />
+        </span>
+        <span className="shrink-0 text-[11.5px] font-medium leading-none tracking-[0.01em] [writing-mode:vertical-rl]">
+          Tanya buku
+        </span>
+        <span className="mt-auto flex flex-col items-center pb-5">
+          <kbd className="rounded-[4px] border border-line-strong bg-paper px-1.5 py-1 font-mono text-[10px] leading-none text-muted">
+            ⌘J
+          </kbd>
+        </span>
+      </button>
+    );
+  }
 
   const contextLabel = contextLabelForContext(context);
   const suggestions = suggestionsForContext(context);
@@ -59,6 +100,7 @@ export default function AssistantPanel() {
         />
       ) : null}
       <aside
+        id="assistant-panel"
         role="dialog"
         aria-modal={panelPinned ? undefined : true}
         aria-label="Tanya buku"
@@ -116,8 +158,15 @@ export default function AssistantPanel() {
               <Icon name="pin" className="h-4 w-4" />
             </button>
           ) : null}
-          <button type="button" aria-label="Tutup Tanya buku" title="Tutup" onClick={closePanel} className={ICON_BUTTON}>
-            <Icon name="x" className="h-4 w-4" />
+          <button
+            type="button"
+            aria-label="Tutup Tanya buku"
+            title="Tutup panel (⌘J)"
+            onClick={closePanel}
+            className={ICON_BUTTON}
+          >
+            <Icon name="chevron-right" className="hidden h-4 w-4 md:block" />
+            <Icon name="x" className="h-4 w-4 md:hidden" />
           </button>
         </header>
 

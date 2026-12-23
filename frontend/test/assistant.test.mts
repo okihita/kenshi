@@ -6,6 +6,7 @@ import {
   DEFAULT_SUGGESTIONS,
   formatScopeLabel,
   guardQuestion,
+  railVisibleForPath,
   routeLabelForPath,
   suggestionsForContext,
 } from "../src/lib/assistant.ts";
@@ -23,6 +24,10 @@ test("route labels and context labels", () => {
   assert.equal(routeLabelForPath("/ledger/"), "Buku besar");
   assert.equal(routeLabelForPath("/kepatuhan/tutup"), "Tutup periode");
   assert.equal(routeLabelForPath("/tidak-ada"), "Halaman ini");
+  assert.equal(railVisibleForPath("/"), true);
+  assert.equal(railVisibleForPath("/ledger"), true);
+  assert.equal(railVisibleForPath("/ask"), false);
+  assert.equal(railVisibleForPath("/ask/"), false);
 
   assert.equal(contextLabelForContext(null), "Ringkasan");
   assert.equal(contextLabelForContext({ route: "/review", route_label: "Persetujuan" }), "Persetujuan");

@@ -178,12 +178,13 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [togglePanel]);
 
-  // Navigation closes an overlay panel; a pinned rail at ≥1600 stays open.
+  // Navigation closes an overlay panel; a pinned rail at ≥1600 stays open —
+  // except /ask, where the full-page thread already shows the conversation.
   const prevPathname = useRef(pathname);
   useEffect(() => {
     if (prevPathname.current === pathname) return;
     prevPathname.current = pathname;
-    if (!(pinned && wideViewport)) setOpen(false);
+    if (pathname === "/ask" || !(pinned && wideViewport)) setOpen(false);
   }, [pathname, pinned, wideViewport]);
 
   const panelPinned = open && pinned && wideViewport;
