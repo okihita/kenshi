@@ -104,11 +104,13 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
 - **Tanya buku panel.** One shared assistant thread (`AssistantProvider`) serves `/ask` and a global right-side
   panel. Closed, desktop routes (≥768px, except `/ask`) show a 44px collapsed rail at the right edge — book icon,
   vertical "Tanya buku", `⌘J` hint — and the content wrapper reserves `padding-right: 44px`; the rail itself opens
-  the panel. Open, it is an overlay drawer 400px with backdrop below 1600px, or a pinned 380px rail (the wrapper's
-  padding switches from 44 to 380px) only at ≥1600px with a `localStorage` preference; the sidebar **Tanya** row
-  opens the panel (normal link on `/ask`), `⌘J`/`Ctrl+J` toggles it, mobile has a labeled **Tanya** top-bar button,
-  ⌘K quick questions ask in the panel. Navigating to `/ask` always closes the panel. Answer anatomy: intent badge
-  → answer → scope line → journal citation chips → action links. Read-only guard intents refuse write requests and
+  the panel. Open at **≥1280px** the panel is **docked**: 380px wide, and the wrapper reserves `padding-right:
+  380px` so the main column is pushed inward — no backdrop, content stays visible and interactive, and the panel
+  stays open across page navigation (the rail disappears while open). Below 1280px (768–1279) it is an overlay
+  drawer 400px with backdrop; below 768 a full-width sheet with backdrop. Navigating to `/ask` always closes the
+  panel. The sidebar **Tanya** row opens the panel (normal link on `/ask`), `⌘J`/`Ctrl+J` toggles it, mobile has a
+  labeled **Tanya** top-bar button, ⌘K quick questions ask in the panel. Answer anatomy: intent badge → answer →
+  scope line → journal citation chips → action links. Read-only guard intents refuse write requests and
   out-of-scope questions; page context (`Buku besar · PPN`) tunes the chips. Full spec: [`ASK_PANEL.md`](ASK_PANEL.md).
 - **Sidebar breakpoint is `md` (768px)**; content grids stay 1–2 columns until `xl` (1280). Two-pane Review cards
   use `lg`. Big figures never overflow: amounts are `20–36px` sans tabular figures. At 1920px the main column
@@ -136,9 +138,10 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
   (role dialog, ESC/backdrop close, sticky footer), **Toast** (role status, auto-dismiss 4.6s), **Skeleton**,
   **EmptyState**, **ErrorBox**.
 - **Assistant components** — `AskThread` (messages, citation chips, action links, suggestion chips and composer;
-  `page` | `panel` variants), `AssistantProvider` (shared thread state, open/pin preference, ⌘J, page ask
-  context via `usePageAskContext`), `AssistantPanel` (header, pin toggle, context strip, JournalDrawer). `/ask`
-  renders the same thread in the page layout; `ReportAssistantDrawer` keeps its statement-scoped conversation.
+  `page` | `panel` variants), `AssistantProvider` (shared thread state, open/docked viewport state, ⌘J, page ask
+  context via `usePageAskContext`), `AssistantPanel` (collapsed 44px rail, docked/overlay panel, header collapse,
+  context strip, JournalDrawer). `/ask` renders the same thread in the page layout; `ReportAssistantDrawer` keeps
+  its statement-scoped conversation.
 - **SAK EP compliance components** (`src/components/compliance/`) — `PolicyRegister` (collapsible cards, native
   radio options, apply button), `DisclosureRegister` (cards with facts, AI draft block, editable textarea,
   confirm / not-applicable), `MappingTable` (search + table). `ComplianceProfileForm` (in `src/components/`) uses
