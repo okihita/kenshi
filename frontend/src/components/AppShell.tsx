@@ -9,6 +9,7 @@ import CommandPalette from "./CommandPalette";
 import { AssistantProvider, useAssistant } from "./AssistantProvider";
 import AssistantPanel from "./AssistantPanel";
 import { useApi } from "@/lib/hooks";
+import { railVisibleForPath } from "@/lib/assistant";
 import { NAV_ITEMS, REPORTING_ITEMS, SETTINGS_ITEM, isActivePath } from "@/lib/nav";
 import type { ComplianceOverview, Overview } from "@/lib/api";
 
@@ -41,6 +42,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { open: assistantOpen, openPanel, panelPinned } = useAssistant();
+  const railVisible = railVisibleForPath(pathname);
   const { data: overview } = useApi<Overview>("/api/overview");
   const { data: compliance } = useApi<ComplianceOverview>("/api/compliance/overview");
   const pending = overview?.pending_count ?? 0;
@@ -117,6 +119,7 @@ function Shell({ children }: { children: ReactNode }) {
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   aria-expanded={isAsk && pathname !== "/ask" ? assistantOpen : undefined}
+                  aria-controls={isAsk && pathname !== "/ask" ? "assistant-panel" : undefined}
                   onClick={(e) => {
                     if (isAsk && pathname !== "/ask") {
                       e.preventDefault();
@@ -215,9 +218,10 @@ function Shell({ children }: { children: ReactNode }) {
               type="button"
               aria-label="Tanya buku"
               onClick={openPanel}
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-line bg-card text-ink-soft transition-colors hover:bg-paper active:translate-y-px"
+              className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 text-[12.5px] font-medium text-ink-soft transition-colors hover:bg-paper active:translate-y-px"
             >
               <Icon name="chat" className="h-[17px] w-[17px]" />
+              Tanya
             </button>
           )}
           <button
@@ -244,7 +248,13 @@ function Shell({ children }: { children: ReactNode }) {
       </div>
 
       {/* ------------------------------------------------------ Main content */}
-      <div className={cx("md:pl-[264px]", panelPinned && "min-[1600px]:pr-[380px]")}>
+      <div
+        className={cx(
+          "md:pl-[264px]",
+          railVisible && !panelPinned && "md:pr-11",
+          panelPinned && "min-[1600px]:pr-[380px]",
+        )}
+      >
         <main className="w-full min-w-0 px-4 pb-28 pt-5 sm:px-6 sm:pt-7 md:pb-12 lg:px-8 lg:pt-8 xl:px-10">
           {children}
         </main>
