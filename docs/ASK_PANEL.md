@@ -84,27 +84,36 @@ engine, and every answer cites journals or says "belum ada".
 | Entry | Desktop | Mobile (<768) |
 |---|---|---|
 | Panel | Sidebar **Tanya** row → opens panel (active row highlighted while open). Row shows a subtle `⌘J` hint. | Bottom bar `Lainnya` → **Tanya** closes the sheet and opens the full-width panel. |
+| Collapsed rail | 44px right-edge rail on every desktop route except `/ask`: forest book tile, vertical "Tanya buku", `⌘J` hint. The whole strip is a `<button aria-controls="assistant-panel" aria-expanded="false">`; clicking it opens the panel. | — (hidden below 768px) |
 | Shortcut | `⌘J` / `Ctrl+J` toggles the panel. | — |
-| Top bar | — | Chat icon button (aria-label "Tanya buku") beside search/settings; hidden on `/ask`. |
+| Top bar | — | Labeled **Tanya** pill (chat icon + text, aria-label "Tanya buku") beside search/settings; hidden on `/ask`. |
 | Command palette | Quick questions ("Tanya cepat") open the panel and ask immediately; page list still navigates to `/ask`. | Same. |
 | Full page | Panel header has "Buka halaman penuh" → `/ask` (closes the panel). | Same. |
 
-Sidebar **Tanya** on `/ask` behaves as a normal link to `/ask` (no duplicate panel over the full page).
+Sidebar **Tanya** on `/ask` behaves as a normal link to `/ask` (no duplicate panel over the full page); the rail
+is also hidden on `/ask`.
 
 ### 6.2 Panel modes and breakpoints
 
-| Viewport | Open panel | Reserved space | Backdrop |
+| Viewport / state | Assistant UI | Reserved space | Backdrop |
 |---|---|---|---|
-| `< 640` | Full-width sheet (`inset-y-0 right-0 w-full`) | none | yes |
-| `640–1599` | Right drawer, 400 px wide | none (overlay) | yes |
-| `≥ 1600`, pin **off** (default) | Right drawer, 400 px wide | none | yes |
-| `≥ 1600`, pin **on** | Right rail, 380 px wide | content wrapper gets `padding-right: 380px` | no |
+| `< 640` | Closed: labeled top-bar pill only. Open: full-width sheet (`inset-y-0 right-0 w-full`). | none | only when open |
+| `640–1599` | Closed: 44px collapsed rail (hidden on `/ask`). Open: right drawer, 400 px wide (rail hidden while open). | closed: `padding-right: 44px` on the content wrapper; open: none (overlay) | open: yes |
+| `≥ 1600`, pin **off** (default) | Closed: 44px rail. Open: right drawer, 400 px wide. | closed: 44px; open: none | open: yes |
+| `≥ 1600`, pin **on** | Open only: right rail, 380 px wide (collapsed rail hidden while open). | `padding-right: 380px` replaces the 44px reservation | no |
+
+- The collapsed rail is a persistent trigger, not a second panel: its only action is `openPanel()`. It is
+  rendered only when the panel is closed and `railVisibleForPath(pathname)` is true (`/` … all routes except
+  `/ask`); at ≥768px it is `display:flex` (hidden below 768, where the labeled top-bar pill is the trigger).
+- Panel header's close control is a collapse affordance on desktop (`chevron-right` icon, ≥md) and `x` on
+  mobile; both call `closePanel()` and return to the rail state (or nothing on `/ask`).
 
 - Pin is a header icon button (visible ≥1600 only, `aria-pressed`, label "Sematkan panel" /
   "Lepas sematan panel"), persisted in `localStorage` under `kenshi.assistant.pinned`.
 - Pin state does not apply below 1600: the panel falls back to overlay behaviour automatically while
   keeping the preference for when the viewport is wide again.
-- Navigating (clicking a link/action) closes the panel unless it is currently pinned at ≥1600.
+- Navigating (clicking a link/action) closes the panel unless it is currently pinned at ≥1600; navigating to
+  `/ask` always closes it (the full-page thread takes over).
 - `Escape` closes the panel only when no other dialog (JournalDrawer, Modal, palette) is stacked on top;
   focus returns to the element that had it before opening.
 - The composer autofocuses on open (desktop and mobile).
@@ -112,7 +121,8 @@ Sidebar **Tanya** on `/ask` behaves as a normal link to `/ask` (no duplicate pan
 ### 6.3 Thread model
 
 - `AssistantProvider` (mounted by `AppShell`) owns: `messages`, `sending`, `ask()`, `reset()`, panel
-  `open`, `pinned`, the persisted pin preference, current `AskContext`, and the global `⌘J` listener.
+  `open`, `pinned`, the persisted pin preference, current `AskContext`, and the global `⌘J` listener. The
+  collapsed rail is derived UI (`!open && railVisibleForPath(pathname)`), not extra state.
 - Initial thread: one assistant greeting (same copy as `/ask` today).
 - `ask(question)` appends the user turn immediately, posts `{ question, context }` to `/api/ask`,
   appends the assistant turn with `answer`, `intent`, `sources`, `actions`, `scope_label`. Errors render
@@ -246,15 +256,21 @@ width):
 - Fixed desktop sidebar 264 px. Main padding `lg:px-8` (32) / `xl:px-10` (40).
 - Ledger trial-balance and Kepatuhan mapping tables have `min-w: 820px`; cards add 24 px padding each
   side → inner needed ≥ 868 px.
+- Collapsed rail: 44 px wide, fixed right edge, shown ≥768 px except `/ask`; content wrapper reserves
+  `padding-right: 44px` (`md:pr-11`). At 1280: `1280 − 264 − 80 − 44 = 892` content (card inner 844 ≥ 820);
+  at 1440: 1052. Verified by DOM: no document/main overflow and no `overflow-x-auto` table overflowing at
+  1280/1440.
 - Content width with the 380 px pin: `viewport − 264 − 380 − 80` ≥ 868 ⇒ `viewport ≥ 1592` ⇒ threshold
-  **1600 px**.
-- Below 1600 the panel never reserves width (overlay), so `/ledger` and `/kepatuhan` do not gain
+  **1600 px**; the pinned panel **replaces** the 44 px reservation (`md:pr-11` off, `min-[1600px]:pr-[380px]` on).
+- Below 1600 the open panel never reserves width (overlay), so `/ledger` and `/kepatuhan` do not gain
   horizontal scroll at 1280/1440. At 1600+ pinned, verified by DOM (`scrollWidth <= clientWidth` on
   `main`) and no table horizontal overflow.
-- z-index: sidebar 40 < panel 45 < backdrop 44 (below panel) < JournalDrawer 55 < Modal 60 < command
+- z-index: sidebar 40, collapsed rail 30 < backdrop 44 < panel 45 < JournalDrawer 55 < Modal 60 < command
   palette 70 < toast 80. Citation drawers therefore open above the panel and return to it on close.
 - Sheet on mobile: `w-full`, header has close; panel content scrolls; no changes to bottom tabs
-  (still six cells) or `pb-28`.
+  (still six cells) or `pb-28`. Rail is `hidden` below 768px; the labeled **Tanya** pill (79 px wide)
+  sits in the sticky top bar and was DOM-verified to fit at 756 and 390 (top-bar overflow 0, workspace name
+  truncates).
 
 ## 9. Accessibility and keyboard
 
@@ -265,7 +281,12 @@ width):
 - Suggestion chips, citation chips, action links are native buttons/links with visible focus rings
   (existing `buttonStyles`/utility classes).
 - Pin toggle uses `aria-pressed`; sidebar Tanya row uses `aria-current="page"` on `/ask` and
-  `aria-expanded` when it controls the panel.
+  `aria-expanded` when it controls the panel. The collapsed rail is a native button with
+  `aria-label="Buka Tanya buku"`, `aria-controls="assistant-panel"`, `aria-expanded="false"` and full-height
+  44 px hit target; the panel itself is `<aside id="assistant-panel">`. The mobile trigger is a labeled pill
+  (`Tanya`) with `aria-label="Tanya buku"`.
+- Panel header's collapse control is a `chevron-right` at ≥md (an `x` below md), `aria-label="Tutup Tanya buku"`;
+  sidebar Tanya row also carries `aria-controls="assistant-panel"` when it opens the panel.
 - Motion respects `prefers-reduced-motion` (existing word-in/fade utilities).
 
 ## 10. Audit and telemetry
@@ -281,8 +302,9 @@ Runner: `npm test` → `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --te
 extensionless TS imports. 11 tests in `test/assistant.test.mts` (pure functions in `src/lib/assistant.ts` plus
 the mock engine):
 
-1. `routeLabelForPath` / `contextLabelForContext`: route labels, trailing slash, `/kepatuhan/tutup` before
-   the `/kepatuhan` prefix, ledger tab labels, laporan `tax` → "Rekonsiliasi fiskal", null → "Ringkasan".
+1. `routeLabelForPath` / `contextLabelForContext` / `railVisibleForPath`: route labels, trailing slash,
+   `/kepatuhan/tutup` before the `/kepatuhan` prefix, ledger tab labels, laporan `tax` → "Rekonsiliasi
+   fiskal", null → "Ringkasan"; the rail shows on `/` and `/ledger`, not on `/ask` or `/ask/`.
 2. `suggestionsForContext`: every route group returns 3–4 non-empty suggestions; ledger tabs map distinctly;
    unknown route and null fall back to `DEFAULT_SUGGESTIONS`.
 3. `guardQuestion` positives: approve/reject/cancel/posting/upload/create/close/reset phrasings return
@@ -312,15 +334,19 @@ the mock engine):
    summary names `tax · /ledger (tax)` and whose detail copies `route`, `tab`, `journal_id` while dropping
    blank `month` and unknown keys.
 
-DOM/browser checks (not automated here, recorded in the delivery report): 1280/1440 open overlay (no
-horizontal scroll introduced); 1600 pinned (`main` scrollWidth ≤ clientWidth; ledger table fits);
-390 mobile sheet from top bar; ⌘J toggles; Esc and focus return; citation opens JournalDrawer above the
-panel; action nav closes overlay panel; thread shared panel ↔ `/ask`; guard answer visible; audit
-detail visible in `/audit`.
+DOM/browser checks (recorded in the delivery report): collapsed 44 px rail at 1280/1440 (vertical label,
+`aria-controls`, wrapper `padding-right: 44px`, doc/main overflow 0, ledger tables non-scrolling); rail click
+opens the 400 px overlay (rail hidden, backdrop, composer focused) and header collapse returns to the rail; ⌘J
+and Esc round-trip to rail; `/ask` hides the rail and reserves no padding (`padding-right: 0`) and ⌘J does not
+open a panel; 756/390 show the labeled **Tanya** pill (79 px, top-bar overflow 0, 6 bottom tabs, workspace name
+truncates) which opens the panel; 1600 collapsed reserves 44 px and pinned swaps to 380 px with no table
+overflow; pinned panel navigating to `/ask` closes the panel and drops both reservations; citation opens
+JournalDrawer above the panel; action nav closes the overlay panel; thread shared panel ↔ `/ask`; guard answer
+visible; audit detail visible in `/audit`.
 
 ## 12. Rollout
 
-Feature branch `feature/ask-panel`; commits:
+Feature branch `feature/ask-panel` (merged as `b3df475`):
 
 1. `docs(assistant): add PRD for the Tanya buku panel`
 2. `feat(assistant): add context-aware ask contract, guards and actions`
@@ -329,6 +355,12 @@ Feature branch `feature/ask-panel`; commits:
 5. `feat(shell): add collapsible Tanya buku panel with pin and shortcuts`
 6. `feat(pages): publish ask context and deep-link ledger tabs`
 7. `docs: document the Tanya buku panel` (+ DESIGN.md §4/§6, README, FULLSTACK notes)
+
+Discoverability follow-up on `feature/ask-rail`:
+
+8. `feat(shell): add collapsed Tanya rail and labeled mobile trigger` (44px rail + 44px reservation,
+   `railVisibleForPath`, `/ask` hides rail and always closes the panel, labeled mobile **Tanya** pill)
+9. `docs: document the collapsed Tanya rail` (DESIGN.md, README, this PRD)
 
 Merge `--no-ff` into `develop`; no push.
 

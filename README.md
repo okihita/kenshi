@@ -78,9 +78,10 @@ workspace name plus a six-cell bottom bar — **Ringkas, AI Box, Tinjau, Laporan
 column now fills the screen beside the sidebar (no 1280px cap) and remains responsive down to 390px. **⌘K / Ctrl+K
 command palette** jumps to any page (including reporting pages and `Tutup periode`); its quick questions ask in
 the **Tanya buku panel** — a collapsible right-hand assistant available on every route (sidebar **Tanya**,
-`⌘J`/Ctrl+J, mobile top-bar chat icon). It overlays the page by default and can be pinned as a 380px rail at
-≥1600px; it shares one thread with `/ask`, shows the current page context (`Konteks: Buku besar · PPN`) with
-matching suggestion chips, and every answer carries a scope line, journal citations and deep-link actions.
+`⌘J`/Ctrl+J, the collapsed 44px **Tanya buku** rail at the right edge on desktop routes, or the labeled **Tanya**
+top-bar button on mobile). It overlays the page by default and can be pinned as a 380px rail at ≥1600px; it
+shares one thread with `/ask`, shows the current page context (`Konteks: Buku besar · PPN`) with matching
+suggestion chips, and every answer carries a scope line, journal citations and deep-link actions.
 Toast notifications, modals, right-side drawers, skeletons, empty states, error states, a custom 404 (“Halaman ini
 tidak ada di buku besar.”), an error boundary, a favicon, visible focus rings and `prefers-reduced-motion` support
 are all part of the build.

@@ -102,12 +102,14 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
   or carry state into the next workflow step (AI Box `Tinjau N draf`, Kepatuhan `Tutup periode` / closed-state
   `Lihat laporan final`). Contextual in-card links ("Tinjau semua", "Rincian", empty-state → AI Box) stay.
 - **Tanya buku panel.** One shared assistant thread (`AssistantProvider`) serves `/ask` and a global right-side
-  panel: overlay drawer 400px with backdrop below 1600px, pinned 380px rail (content wrapper gets
-  `padding-right: 380px`) only at ≥1600px with a `localStorage` preference; the sidebar **Tanya** row opens the
-  panel (normal link on `/ask`), `⌘J`/`Ctrl+J` toggles it, mobile has a top-bar chat icon, ⌘K quick questions ask
-  in the panel. Answer anatomy: intent badge → answer → scope line → journal citation chips → action links.
-  Read-only guard intents refuse write requests and out-of-scope questions; page context (`Buku besar · PPN`)
-  tunes the chips. Full spec: [`ASK_PANEL.md`](ASK_PANEL.md).
+  panel. Closed, desktop routes (≥768px, except `/ask`) show a 44px collapsed rail at the right edge — book icon,
+  vertical "Tanya buku", `⌘J` hint — and the content wrapper reserves `padding-right: 44px`; the rail itself opens
+  the panel. Open, it is an overlay drawer 400px with backdrop below 1600px, or a pinned 380px rail (the wrapper's
+  padding switches from 44 to 380px) only at ≥1600px with a `localStorage` preference; the sidebar **Tanya** row
+  opens the panel (normal link on `/ask`), `⌘J`/`Ctrl+J` toggles it, mobile has a labeled **Tanya** top-bar button,
+  ⌘K quick questions ask in the panel. Navigating to `/ask` always closes the panel. Answer anatomy: intent badge
+  → answer → scope line → journal citation chips → action links. Read-only guard intents refuse write requests and
+  out-of-scope questions; page context (`Buku besar · PPN`) tunes the chips. Full spec: [`ASK_PANEL.md`](ASK_PANEL.md).
 - **Sidebar breakpoint is `md` (768px)**; content grids stay 1–2 columns until `xl` (1280). Two-pane Review cards
   use `lg`. Big figures never overflow: amounts are `20–36px` sans tabular figures. At 1920px the main column
   measures 1656px; statement/tax tables and the Kepatuhan tables use the extra width instead of leaving gutters.
