@@ -5,8 +5,7 @@ assurance) while keeping the AI as a non-authoritative drafting layer and keepin
 progressive disclosure. Implemented mock-first; the Go API can adopt the same contracts later.
 
 **Status:** implemented end to end in the UI, released as `v0.2.0-sak-ep` on `main` (merged from `develop`, mock
-backend, seed v4). Verified with type-check, lint, production build and in-browser DOM flows at 1440 px and 390 px;
-no new screenshots were captured for this pass (the screenshots in `docs/screenshots/` predate the SAK EP screens).
+backend, seed v4). Verified with type-check, lint, production build and in-browser DOM flows at 1440 px and 390 px.
 
 > **SAK EP** = Standar Akuntansi Keuangan Entitas Privat (IFRS for SMEs adoption, effective 1 Jan 2025, replacing
 > SAK ETAP). SAK EMKM remains the lighter framework for micro/small/medium entities. SAK EP compliance belongs to
@@ -358,5 +357,3 @@ check: `make check` (Go + frontend). UI was verified from code and DOM-level bro
 - Numbers are illustrative for the demo dataset; no assurance, no official SAK EP text excerpts beyond references
   and no tax advice. SAK EP chapters are referenced by statement/disclosure name, not paragraph text.
 - Line drilldowns link to existing journal drawer; they do not render source documents inline.
-- The eight original screenshots in `docs/screenshots/` predate the SAK EP extension and do not show the new
-  surfaces; this pass was verified from code and DOM checks, without new screenshots.

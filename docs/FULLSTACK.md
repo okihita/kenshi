@@ -23,8 +23,6 @@ Built as proof-of-work for the **Software Engineer (6-month contract)** role at 
 (the team behind [Keibi](https://www.keibi.id/)). It is an independent demo — not affiliated with Keibi, and every
 number in the demo dataset is fictional.
 
-![Kenshi dashboard](screenshots/dashboard.png)
-
 ---
 
 ## The production line
@@ -51,16 +49,6 @@ number in the demo dataset is fictional.
 | **Reports** | Trial balance (must balance), monthly income statement (revenue − HPP = gross profit; − opex = net profit), and the raw ledger. | `/api/reports/*`, `/ledger` |
 | **Ask** | Natural-language questions answered by SQL over the posted ledger. Every answer includes the numbers, journal citations and a note about drafts that are still pending. No hallucinated figures. | `POST /api/ask`, `/ask` |
 | **Audit** | Every document, agent run, draft, approval, rejection, posting, reversal, settings change and answered question is recorded in the same transaction as the change. | `GET /api/audit`, `/audit` |
-
----
-
-## Screenshots
-
-| | |
-|---|---|
-| ![AI Box](screenshots/box.png) **AI Box** — upload, paste, then run the agent | ![Review](screenshots/review.png) **Persetujuan** — drafts with lines, confidence, sources; 24h undo on posted rows |
-| ![Ledger](screenshots/ledger.png) **Buku besar** — trial balance + income statement | ![Ask](screenshots/ask.png) **Tanya** — grounded answers with journal citations |
-| ![Audit](screenshots/audit.png) **Jejak audit** — every step, actor and entity | |
 
 ---
 
@@ -254,7 +242,6 @@ frontend/src/
   app/                      pages: / (Ringkasan), /box, /review, /ledger, /ask, /audit
   components/               AppShell (sidebar/nav), ui.tsx (cards, badges, labels)
   lib/                      api.ts (typed client), format.ts (rupiah/dates/percent)
-screenshots/           desktop screenshots used in this README
 Makefile                    setup / seed / server / web / test / check / clean
 ```
 
