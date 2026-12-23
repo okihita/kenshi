@@ -252,6 +252,47 @@ Computed for every answer including guards:
   only in the server route, never exposed via `NEXT_PUBLIC_*`; `.env.local` is gitignored. The route is outside
   `/api/*` so it does not collide with the Go API rewrite in `next.config.ts`.
 
+### 6.10 Panduan mode (onboarding guide)
+- The right panel header becomes a shadcn `Tabs` switch: **Tanya** (grounded chat, default when opening from the
+  rail/`⌘J`/mobile pill) and **Panduan** (deterministic onboarding). Switching tabs preserves the shared chat
+  thread; closing the panel resets mode to Tanya, so the rail always opens chat unless the user clicks `Buka
+  panduan` on Ringkasan or the Panduan tab.
+- **Five steps** (`src/lib/guide.ts` `GUIDE_STEPS`): `document` Masukkan dokumen pertama → `/box`; `agent` Jalankan
+  agen → `/box`; `review` Tinjau satu draf → `/review`; `report` Lihat angka di Buku besar → `/ledger`; `ask`
+  Tanyakan sesuatu → button switches the panel to Tanya (not a route link). Each active step shows one primary CTA
+  and the line “Langkah dicentang otomatis setelah Anda melakukannya.”
+- **Evidence-only completion.** On first use the guide store captures `baseline_event_id = max(audit ids)` from
+  `GET /api/audit?limit=400`, so seeded audit activity (173 events in the demo seed) never pre-ticks anything.
+  `document`, `agent`, `review` and `ask` complete only when an audit event with `id > baseline_event_id` matches
+  `GUIDE_STEP_ACTIONS` (`document.ingested`; `agent.run`; `journal.approved` or `journal.rejected`;
+  `question.asked` or `report.question_asked`). `report` completes from a recorded page visit (`visited:["report"]`)
+  when the pathname is `/ledger*` or `/laporan*`. No step is checked by clicking “next” and the guide never mutates
+  the ledger or calls the LLM.
+- **State & persistence.** `GuideStore { version:1, started_at, baseline_event_id, visited, auto_opened,
+  summary_dismissed }` in `localStorage["kenshi.guide.v1"]` (validated by `parseGuideStore`; malformed data is
+  ignored). `resolveGuide(store, events)` returns ordered steps with `done/active/upcoming`, `completed/total`,
+  `activeStep` and `allDone`; first incomplete step is active. `restartGuide` captures current activity as the new
+  baseline, clears `visited` and `summary_dismissed`, keeps `auto_opened:true`, and skips re-marking the current
+  read path if restarted while on `/ledger`/`/laporan`. `dismissGuideSummary` only hides the Ringkasan card.
+  `resetDemoData()` clears the guide store with the mock state.
+- **Entry points.** `AssistantProvider` (already mounted globally) fetches the audit list via `useApi`, hydrates
+  the store after mount, creates the baseline on first visit, and reloads the audit after chat questions
+  (`ask()` calls the hook’s reload) or any page broadcast (`notifyDataChanged`, including report drawer questions)
+  so step state updates without a reload. On a fresh demo, once audit data is ready and the path is `/`, it waits
+  600ms, sets `auto_opened:true`, and opens the panel with `panelMode="guide"` (docked 380px at ≥1280; overlay/
+  sheet below). It never auto-opens again on that browser; only Ringkasan triggers auto-open. `GuideSummaryCard`
+  on `/` mirrors `guide` (“Langkah berikutnya: …”, `Panduan · n/5`, progress bar, `Buka panduan`, quiet ×); after
+  completion it shows a mint strip “Panduan selesai — 5 dari 5 langkah tercatat di aplikasi.” with `Ulangi panduan`.
+- **Presentation.** Calm progress, not game mechanics: no points, streaks, leaderboards, confetti or badges
+  collection. Header toolbar shows `Panduan · langkah n dari 5` + `n/5 selesai` (or `n/5 langkah` next to the
+  tabs); `Role="progressbar"` with Indonesian label; done steps mint with check tile + `Selesai` badge; active
+  step forest-bordered white card; upcoming steps faded with “Menunggu langkah sebelumnya.”; footer
+  `Ulangi panduan` + `Tanya buku`. Loading skeleton while audit/store hydrates; `ErrorBox` with retry when
+  `/api/audit` fails. No new API endpoints; in Go API mode the same audit actions are read from `/api/audit`.
+- **Tests:** `test/guide.test.mts` covers baseline exclusion, event/visit completion, rejected + approved drafts,
+  `question.asked`/`report.question_asked`, path mapping, restart, dismiss persistence and `parseGuideStore`
+  validation. DOM flow verified at 1280/1440/390 (see README Verified).
+
 ## 7. API contract
 
 ```ts
@@ -353,8 +394,9 @@ width):
 
 Runner: `npm test` → `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test --import ./test/register.mjs test/*.test.mts`
 (Node ≥22.18 native type stripping; zero dependencies). The loader (`test/register.mjs`) resolves `@/` and
-extensionless TS imports. 11 tests in `test/assistant.test.mts` (pure functions in `src/lib/assistant.ts` plus
-the mock engine):
+extensionless TS imports. 21 tests total: `test/assistant.test.mts` (12 tests over pure functions in
+`src/lib/assistant.ts`, the mock engine and chat snapshot), `test/system-diagram.test.mts` (2 tests) and
+`test/guide.test.mts` (7 tests for the Panduan resolver). Assistant coverage:
 
 1. `routeLabelForPath` / `contextLabelForContext` / `railVisibleForPath`: route labels, trailing slash,
    `/kepatuhan/tutup` before the `/kepatuhan` prefix, ledger tab labels, laporan `tax` → "Rekonsiliasi

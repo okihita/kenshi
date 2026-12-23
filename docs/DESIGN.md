@@ -116,7 +116,12 @@ shadcn's `InputGroup` send button (see §5).
   panel. The sidebar **Tanya** row opens the panel (normal link on `/ask`), `⌘J`/`Ctrl+J` toggles it, mobile has a
   labeled **Tanya** top-bar button, ⌘K quick questions ask in the panel. Answer anatomy: intent badge → answer →
   scope line → journal citation chips → action links. Read-only guard intents refuse write requests and
-  out-of-scope questions; page context (`Buku besar · PPN`) tunes the chips. Full spec: [`ASK_PANEL.md`](ASK_PANEL.md).
+  out-of-scope questions; page context (`Buku besar · PPN`) tunes the chips. The header has a shadcn `Tabs` switch
+  **Tanya | Panduan**: Tanya is the grounded chat; **Panduan** is a deterministic five-step onboarding checklist
+  rendered by `GuidePanel` (no LLM, no ledger writes). `AssistantProvider` derives it from `/api/audit?limit=400`
+  events after a baseline `event.id`, plus one recorded visit to Buku besar/Laporan; a fresh demo auto-opens the
+  panel once on Ringkasan in Panduan mode (`kenshi.guide.v1`, `auto_opened`), and Ringkasan mirrors it with a
+  compact **“Langkah berikutnya”** `GuideSummaryCard`. Full spec: [`ASK_PANEL.md`](ASK_PANEL.md) §6.10.
 - **Sidebar breakpoint is `md` (768px)**; content grids stay 1–2 columns until `xl` (1280). Two-pane Review cards
   use `lg`. Big figures never overflow: amounts are `20–36px` sans tabular figures. At 1920px the main column
   measures 1656px; statement/tax tables and the Kepatuhan tables use the extra width instead of leaving gutters.
@@ -192,9 +197,14 @@ shadcn's `InputGroup` send button (see §5).
   thread: messages, citation attachments, action links, suggestion bubbles and composer; `page` | `panel`
   variants), `AssistantProvider` (shared thread state, open/docked viewport state, ⌘J, page ask
   context via `usePageAskContext`), `AssistantAvatar` (shadcn `MessageAvatar`), `AssistantPanel` (collapsed 44px
-  rail, docked/overlay panel, shadcn header buttons, Marker context strip, JournalDrawer). `/ask` renders the same
-  thread in the page layout; `ReportAssistantDrawer` keeps its statement-scoped conversation on the same chat
-  primitives.
+  rail, docked/overlay panel, shadcn header buttons, shadcn Tabs mode switch, Marker context strip, JournalDrawer;
+  `GuidePanel` is the Panduan tab body with progress bar, ordered step cards, inline `ErrorBox`/skeleton states and
+  footer restart/Tanya actions; `GuideSummaryCard` is the Ringkasan “Langkah berikutnya” card with progress bar,
+  `Buka panduan` and `Sembunyikan kartu panduan`). `AssistantProvider` owns BOTH the shared thread and the guide
+  store/view: it hydrates `kenshi.guide.v1`, captures the audit baseline on first visit, auto-opens the guide once
+  on Ringkasan, records the `/ledger` + `/laporan` visit step, refreshes the audit on questions/data changes, and
+  exposes `panelMode`, `openGuide`, `restartGuide`, `dismissGuideSummary`. `/ask` renders the same thread in the
+  page layout; `ReportAssistantDrawer` keeps its statement-scoped conversation on the same chat primitives.
 - **SAK EP compliance components** (`src/components/compliance/`) — `PolicyRegister` (collapsible cards, shadcn
   `RadioGroup` options, apply button), `DisclosureRegister` (cards with facts, AI draft block, shadcn `Textarea`,
   confirm / not-applicable), `MappingTable` (search + table). `ComplianceProfileForm` (in `src/components/`) uses
@@ -260,6 +270,17 @@ shadcn's `InputGroup` send button (see §5).
 - **Peta jalan:** navy "Akuntansi · Fase 01" card listing shipped features; two white "Segera hadir" cards for
   Penggajian (BPJS, PPh 21 TER) and Persediaan (FIFO/avg, opname) with interest buttons; closing card states the two
   product invariants (no number without a source; no change without approval).
+- **Panduan (guided onboarding):** calm progress, not game-show gamification — five ordered steps in the existing
+  right panel (`Panduan` tab): Masukkan dokumen pertama → Jalankan agen → Tinjau satu draf → Lihat angka di Buku
+  besar → Tanyakan sesuatu. The active step is a white card with a forest number tile and one primary CTA link;
+  upcoming steps are faded with “Menunggu langkah sebelumnya.”; done steps are mint-tinted with a check tile and
+  `Selesai` badge. Ticks are evidence-only: audit actions (`document.ingested`, `agent.run`,
+  `journal.approved`/`journal.rejected`, `question.asked`/`report.question_asked`) with `id > baseline_event_id`,
+  or a recorded `/ledger` or `/laporan` visit for step 4. Completion shows a mint “Panduan selesai — 5 dari 5
+  langkah.” card (no confetti/points/streak/leaderboard). Ringkasan has a compact “Langkah berikutnya” card with
+  the same progress bar, `Buka panduan`, and a quiet × dismiss; the guide auto-opens the panel once on a fresh demo
+  on `/`, remembers `auto_opened` and `summary_dismissed` in `kenshi.guide.v1`, restarts from current activity
+  (`Ulangi panduan`) without immediately re-ticking a read step, and resets when demo data is reset.
 - **Cara kerja:** reviewer-facing system-design page (`/cara-kerja`, directly above Pengaturan in the sidebar
   footer). Two **Mermaid 13 `flowchart LR`** diagrams rendered client-only by `MermaidDiagram` (dynamic import,
   `ssr: false`, Kenshi `themeVariables` + `classDef` node styles, `role="img"` with Indonesian description):

@@ -42,7 +42,7 @@ the books a question, export the ledger to CSV — it all works offline, in one 
 | `npm run build` | Production build — all routes prerender statically |
 | `npm run start` | Serve the production build (works on any static/Node host) |
 | `npm run lint` | ESLint (Next.js core-web-vitals + TypeScript + React Compiler rules) |
-| `npm test` | Deterministic node tests for the assistant engine, guards, context chips and audit metadata (Node ≥22.18) |
+| `npm test` | Deterministic node tests for the assistant engine, guards, context chips, audit metadata, chat snapshot, Mermaid/system copy and the Panduan guide resolver (Node ≥22.18) |
 | `npx tsc --noEmit` | Type-check the whole frontend |
 
 > **Optional full-stack mode.** The original Go API + SQLite backend still lives in `backend/`. The UI adapter
@@ -78,7 +78,7 @@ kepatuhan → tanya & audit.**
 
 | Screen | Route | What you can actually do |
 |---|---|---|
-| **Ringkasan** | `/` | Morning headline written from the numbers (“Laba tetap naik, meski margin kotor menipis.”), cash hero with sparkline, **SAK EP compliance strip** (period readiness, pending notes, checks, `Lihat laporan` / `Tinjau kepatuhan`), revenue & margin trend cards, pending-approval callout, interactive 6-month revenue-vs-cost chart (hover for details), compact P&L for the last two closed months, pending drafts, latest activity, quick-ask chips. |
+| **Ringkasan** | `/` | Morning headline written from the numbers (“Laba tetap naik, meski margin kotor menipis.”), cash hero with sparkline, **SAK EP compliance strip** (period readiness, pending notes, checks, `Lihat laporan` / `Tinjau kepatuhan`), revenue & margin trend cards, pending-approval callout, interactive 6-month revenue-vs-cost chart (hover for details), compact P&L for the last two closed months, pending drafts, latest activity, **Panduan** next-step card (flat deterministic onboarding, see Global UX) and quick-ask chips. |
 | **AI Box** | `/box` | Drag-and-drop or pick a CSV/TXT/JSON file, or paste text. Three built-in samples (bank statement, vendor bill, sales invoice *with PPN*). Real parsing happens in the browser; rows land in “Baris terbaca”. “Jalankan agen” animates four stages, then reports journals drafted / auto-posted / pending / matched. Click any document to open a drawer with the exact rows that were read. |
 | **Persetujuan** | `/review` | Draft cards with line-by-line debit/credit, quoted source documents, “Kenapa begini?” reasoning, confidence ring, and two explicit rule checks (amount vs approval limit, confidence vs threshold). **Setujui & posting**, **Tolak** with reason chips, or edit the rule in a modal (limit presets, slider, live example preview). Tabs for Menunggu / Diposting / Dibatalkan / Ditolak. Posted rows can be **Batalkan** within 24 hours (countdown; creates a reversal journal on the same date). Any row opens a full detail drawer. |
 | **Buku besar** | `/ledger` | Four tabs: **Laba rugi** (chart, expense-composition donut from ledger lines, six-month table with totals), **Neraca saldo** (grouped by account type, balanced banner, debit/credit/saldo), **Buku besar** (searchable posting rows, journal detail drawer, **Ekspor CSV**), **PPN** (PPN Keluaran, PPN Masukan, position, source journals — empty state explains how to populate it). The running month shows a `berjalan` badge while closed months drive comparisons. |
@@ -106,8 +106,15 @@ the **Tanya buku panel** — a collapsible right-hand assistant available on eve
 top-bar button on mobile). At ≥1280px the open panel **docks**: it takes 380px on the right and pushes the main
 column inward instead of covering it (no backdrop; the content stays readable and clickable, and the panel stays
 open while you move between pages). Below 1280px it opens as an overlay drawer, and as a full-width sheet on
-mobile. It shares one thread with `/ask`, shows the current page context (`Konteks: Buku besar · PPN`) with
-matching suggestion chips, and every answer carries a scope line, journal citations and deep-link actions.
+mobile. The panel header now carries a shadcn `Tabs` switch, **Tanya** and **Panduan**: Tanya shares one thread
+with `/ask`, shows the current page context (`Konteks: Buku besar · PPN`) with matching suggestion chips, and every
+answer carries a scope line, journal citations and deep-link actions. **Panduan** is a deterministic five-step
+onboarding guide (not a second chatbot, no LLM): its steps tick only after real activity appears in the audit trail
+(new document ingest, agent run, review decision, question) or after the ledger/report page is visited; guard
+refusals and seeded audit history can never pre-tick it. On a fresh demo the panel auto-opens once on Ringkasan in
+Panduan mode (persisted `kenshi.guide.v1`), and the compact **“Langkah berikutnya”** card on Ringkasan mirrors the
+same progress with `Buka panduan` / hide controls; closing or dismissing never auto-opens it again, and **Reset data
+demo** clears the guide store for a fresh start.
 Toast notifications, modals, right-side drawers, skeletons, empty states, error states, a custom 404 (“Halaman ini
 tidak ada di buku besar.”), an error boundary, a favicon, visible focus rings and `prefers-reduced-motion` support
 are all part of the build.
@@ -163,6 +170,12 @@ are all part of the build.
    Mermaid diagrams flow left to right; expand **Lihat kode Mermaid** to see the exact source, and read the four
    “Batas yang jujur” cards for what the system deliberately does not do (no LangGraph, no tool calling, no RAG;
    Go backend covers core accounting only; LLM only phrases deterministic answers).
+10. **Panduan** — a fresh demo auto-opens the right panel on Ringkasan in **Panduan** mode (once per browser). Follow
+    step 1 `Buka AI Box` → choose *Mutasi bank* → `Masukkan ke AI Box` (step 1 ticks), `Jalankan agen · 4 baris`
+    (step 2), `Buka Persetujuan` → `Setujui & posting` (step 3), `Buka Buku besar` (step 4), `Tanya sekarang` →
+    click a suggestion (step 5). Every tick comes from the audit trail or a page visit, never from clicking “next”.
+    Close the panel and reload: it stays closed (`auto_opened`); the Ringkasan card still offers `Buka panduan`,
+    its × hides the card for good, and `Ulangi panduan` resets the checklist from current activity.
 
 ---
 
@@ -389,8 +402,8 @@ What the mock engine really does:
   disclaimer Marker. Direct route probe: `POST /llm/chat` returned 200 in 5.95s (standard model) with the model
   JSON answer; guard/error paths fall back to `res.answer`. Production build lists `ƒ /llm/chat` and `next start`
   returned 200 in 1.40s for a cash question (fast model) and 400 `question_and_official_required` for a malformed
-  probe; `user_24…` is absent from `.next/static` and `.next/server` (env is read at runtime only). 12 node tests
-  pass including `buildChatSnapshot`.
+  probe; `user_24…` is absent from `.next/static` and `.next/server` (env is read at runtime only). 21 node tests
+  pass across the assistant, Mermaid/system and guide suites.
 - **React Bits tactile flows exercised in the browser** (production build): rupiah balances render the exact
   figures immediately (no transient Rp0 while data loads); `CountStat` counts AI Box counters and settles on the
   exact integer; `RubberSegment` toggles AI Box to paste mode; `StatusMark` exposes localized "Menunggu/Berjalan/
@@ -409,8 +422,30 @@ What the mock engine really does:
   one row (“Buka halaman”) and Enter navigates to `/cara-kerja`; 390px: docOverflow 0, cards 358px, both diagrams
   ready inside `overflow-x-auto` containers (scrollWidth 720 vs clientWidth 322), the mobile **Lainnya** sheet lists
   Cara kerja active; accessibility scan at 1440 and 390: one `h1`, zero unnamed visible controls (17 / 13 controls),
-  both source disclosures open and scroll internally (294px). 14 node tests pass (incl. LR direction, source content
+  both source disclosures open and scroll internally (294px). 21 node tests pass (incl. LR direction, source content
   and honest limits).
+- **Guided Panduan (onboarding) exercised in-browser (1280 / 1440 / 390)** — with `kenshi.guide.v1` + mock state
+  cleared, `/` creates the guide store with audit baseline `173`, `auto_opened:false`, then auto-opens the docked
+  380px panel after 600ms (`padding-right:380px`, main 636px at 1280) on the **Panduan** tab: `Panduan · langkah 1
+  dari 5`, `0/5 selesai`, progress bar, five steps in order (document active, rest upcoming), CTA `Buka AI Box`
+  (`/box`), and the Ringkasan card `Langkah berikutnya: Masukkan dokumen pertama · Panduan · 0/5` (556px beside the
+  docked panel). Real UI flow: ingest *Mutasi bank* → `1/5` (agent active, card step `agent`); `Jalankan agen ·
+  4 baris` → `2/5` (review active); `Setujui & posting` → `3/5` (report active); visit `/ledger` writes
+  `visited:["report"]` → `4/5` (`ask` active, CTA button `Tanya sekarang`); that button switches to Tanya, clicking
+  suggestion `Kenapa margin November turun?` answers and refreshes the audit → Panduan tab shows `complete`,
+  `5/5 langkah`, `Panduan selesai — 5 dari 5 langkah.`, all steps done. Seeded audit actions (173 events incl.
+  `document.ingested`, `agent.run`, `journal.approved`, `question.asked`) never pre-tick because their ids are ≤
+  baseline. `Ulangi panduan` while standing on `/ledger` resets to `0/5` with `visited:[]` and skips the immediate
+  re-visit; Ringkasan card returns to `0/5`. After close + reload the panel stays closed (`auto_opened:true`), rail
+  opens Tanya by default, Panduan tab stays available; dismissing the card writes `summary_dismissed:true` and
+  survives reload. Complete-state Ringkasan card (`Panduan selesai — 5 dari 5 langkah tercatat di aplikasi.` +
+  `Ulangi panduan`) restarts into the guide panel at `0/5`; mobile 390 auto-opens a full-width 390×844 sheet
+  (docOverflow 0, guide body 389/389, close button 36×36, card 358px) and `Buka panduan` reopens it. Settings
+  **Reset data demo** cleared the guide store (fresh store `auto_opened:false`) and returning to `/` auto-opened
+  the 0/5 guide again. Scan at 1440/390 with the panel open: one `h1`, zero unnamed controls (41 / 39 controls),
+  docOverflow 0; active Panduan tab computes `rgb(241,243,242)` / `rgb(13,33,57)`. Guide never calls the LLM or
+  mutates the ledger. 21 node tests (7 new `guide.test.mts` tests: baseline exclusion, event/visit completion,
+  reject/approved actions, restart, dismiss, parse validation).
 - **Responsive audit** at 1440 / 390 across all thirteen routes (`/cara-kerja` re-audited at 1440/390): no horizontal
   page overflow, one `h1` per route and zero unnamed visible interactive controls; at 1920 px the main column is
   1656 px wide beside the sidebar (the old 1280 px cap is gone). Earlier iterations also checked 1280 / 1024 / 768
@@ -424,8 +459,10 @@ What the mock engine really does:
   landing the Mermaid page): zero unnamed visible interactive controls, every page has exactly one `h1`, zero
   horizontal page overflow. Earlier contrast fixes landed on the confidence-ring numerals, sidebar microcopy
   (white/45→60) and the hero eyebrow; the compliance screens reuse the same AA-checked token set.
-- **Assistant tests:** `npm test` runs the deterministic `node --test` suite (14 tests, zero dependencies) over the
-  mock engine, read-only/out-of-scope guards, context chips, intent actions, scope labels and ask-audit metadata.
+- **Assistant tests:** `npm test` runs the deterministic `node --test` suite (21 tests, zero dependencies) over the
+  mock engine, read-only/out-of-scope guards, context chips, intent actions, scope labels, ask-audit metadata, chat
+  snapshot, Mermaid/system copy and the Panduan guide resolver (baseline audit ids, visit step, restart/dismiss,
+  store parsing).
   The docked Tanya buku panel was verified in-browser by DOM: at 1280/1440/1600 it is 380px wide, reserved via
   `padding-right: 380px`, with no backdrop and no document overflow (the ledger trial-balance table scrolls only
   inside its own wrapper at 1280); it stays open across page navigation, updates the context line, and content
@@ -453,19 +490,20 @@ frontend/
                            + not-found.tsx, error.tsx, icon.svg, globals.css design tokens, llm/chat route
   components.json          shadcn config (aliases.ui → @/components/shadcn, Tailwind v4 CSS vars)
   src/components/          AppShell, CommandPalette (shadcn Command), AssistantPanel, AssistantAvatar, AskThread
-                           (shadcn chat primitives), ui.tsx (app wrappers + custom primitives), shadcn/ (Button,
-                           Card, Dialog, Sheet, Tabs, Input, Select, RadioGroup, Slider, Command, Message,
-                           MessageScroller, Bubble, Marker, Attachment, InputGroup, Spinner, …), charts.tsx
-                           (CSS/SVG), JournalDetail, ApprovalRulesForm, ComplianceProfileForm,
-                           ReportAssistantDrawer, toast.tsx, icons.tsx
+                           (shadcn chat primitives), GuidePanel, GuideSummaryCard (Panduan onboarding), ui.tsx (app
+                           wrappers + custom primitives), shadcn/ (Button, Card, Dialog, Sheet, Tabs, Input, Select,
+                           RadioGroup, Slider, Command, Message, MessageScroller, Bubble, Marker, Attachment,
+                           InputGroup, Spinner, …), charts.tsx (CSS/SVG), JournalDetail, ApprovalRulesForm,
+                           ComplianceProfileForm, ReportAssistantDrawer, toast.tsx, icons.tsx
   src/components/compliance/  DisclosureRegister.tsx · PolicyRegister.tsx · MappingTable.tsx
   src/components/system/   MermaidDiagram.tsx (client-only Mermaid LR renderer for /cara-kerja)
   src/components/reactbits/  vendored React Bits tactile components + license/usage notes
-  src/lib/                 api.ts adapter + types, hooks.ts, format.ts, labels.ts, nav.ts, assistant.ts,
-                           llm.ts, system-diagram.ts (Mermaid sources + limits copy), utils.ts (re-exports cn)
+  src/lib/                 api.ts adapter + types, hooks.ts, format.ts, labels.ts, nav.ts, assistant.ts, llm.ts,
+                           guide.ts (deterministic Panduan resolver + local store), system-diagram.ts (Mermaid
+                           sources + limits copy), utils.ts (re-exports cn)
   src/lib/mock/            engine.ts · compliance.ts · seed.ts · pipeline.ts · catalog.ts   (the in-browser backend)
-  test/                    register.mjs (TS import loader) + assistant.test.mts + system-diagram.test.mts
-                           (node --test, zero deps)
+  test/                    register.mjs (TS import loader) + assistant.test.mts + system-diagram.test.mts +
+                           guide.test.mts (node --test, zero deps)
   next.config.ts           /api/* rewrite (for API mode) + Cache Components
 backend/                   optional Go 1.27 API + SQLite (agents, ledger, store, HTTP API) — see docs/FULLSTACK.md
 docs/DESIGN.md             design system, tokens, layout & interaction notes

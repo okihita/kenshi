@@ -36,7 +36,7 @@ See [`../docs/ASK_PANEL.md`](../docs/ASK_PANEL.md) §6.9 for the prompt contract
 
 | Pages | Path |
 |---|---|
-| Ringkasan (dashboard) | `/` |
+| Ringkasan (dashboard; includes Panduan “Langkah berikutnya” card + first-run auto-open guide) | `/` |
 | AI Box (ingest + agent run + documents/rows) | `/box` |
 | Persetujuan (drafts, rules, posted history, 24h undo) | `/review` |
 | Buku besar (Laba rugi, Neraca saldo, Buku besar, PPN) | `/ledger` |
@@ -62,19 +62,21 @@ a mobile bottom bar (Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya sheet)
 ```
 app/            pages, layout (IBM Plex Sans + Mono), globals.css (bank-ledger design tokens + shadcn mapping),
                 llm/chat/route.ts (server-only Command Code phrasing bridge)
-components/     AppShell, CommandPalette, AssistantPanel, AssistantAvatar, AskThread, ui.tsx wrappers,
-                shadcn/ (shadcn/ui radix-nova components incl. chat primitives), charts.tsx (CSS/SVG, no chart libs),
-                JournalDetail (lines/sources/drawer), ApprovalRulesForm, ComplianceProfileForm,
-                ReportAssistantDrawer, toast.tsx, icons.tsx
+components/     AppShell, CommandPalette, AssistantPanel, AssistantAvatar, AskThread, GuidePanel,
+                GuideSummaryCard, ui.tsx wrappers, shadcn/ (shadcn/ui radix-nova components incl. chat primitives),
+                charts.tsx (CSS/SVG, no chart libs), JournalDetail (lines/sources/drawer), ApprovalRulesForm,
+                ComplianceProfileForm, ReportAssistantDrawer, toast.tsx, icons.tsx
 components/compliance/  DisclosureRegister (AI draft/edit/confirm), PolicyRegister, MappingTable
 components/system/  MermaidDiagram.tsx (client-only Mermaid LR diagrams for /cara-kerja)
 components/reactbits/  CountUp/CountMoney, RubberSegment, StatusMark, HoldButton, SlideCommit (+ README)
 lib/            api.ts (typed adapter: mock default ↔ NEXT_PUBLIC_USE_API=1 real API), hooks.ts, format.ts,
                 labels.ts (semantic tones), nav.ts (primary + SAK EP reporting items), llm.ts (optional
-                Command Code refinement client), system-diagram.ts (Mermaid LR sources + limits copy)
+                Command Code refinement client), guide.ts (deterministic Panduan steps + local store),
+                system-diagram.ts (Mermaid LR sources + limits copy)
 lib/mock/       engine.ts (in-browser backend + API router), compliance.ts (SAK EP statements/tax/disclosures/
                 mapping/transition/close/ask), seed.ts (Jun–Nov 2026 dataset + seed v4 compliance state),
                 pipeline.ts (parse → classify → reconcile → draft), catalog.ts (accounts, defaults)
+test/           register.mjs (TS loader) + assistant.test.mts + system-diagram.test.mts + guide.test.mts
 ```
 
 - **Design system:** [`../docs/DESIGN.md`](../docs/DESIGN.md) — tokens, typography, layout rules, components,
