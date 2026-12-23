@@ -80,10 +80,16 @@ when the keyword rules have low confidence.
 |---|---|---|---|
 | `PORT` | `8080` | backend | HTTP port |
 | `KENSHI_DB` | `kenshi.db` | backend | SQLite file path (relative to the working directory) |
-| `KENSHI_LLM_BASE_URL` | `https://api.openai.com/v1` | backend | OpenAI-compatible base URL (used only with a key) |
-| `KENSHI_LLM_API_KEY` | *(empty)* | backend | enables the optional LLM classifier; empty = disabled |
-| `KENSHI_LLM_MODEL` | `gpt-4o-mini` | backend | model name |
+| `KENSHI_LLM_BASE_URL` | `https://api.openai.com/v1` (backend) · `https://api.commandcode.ai/provider/v1` (frontend) | backend + frontend `/llm/chat` | OpenAI-compatible base URL |
+| `KENSHI_LLM_API_KEY` | *(empty)* | backend + frontend | enables the optional LLM; backend classifier and/or frontend chat phrasing (Next loads `frontend/.env.local`) |
+| `KENSHI_LLM_MODEL` | `gpt-4o-mini` (backend) · `deepseek/deepseek-v4.1-flash-fast` (frontend) | backend + frontend | model name |
+| `KENSHI_LLM_TIMEOUT_MS` | `20000` | frontend `/llm/chat` | upstream timeout (3–45 s clamp) |
 | `KENSHI_API_URL` | `http://127.0.0.1:8080` | frontend | rewrite target for `/api/*` |
+
+The frontend chat refinement lives outside `/api/*` (`frontend/src/app/llm/chat/route.ts`) so it does not collide
+with the Go rewrite; it reads `KENSHI_LLM_*` from `frontend/.env.local` (server-only, gitignored). With no key the
+route returns 503 and the UI falls back to the deterministic answer without any network calls. See
+`docs/ASK_PANEL.md` §6.9 for the prompt contract, snapshot fields and badge/fallback behaviour.
 
 ---
 

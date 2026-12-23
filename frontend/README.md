@@ -7,8 +7,12 @@ By default the app talks to an **in-browser mock backend** (`src/lib/mock/`): de
 pipeline that really parses/classifies/matches/drafts, append-only ledger behaviour, grounded Q&A, audit trail,
 **SAK EP compliance** (statements, AI-drafted disclosures with human confirmation, policy register, COA mapping,
 period close, first-time adoption) and twelve fully interactive routes — all persisted to `localStorage`. No
-server, no database, no LLM key, no network calls. Reset anytime from **Pengaturan → Reset data demo**. The
+server, no database, no LLM key, no network calls required. Reset anytime from **Pengaturan → Reset data demo**. The
 compliance layer's architecture, screen spec and flows live in [`../docs/SAKEP.md`](../docs/SAKEP.md).
+
+Optionally, a **Command Code** API key in `.env.local` (gitignored, server-only — never `NEXT_PUBLIC_`) lets the
+chat phrase its deterministic answer through the server route `src/app/llm/chat/route.ts`; guard refusals stay
+verbatim, figures/citations/actions stay deterministic, and any missing key or upstream error falls back silently.
 
 ```bash
 npm install
@@ -17,6 +21,18 @@ npm run lint
 npm run build
 npm run start    # production build, still works without a backend
 ```
+
+Optional `.env.local` (server only, gitignored):
+
+```bash
+KENSHI_LLM_BASE_URL=https://api.commandcode.ai/provider/v1
+KENSHI_LLM_API_KEY=...
+KENSHI_LLM_MODEL=deepseek/deepseek-v4.1-flash-fast
+# KENSHI_LLM_TIMEOUT_MS=20000
+```
+
+The route reads `KENSHI_LLM_*` at runtime and calls Command Code's OpenAI-compatible `/provider/v1/chat/completions`.
+See [`../docs/ASK_PANEL.md`](../docs/ASK_PANEL.md) §6.9 for the prompt contract, snapshot fields and fallback rules.
 
 | Pages | Path |
 |---|---|
@@ -43,7 +59,8 @@ a mobile bottom bar (Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya sheet)
 ## Inside `src/`
 
 ```
-app/            pages, layout (IBM Plex Sans + Mono), globals.css (bank-ledger design tokens + shadcn mapping)
+app/            pages, layout (IBM Plex Sans + Mono), globals.css (bank-ledger design tokens + shadcn mapping),
+                llm/chat/route.ts (server-only Command Code phrasing bridge)
 components/     AppShell, CommandPalette, AssistantPanel, AssistantAvatar, AskThread, ui.tsx wrappers,
                 shadcn/ (shadcn/ui radix-nova components incl. chat primitives), charts.tsx (CSS/SVG, no chart libs),
                 JournalDetail (lines/sources/drawer), ApprovalRulesForm, ComplianceProfileForm,
@@ -51,7 +68,8 @@ components/     AppShell, CommandPalette, AssistantPanel, AssistantAvatar, AskTh
 components/compliance/  DisclosureRegister (AI draft/edit/confirm), PolicyRegister, MappingTable
 components/reactbits/  CountUp/CountMoney, RubberSegment, StatusMark, HoldButton, SlideCommit (+ README)
 lib/            api.ts (typed adapter: mock default ↔ NEXT_PUBLIC_USE_API=1 real API), hooks.ts, format.ts,
-                labels.ts (semantic tones), nav.ts (primary + SAK EP reporting items)
+                labels.ts (semantic tones), nav.ts (primary + SAK EP reporting items), llm.ts (optional
+                Command Code refinement client)
 lib/mock/       engine.ts (in-browser backend + API router), compliance.ts (SAK EP statements/tax/disclosures/
                 mapping/transition/close/ask), seed.ts (Jun–Nov 2026 dataset + seed v4 compliance state),
                 pipeline.ts (parse → classify → reconcile → draft), catalog.ts (accounts, defaults)

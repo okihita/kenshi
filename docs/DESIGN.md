@@ -170,6 +170,18 @@ shadcn's `InputGroup` send button (see §5).
   `InputGroup` composer (`InputGroupTextarea` + right `InputGroupAddon` with 36×36 navy `InputGroupButton` send:
   `ArrowUpIcon`, `Spinner` while sending, disabled until text; Enter sends / Shift+Enter newline). Panel header
   actions are shadcn `Button`s (36×36 white outline). `FoldSend` is retired from `reactbits/`.
+- **Optional Command Code phrasing** (`src/lib/llm.ts` + `src/app/llm/chat/route.ts`) — after the deterministic
+  answer is computed, `refineGroundedAnswer` posts `{mode, question, official, details, snapshot}` to the
+  same-origin server route (never exposing `KENSHI_LLM_API_KEY`; the key lives in gitignored
+  `frontend/.env.local`). The route calls the OpenAI-compatible Command Code Provider API
+  (`/provider/v1/chat/completions`, default model `deepseek/deepseek-v4.1-flash-fast`, JSON-object response,
+  `CommandCode-Session-Id`, 20s timeout) with strict Indonesian prompts: only the official answer + context +
+  compact mock-ledger snapshot (`buildChatSnapshot`: months, balances, VAT, 18 recent posted journals with lines,
+  pending drafts, totals) may be used; no new numbers/IDs, preserve refusals/disclaimers, ≤110 words. Only the
+  answer text is replaced — sources, citations, actions, scope and intent stay deterministic. `guard_*` intents
+  never call the LLM. Refined replies show a violet **Command Code** `Badge` in `MessageHeader` (tooltip names
+  the model). Any 503/502/timeout/parse failure returns null and the UI keeps `res.answer`; 503 disables the
+  refinement for the page session. `/ask`, the docked Tanya panel and `ReportAssistantDrawer` all share the helper.
 - **App-only primitives (still in `ui.tsx`)** — **Kicker** (small mono label, sentence case), **SectionTitle** (`h2`,
   15px semibold, optional aside), **ConfidenceTag** (≥90% mint, ≥75% amber, else rust), **ConfidenceRing** (SVG arc
   with darker AA-safe numerals), **IconTile**, **PageHeader** (`h1` + plain description; optional right-aligned
@@ -227,7 +239,10 @@ shadcn's `InputGroup` send button (see §5).
   2026`), source `Attachment` cards opening the journal drawer, `Button asChild` action links (`Buka PPN`,
   `Tinjau 3 draf`, …), suggestion `Bubble` buttons, and an `InputGroup` composer (`InputGroupTextarea` + navy
   upward-arrow send button, Spinner while calculating, Enter/Shift+Enter behaviour). `MessageScroller` handles
-  auto-scroll and offers a scroll-to-latest button when reading back.
+  auto-scroll and offers a scroll-to-latest button when reading back. When `KENSHI_LLM_API_KEY` is set on the
+  server, the answer text is phrased by Command Code against the deterministic official answer + ledger snapshot
+  and marked with a violet `Command Code` badge; sources, actions, refusals and scope stay deterministic, and
+  any LLM failure keeps the original answer.
   Right rail: **Cakupan data** (documents / posted journals / pending drafts plus three "what counts" rules) and
   **Cara menjawab** (numbered, cited, no invented numbers). Deep link `?q=` asks immediately. The same thread
   powers the global **Tanya buku panel** (§4) with page-context chips, read-only guard refusals

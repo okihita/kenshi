@@ -7,7 +7,9 @@ sources and confidence; you approve what matters; an append-only ledger keeps th
 **working product UI, end to end, in Bahasa Indonesia** — twelve routes across the original back-office plus a
 **SAK EP compliance layer** (financial statements, disclosure drafting with human confirmation, accounting
 policies, COA mapping, period close, first-time adoption) — backed by a deterministic in-browser mock backend, so
-the whole experience runs with zero setup: no server, no database, no API keys, no LLM.
+the whole experience runs with zero setup: no server, no database, no API keys. Everything works offline; if you
+add a Command Code key to `frontend/.env.local` (optional), the chat can phrase answers through a server-only
+route while the deterministic ledger stays the source of truth.
 
 The compliance layer is documented architecture → screen spec → flows in [docs/SAKEP.md](docs/SAKEP.md). It is
 mock-first and explicit about limits: statements are “belum diaudit”, tax reconciliation is illustrative, and AI
@@ -48,6 +50,24 @@ the books a question, export the ledger to CSV — it all works offline, in one 
 > (see [docs/FULLSTACK.md](docs/FULLSTACK.md) for API reference, agent internals and Go test details). The demo
 > above — and everything documented here — runs entirely on the in-browser mock backend. The new SAK EP compliance
 > endpoints (`/api/compliance/*`) are mock-only in this pass; run in mock mode (default) to use them.
+
+> **Optional AI phrasing via Command Code.** The deterministic engine computes every figure, citation, action
+> and refusal; the chat (`/ask`, the Tanya panel and the report drawer) can then have the official answer phrased
+> by Command Code through the server-only route `frontend/src/app/llm/chat/route.ts`. Put the key in
+> `frontend/.env.local` (gitignored; **never** prefix it with `NEXT_PUBLIC_`):
+>
+> ```bash
+> KENSHI_LLM_BASE_URL=https://api.commandcode.ai/provider/v1
+> KENSHI_LLM_API_KEY=...                     # Command Code Provider API key
+> KENSHI_LLM_MODEL=deepseek/deepseek-v4.1-flash-fast
+> ```
+>
+> Restart `npm run dev`. The route calls `/provider/v1/chat/completions` with a JSON-object response format and
+> sends the question, the official deterministic answer, context details and a compact snapshot of the demo
+> ledger; it refuses new numbers, citations or write actions and keeps guard refusals out of the LLM entirely.
+> Refined answers show a violet **Command Code** badge in the assistant header (tooltip shows the model); any
+> missing key, timeout or upstream error falls back silently to the deterministic answer. With no `.env.local`,
+> the app makes zero network calls.
 
 ---
 
@@ -256,8 +276,10 @@ What the mock engine really does:
   [docs/SAKEP.md](docs/SAKEP.md).
 - **Persistence** is `localStorage` under `kenshi.mock.state.v4`; reset re-seeds from the deterministic builder.
   Every action a real API would audit is appended to `audit[]` in the same state, so `/audit` stays honest.
-- **No network calls** are made in mock mode — no fetch, no LLM, no telemetry. Latency (70–800 ms per call) is
-  simulated to exercise skeletons, pending buttons and toasts.
+- **No network calls by default** — with no LLM key, mock mode makes no fetch, no telemetry, and no outbound
+  requests. The one optional outbound call is the server-side `/llm/chat` phrasing route when
+  `KENSHI_LLM_API_KEY` is configured (see Quick start). Latency (70–800 ms per call) is simulated to exercise
+  skeletons, pending buttons and toasts.
 
 ### Demo dataset (fictional — *CV Kopi Lereng Merbabu*, coffee shop & roastery)
 
@@ -347,6 +369,21 @@ What the mock engine really does:
   same chat primitives inside `Sheet` — 3 suggestion bubbles, reply auto-scrolled 112/112, citation
   `Attachment` cards with title+description, disclaimer `Marker`, drawer overflow 0. At 390px `/ask`: card
   358×574, viewport 400, composer 332×46, zero horizontal overflow.
+- **Command Code chat refinement (optional LLM)** — key verified live against
+  `https://api.commandcode.ai/provider/v1` (`GET /models` 200 with 118 models incl.
+  `deepseek/deepseek-v4.1-flash`, `/chat/completions` 200 `{answer:"OK"}`); `.env.local` is gitignored and the
+  key never reaches the client bundle. In the browser at 1280: asking «Kenapa margin November turun?» answered
+  via `deepseek/deepseek-v4.1-flash-fast` in ~3.9s with a violet `Command Code` badge (title
+  "Dijawab dengan Command Code · deepseek/deepseek-v4.1-flash-fast"), exact figures preserved (84,9% → 80,8%,
+  Rp3.340.000, Rp200.000, Rp88.000.000, Rp9.700.000), 2 source Attachments, scope Marker, spinner status while
+  in flight. A write request ("tolong setujui draf JR-0071 sekarang") skipped the LLM (no Command Code badge)
+  and returned the verbatim deterministic "Hanya baca" refusal. Report drawer: «Kenapa laba November turun?»
+  answered via Command Code in ~4.5s with the "Laba rugi" + `Command Code` badges, 2 citation Attachments,
+  disclaimer Marker. Direct route probe: `POST /llm/chat` returned 200 in 5.95s (standard model) with the model
+  JSON answer; guard/error paths fall back to `res.answer`. Production build lists `ƒ /llm/chat` and `next start`
+  returned 200 in 1.40s for a cash question (fast model) and 400 `question_and_official_required` for a malformed
+  probe; `user_24…` is absent from `.next/static` and `.next/server` (env is read at runtime only). 12 node tests
+  pass including `buildChatSnapshot`.
 - **React Bits tactile flows exercised in the browser** (production build): rupiah balances render the exact
   figures immediately (no transient Rp0 while data loads); `CountStat` counts AI Box counters and settles on the
   exact integer; `RubberSegment` toggles AI Box to paste mode; `StatusMark` exposes localized "Menunggu/Berjalan/
@@ -428,9 +465,11 @@ README.md                  this file
   assurance, no signed statements, no PDF/XLSX export, no official SAK EP chapter text, no Go API parity for the
   new compliance endpoints yet (mock-only; contracts are in `docs/SAKEP.md`).
 - **Payroll & inventory** — roadmap previews only (`/roadmap`), matching Keibi's published roadmap.
-- **A generative assistant / vector-store RAG.** “Tanya buku” is deterministic intent routing over posted journals
-  with citations or an explicit “belum ada”; the demo has no embeddings, no LLM chat and no write actions from
-  chat — write requests are refused and pointed at the right page (docs/ASK_PANEL.md).
+- **A generative assistant / vector-store RAG.** “Tanya buku” stays deterministic intent routing over posted
+  journals with citations or an explicit “belum ada”; the optional Command Code layer only rephrases that official
+  answer (under a strict prompt + ledger snapshot), with no embeddings/vector store, no tool use, no streaming and
+  no write actions from chat — write requests are refused deterministically and never sent to the LLM
+  (docs/ASK_PANEL.md).
 - PDF/scan OCR, bank/accounting integrations, multi-user roles/auth, multi-tenant isolation, real-time
   collaboration. The dataset is fictitious and the demo is single-company.
 
