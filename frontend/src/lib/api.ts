@@ -2,6 +2,7 @@
 // By default the app talks to the in-browser mock backend so the UI works with
 // zero setup. Set NEXT_PUBLIC_USE_API=1 to call the real Go API instead.
 import { mockGet, mockSend, resetMockState } from "./mock/engine";
+import { clearGuideStore } from "./guide";
 
 export type Direction = "in" | "out";
 export type JournalStatus = "draft" | "posted" | "rejected" | "reversed";
@@ -548,6 +549,7 @@ export function isMockData(): boolean {
 /** Reset the in-browser demo state to its freshly seeded dataset. */
 export function resetDemoData(): void {
   resetMockState();
+  clearGuideStore();
 }
 
 export function getJSON<T>(path: string): Promise<T> {
