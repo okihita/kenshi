@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "./icons";
 import { cx } from "./ui";
 import CommandPalette from "./CommandPalette";
+import { AssistantProvider } from "./AssistantProvider";
 import { useApi } from "@/lib/hooks";
 import { NAV_ITEMS, REPORTING_ITEMS, SETTINGS_ITEM, isActivePath } from "@/lib/nav";
 import type { ComplianceOverview, Overview } from "@/lib/api";
@@ -29,6 +30,14 @@ const MORE_WORK_ITEMS: Array<{ href: string; label: string; icon: IconName }> = 
 const MORE_PATHS = [...MORE_WORK_ITEMS.map((i) => i.href), "/transisi", SETTINGS_ITEM.href];
 
 export default function AppShell({ children }: { children: ReactNode }) {
+  return (
+    <AssistantProvider>
+      <Shell>{children}</Shell>
+    </AssistantProvider>
+  );
+}
+
+function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { data: overview } = useApi<Overview>("/api/overview");
   const { data: compliance } = useApi<ComplianceOverview>("/api/compliance/overview");
