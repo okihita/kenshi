@@ -14,25 +14,17 @@ const ICON_BUTTON =
   "flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line bg-card text-ink-soft transition-colors hover:bg-paper active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45";
 
 /**
- * The global collapsible "Tanya buku" panel. Overlay drawer by default; a
- * pinned right rail only when the viewport is ≥1600px and the user pinned it
- * (see docs/ASK_PANEL.md §6.2 / §8 for the geometry behind the threshold).
+ * The global "Tanya buku" assistant surface.
+ *
+ * - Closed: a 44px collapsed rail at the right edge (desktop routes except /ask).
+ * - Open at ≥1280px: **docked** — a 380px side panel that pushes the main content
+ *   inward (no backdrop, not modal) so the page stays readable beside it.
+ * - Open below 1280px: overlay drawer (400px) / full-width mobile sheet with backdrop.
+ *
+ * Geometry and breakpoints: docs/ASK_PANEL.md §6.2 / §8.
  */
 export default function AssistantPanel() {
-  const {
-    open,
-    openPanel,
-    panelPinned,
-    pinned,
-    setPinned,
-    wideViewport,
-    closePanel,
-    messages,
-    sending,
-    ask,
-    reset,
-    context,
-  } = useAssistant();
+  const { open, openPanel, dockedViewport, closePanel, messages, sending, ask, reset, context } = useAssistant();
   const pathname = usePathname() ?? "/";
   const [detailId, setDetailId] = useState<string | null>(null);
 
@@ -87,10 +79,11 @@ export default function AssistantPanel() {
   const contextLabel = contextLabelForContext(context);
   const suggestions = suggestionsForContext(context);
   const hasUserMessages = messages.some((m) => m.role === "user");
+  const docked = dockedViewport;
 
   return (
     <>
-      {!panelPinned ? (
+      {!docked ? (
         <button
           type="button"
           aria-label="Tutup Tanya buku"
@@ -102,13 +95,11 @@ export default function AssistantPanel() {
       <aside
         id="assistant-panel"
         role="dialog"
-        aria-modal={panelPinned ? undefined : true}
+        aria-modal={docked ? undefined : true}
         aria-label="Tanya buku"
         className={cx(
-          "fixed inset-y-0 right-0 z-[45] flex w-full flex-col border-l border-line-strong bg-card",
-          panelPinned
-            ? "min-[1600px]:w-[380px]"
-            : "animate-fade-in shadow-[-12px_0_36px_-18px_rgba(8,28,47,0.35)] sm:w-[400px]",
+          "fixed inset-y-0 right-0 z-[45] flex flex-col border-l border-line-strong bg-card",
+          docked ? "w-[380px]" : "w-full animate-fade-in shadow-[-12px_0_36px_-18px_rgba(8,28,47,0.35)] sm:w-[400px]",
         )}
       >
         <header className="flex items-center gap-2.5 border-b border-line px-4 py-3">
@@ -143,25 +134,10 @@ export default function AssistantPanel() {
           >
             <Icon name="arrow-up-right" className="h-4 w-4" />
           </Link>
-          {wideViewport ? (
-            <button
-              type="button"
-              aria-pressed={pinned}
-              aria-label={pinned ? "Lepas sematan panel" : "Sematkan panel"}
-              title={pinned ? "Lepas sematan panel" : "Sematkan panel di sisi kanan"}
-              onClick={() => setPinned(!pinned)}
-              className={cx(
-                ICON_BUTTON,
-                pinned ? "border-forest/30 bg-lime-soft text-forest" : "",
-              )}
-            >
-              <Icon name="pin" className="h-4 w-4" />
-            </button>
-          ) : null}
           <button
             type="button"
             aria-label="Tutup Tanya buku"
-            title="Tutup panel (⌘J)"
+            title="Ciutkan ke tab kanan (⌘J)"
             onClick={closePanel}
             className={ICON_BUTTON}
           >

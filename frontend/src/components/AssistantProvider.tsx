@@ -12,7 +12,7 @@ import {
 } from "react";
 import { usePathname } from "next/navigation";
 import { sendJSON, type AnswerSource, type AskAction, type AskContext, type AskResult } from "@/lib/api";
-import { routeLabelForPath } from "@/lib/assistant";
+import { railVisibleForPath, routeLabelForPath } from "@/lib/assistant";
 
 export interface AssistantMessage {
   id: number;
@@ -29,9 +29,12 @@ export interface AssistantMessage {
 export const ASSISTANT_GREETING =
   "Tanya apa saja tentang pembukuan CV Kopi Lereng Merbabu. Jawaban dihitung ulang dari jurnal yang sudah diposting — draf yang belum disetujui tidak ikut dihitung, dan setiap angka menyebut sumbernya.";
 
-/** Viewport threshold at which the panel may reserve space (see docs/ASK_PANEL.md §8). */
-export const ASSISTANT_PIN_QUERY = "(min-width: 1600px)";
-const PIN_STORAGE_KEY = "kenshi.assistant.pinned";
+/**
+ * At ≥1280px the panel is docked: it pushes the main column inward
+ * (`padding-right: 380px`) instead of covering it. Below 1280 it is an overlay
+ * drawer/sheet (see docs/ASK_PANEL.md §6.2 / §8).
+ */
+export const ASSISTANT_DOCK_QUERY = "(min-width: 1280px)";
 
 interface AssistantValue {
   messages: AssistantMessage[];
@@ -42,11 +45,8 @@ interface AssistantValue {
   openPanel: () => void;
   closePanel: () => void;
   togglePanel: () => void;
-  pinned: boolean;
-  setPinned: (pinned: boolean) => void;
-  /** open + pinned + viewport wide enough to reserve 380px without breaking tables */
-  panelPinned: boolean;
-  wideViewport: boolean;
+  /** true at ≥1280px: the open panel docks beside the content, never on top of it */
+  dockedViewport: boolean;
   context: AskContext;
   setPageContext: (patch: Partial<AskContext> | null) => void;
 }
@@ -62,35 +62,16 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   ]);
   const [sending, setSending] = useState(false);
   const [open, setOpen] = useState(false);
-  const [pinned, setPinnedState] = useState(false);
-  const [wideViewport, setWideViewport] = useState(false);
+  const [dockedViewport, setDockedViewport] = useState(false);
   const [pagePatch, setPagePatch] = useState<Partial<AskContext> | null>(null);
 
-  // Track the pin threshold (1600px) — pinning is only effective while wide.
+  // Track the dock threshold (1280px) — above it the panel pushes the content.
   useEffect(() => {
-    const mq = window.matchMedia(ASSISTANT_PIN_QUERY);
-    const apply = () => setWideViewport(mq.matches);
+    const mq = window.matchMedia(ASSISTANT_DOCK_QUERY);
+    const apply = () => setDockedViewport(mq.matches);
     apply();
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
-  }, []);
-
-  // Restore the persisted pin preference (localStorage may be unavailable).
-  useEffect(() => {
-    try {
-      if (window.localStorage.getItem(PIN_STORAGE_KEY) === "1") setPinnedState(true);
-    } catch {
-      // private mode / storage disabled: stay unpinned
-    }
-  }, []);
-
-  const setPinned = useCallback((next: boolean) => {
-    setPinnedState(next);
-    try {
-      window.localStorage.setItem(PIN_STORAGE_KEY, next ? "1" : "0");
-    } catch {
-      // ignore storage errors
-    }
   }, []);
 
   const setPageContext = useCallback((patch: Partial<AskContext> | null) => {
@@ -152,7 +133,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
 
   const openPanel = useCallback(() => {
     // On /ask the full-page thread is already on screen; do not stack a duplicate.
-    if (pathname === "/ask") return;
+    if (!railVisibleForPath(pathname)) return;
     setOpen(true);
   }, [pathname]);
 
@@ -161,7 +142,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   const togglePanel = useCallback(() => {
     setOpen((prev) => {
       if (prev) return false;
-      if (pathname === "/ask") return false;
+      if (!railVisibleForPath(pathname)) return false;
       return true;
     });
   }, [pathname]);
@@ -178,16 +159,14 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [togglePanel]);
 
-  // Navigation closes an overlay panel; a pinned rail at ≥1600 stays open —
-  // except /ask, where the full-page thread already shows the conversation.
+  // Navigation closes an overlay panel. A docked panel (≥1280) stays open as the
+  // user moves between pages — except /ask, where the full-page thread takes over.
   const prevPathname = useRef(pathname);
   useEffect(() => {
     if (prevPathname.current === pathname) return;
     prevPathname.current = pathname;
-    if (pathname === "/ask" || !(pinned && wideViewport)) setOpen(false);
-  }, [pathname, pinned, wideViewport]);
-
-  const panelPinned = open && pinned && wideViewport;
+    if (!dockedViewport || !railVisibleForPath(pathname)) setOpen(false);
+  }, [pathname, dockedViewport]);
 
   const value = useMemo<AssistantValue>(
     () => ({
@@ -199,29 +178,11 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       openPanel,
       closePanel,
       togglePanel,
-      pinned,
-      setPinned,
-      panelPinned,
-      wideViewport,
+      dockedViewport,
       context,
       setPageContext,
     }),
-    [
-      messages,
-      sending,
-      ask,
-      reset,
-      open,
-      openPanel,
-      closePanel,
-      togglePanel,
-      pinned,
-      setPinned,
-      panelPinned,
-      wideViewport,
-      context,
-      setPageContext,
-    ],
+    [messages, sending, ask, reset, open, openPanel, closePanel, togglePanel, dockedViewport, context, setPageContext],
   );
 
   return <AssistantCtx.Provider value={value}>{children}</AssistantCtx.Provider>;

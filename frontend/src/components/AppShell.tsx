@@ -41,7 +41,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
 function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { open: assistantOpen, openPanel, panelPinned } = useAssistant();
+  const { open: assistantOpen, openPanel } = useAssistant();
   const railVisible = railVisibleForPath(pathname);
   const { data: overview } = useApi<Overview>("/api/overview");
   const { data: compliance } = useApi<ComplianceOverview>("/api/compliance/overview");
@@ -251,8 +251,10 @@ function Shell({ children }: { children: ReactNode }) {
       <div
         className={cx(
           "md:pl-[264px]",
-          railVisible && !panelPinned && "md:pr-11",
-          panelPinned && "min-[1600px]:pr-[380px]",
+          // Closed: reserve the 44px collapsed rail. Open at xl (≥1280): dock
+          // the 380px panel beside the content instead of covering it.
+          railVisible && !assistantOpen && "md:pr-11",
+          assistantOpen && "xl:pr-[380px]",
         )}
       >
         <main className="w-full min-w-0 px-4 pb-28 pt-5 sm:px-6 sm:pt-7 md:pb-12 lg:px-8 lg:pt-8 xl:px-10">

@@ -79,9 +79,11 @@ column now fills the screen beside the sidebar (no 1280px cap) and remains respo
 command palette** jumps to any page (including reporting pages and `Tutup periode`); its quick questions ask in
 the **Tanya buku panel** — a collapsible right-hand assistant available on every route (sidebar **Tanya**,
 `⌘J`/Ctrl+J, the collapsed 44px **Tanya buku** rail at the right edge on desktop routes, or the labeled **Tanya**
-top-bar button on mobile). It overlays the page by default and can be pinned as a 380px rail at ≥1600px; it
-shares one thread with `/ask`, shows the current page context (`Konteks: Buku besar · PPN`) with matching
-suggestion chips, and every answer carries a scope line, journal citations and deep-link actions.
+top-bar button on mobile). At ≥1280px the open panel **docks**: it takes 380px on the right and pushes the main
+column inward instead of covering it (no backdrop; the content stays readable and clickable, and the panel stays
+open while you move between pages). Below 1280px it opens as an overlay drawer, and as a full-width sheet on
+mobile. It shares one thread with `/ask`, shows the current page context (`Konteks: Buku besar · PPN`) with
+matching suggestion chips, and every answer carries a scope line, journal citations and deep-link actions.
 Toast notifications, modals, right-side drawers, skeletons, empty states, error states, a custom 404 (“Halaman ini
 tidak ada di buku besar.”), an error boundary, a favicon, visible focus rings and `prefers-reduced-motion` support
 are all part of the build.
@@ -307,9 +309,12 @@ What the mock engine really does:
   same AA-checked token set.
 - **Assistant tests:** `npm test` runs the deterministic `node --test` suite (11 tests, zero dependencies) over the
   mock engine, read-only/out-of-scope guards, context chips, intent actions, scope labels and ask-audit metadata.
-  The Tanya buku panel was verified in-browser by DOM at 1280/1440 (overlay, no page overflow) and 1600 (pinned
-  380px rail, no table overflow), plus the 390 mobile sheet, `⌘J`, palette quick-ask, shared thread with `/ask`,
-  stacked journal drawer and guard refusal.
+  The docked Tanya buku panel was verified in-browser by DOM: at 1280/1440/1600 it is 380px wide, reserved via
+  `padding-right: 380px`, with no backdrop and no document overflow (the ledger trial-balance table scrolls only
+  inside its own wrapper at 1280); it stays open across page navigation, updates the context line, and content
+  stays interactive beside it; below 1280 it falls back to a 400px overlay, and at 390 a full-width sheet with
+  backdrop; collapsed 44px rail when closed; `⌘J`, palette quick-ask, shared thread with `/ask`, stacked journal
+  drawer and guard refusal all verified.
 - The optional Go backend is untouched and still green: **61 test functions** across five packages
   (`make check` runs both sides). The UI adapter was also smoke-tested against that live API
   (`NEXT_PUBLIC_USE_API=1` + `go run ./cmd/server -seed`) on the original eight routes: they load from real
