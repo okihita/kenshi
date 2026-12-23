@@ -116,8 +116,9 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
   `md` 36px, `lg` 44px; square-ish 8px radius; `buttonStyles()` for links.
 - **Card**, **Kicker** (small mono label, sentence case), **SectionTitle** (`h2`, 15px semibold, optional aside),
   **Badge** (tone + dot/icon), **ConfidenceTag** (≥90% mint, ≥75% amber, else rust), **ConfidenceRing** (SVG arc
-  with darker AA-safe numerals), **IconTile**, **PageHeader** (`h1` + plain description; the deprecated `kicker`
-  prop is ignored), **Segmented** (underline tabs with count chips — used for review tabs, audit actors, ledger
+  with darker AA-safe numerals), **IconTile**, **PageHeader** (`h1` + plain description; optional right-aligned
+  `meta` line above actions for date/context, as on Ringkasan; the deprecated `kicker` prop is ignored),
+  **Segmented** (underline tabs with count chips — used for review tabs, audit actors, ledger
   tabs, statement tabs and the Kepatuhan hub; the AI Box mode switch uses `RubberSegment`), **Modal / Drawer**
   (role dialog, ESC/backdrop close, sticky footer), **Toast** (role status, auto-dismiss 4.6s), **Skeleton**,
   **EmptyState**, **ErrorBox**.
