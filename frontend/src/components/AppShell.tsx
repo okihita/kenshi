@@ -10,7 +10,7 @@ import { AssistantProvider, useAssistant } from "./AssistantProvider";
 import AssistantPanel from "./AssistantPanel";
 import { useApi } from "@/lib/hooks";
 import { railVisibleForPath } from "@/lib/assistant";
-import { NAV_ITEMS, REPORTING_ITEMS, SETTINGS_ITEM, isActivePath } from "@/lib/nav";
+import { NAV_ITEMS, REPORTING_ITEMS, SETTINGS_ITEM, SYSTEM_ITEM, isActivePath } from "@/lib/nav";
 import type { ComplianceOverview, Overview } from "@/lib/api";
 
 const MOBILE_SHORT: Record<string, string> = {
@@ -29,7 +29,7 @@ const MOBILE_PRIMARY_HREFS = ["/", "/box", "/review", "/laporan", "/kepatuhan"];
 const MORE_WORK_ITEMS: Array<{ href: string; label: string; icon: IconName }> = NAV_ITEMS.filter((item) =>
   ["/ledger", "/ask", "/audit"].includes(item.href),
 );
-const MORE_PATHS = [...MORE_WORK_ITEMS.map((i) => i.href), "/transisi", SETTINGS_ITEM.href];
+const MORE_PATHS = [...MORE_WORK_ITEMS.map((i) => i.href), "/transisi", SYSTEM_ITEM.href, SETTINGS_ITEM.href];
 
 const SIDEBAR_STORAGE_KEY = "kenshi.sidebar.collapsed";
 
@@ -294,11 +294,38 @@ function Shell({ children }: { children: ReactNode }) {
 
           <div className="flex-1" />
 
-          {/* Settings */}
-          <div className={cx("mt-4 w-full", sidebarCollapsed ? "flex justify-center" : "border-t border-white/10 pt-2")}>
+          {/* Utility footer: Cara kerja above Pengaturan */}
+          <div
+            className={cx(
+              "mt-4 w-full",
+              sidebarCollapsed ? "flex flex-col items-center gap-1" : "border-t border-white/10 pt-2",
+            )}
+          >
+            <Link
+              href={SYSTEM_ITEM.href}
+              title={sidebarCollapsed ? SYSTEM_ITEM.label : undefined}
+              aria-current={isActivePath(pathname, SYSTEM_ITEM.href) ? "page" : undefined}
+              className={cx(
+                "relative flex h-9 items-center rounded-lg text-[12.5px] transition-colors active:translate-y-px",
+                sidebarCollapsed ? "w-9 justify-center" : "gap-2.5 px-2.5",
+                isActivePath(pathname, SYSTEM_ITEM.href)
+                  ? "bg-white/[0.09] text-white"
+                  : "text-white/55 hover:bg-white/[0.05] hover:text-white",
+              )}
+            >
+              <Icon
+                name={SYSTEM_ITEM.icon}
+                className={cx(
+                  "h-4 w-4",
+                  isActivePath(pathname, SYSTEM_ITEM.href) ? "text-lime" : "text-white/65",
+                )}
+              />
+              <span className={sidebarCollapsed ? "sr-only" : "flex-1"}>{SYSTEM_ITEM.label}</span>
+            </Link>
             <Link
               href={SETTINGS_ITEM.href}
               title={sidebarCollapsed ? SETTINGS_ITEM.label : undefined}
+              aria-current={isActivePath(pathname, SETTINGS_ITEM.href) ? "page" : undefined}
               className={cx(
                 "relative flex h-9 items-center rounded-lg text-[12.5px] transition-colors active:translate-y-px",
                 sidebarCollapsed ? "w-9 justify-center" : "gap-2.5 px-2.5",
@@ -307,7 +334,13 @@ function Shell({ children }: { children: ReactNode }) {
                   : "text-white/55 hover:bg-white/[0.05] hover:text-white",
               )}
             >
-              <Icon name="settings" className="h-4 w-4" />
+              <Icon
+                name="settings"
+                className={cx(
+                  "h-4 w-4",
+                  isActivePath(pathname, SETTINGS_ITEM.href) ? "text-lime" : "text-white/65",
+                )}
+              />
               <span className={sidebarCollapsed ? "sr-only" : "flex-1"}>Pengaturan</span>
             </Link>
           </div>
@@ -461,7 +494,7 @@ function Shell({ children }: { children: ReactNode }) {
 
             <p className="mb-1.5 px-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted">Kerja</p>
             <div className="space-y-1">
-              {[...MORE_WORK_ITEMS, SETTINGS_ITEM].map((item) => {
+              {[...MORE_WORK_ITEMS, SYSTEM_ITEM, SETTINGS_ITEM].map((item) => {
                 const active = isActivePath(pathname, item.href);
                 return (
                   <Link

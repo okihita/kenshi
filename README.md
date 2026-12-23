@@ -4,7 +4,7 @@
 
 Documents go into the AI Box; an agent classifies, reconciles and drafts balanced double-entry journals with
 sources and confidence; you approve what matters; an append-only ledger keeps the rest. This repository is a
-**working product UI, end to end, in Bahasa Indonesia** — twelve routes across the original back-office plus a
+**working product UI, end to end, in Bahasa Indonesia** — thirteen routes across the original back-office plus a
 **SAK EP compliance layer** (financial statements, disclosure drafting with human confirmation, accounting
 policies, COA mapping, period close, first-time adoption) — backed by a deterministic in-browser mock backend, so
 the whole experience runs with zero setup: no server, no database, no API keys. Everything works offline; if you
@@ -73,7 +73,7 @@ the books a question, export the ledger to CSV — it all works offline, in one 
 
 ## The product
 
-Twelve routes, one loop: **Masukkan dokumen → agen menyusun → Anda memutuskan → buku besar menyimpan → laporan &
+Thirteen routes, one loop: **Masukkan dokumen → agen menyusun → Anda memutuskan → buku besar menyimpan → laporan &
 kepatuhan → tanya & audit.**
 
 | Screen | Route | What you can actually do |
@@ -84,6 +84,7 @@ kepatuhan → tanya & audit.**
 | **Buku besar** | `/ledger` | Four tabs: **Laba rugi** (chart, expense-composition donut from ledger lines, six-month table with totals), **Neraca saldo** (grouped by account type, balanced banner, debit/credit/saldo), **Buku besar** (searchable posting rows, journal detail drawer, **Ekspor CSV**), **PPN** (PPN Keluaran, PPN Masukan, position, source journals — empty state explains how to populate it). The running month shows a `berjalan` badge while closed months drive comparisons. |
 | **Tanya** | `/ask` | Chat UI with a greeting, quick prompts, free-form input, animated answers and an intent badge. Answers are computed from posted journals only, always cite `JR-…` journals (chips open the journal drawer), show the scope line (`Dihitung dari N jurnal posted · …`) and deep-link actions (`Buka PPN`, `Tinjau 3 draf`), and mention pending drafts. The same thread is available on any page through the collapsible **Tanya buku panel** (sidebar Tanya, `⌘J`/Ctrl+J, mobile top-bar chat icon, ⌘K quick questions); page context tunes its suggestions and chips. Write requests (“tolong setujui draf…”, “buatkan jurnal…”) and unrelated topics are refused read-only. Deep linkable: `/ask?q=Kenapa%20margin%20November%20turun%3F`. Empty-data cases answer “belum ada”, never guess. |
 | **Jejak audit** | `/audit` | Full trail by day (Hari ini / Kemarin / dates), filterable by actor (Anda / Agen / Sistem) and free-text search; each event opens a detail modal with entity, action and technical JSON. |
+| **Cara kerja** | `/cara-kerja` | System-design page for reviewers: a **Mermaid flowchart (left → right)** of the accounting workflow (AI Box → agen → gerbang persetujuan → posting/buku besar append-only → laporan/SAK EP/tanya/audit, plus 24h reversal) and a second **Mermaid LR** map of the architecture (UI → typed API adapter → mock vs Go + SQLite; optional server-only `/llm/chat` → Command Code), each with its Mermaid source under “Lihat kode Mermaid”, plus four honest-limit cards (deterministic first, not LangGraph/tool-calling/RAG, mock vs Go parity, server-side key). |
 | **Pengaturan** | `/settings` | Company profile, **“Kerangka & pelaporan”** (SAK EP ↔ SAK EMKM, purpose, transition date, preparer/penanggung jawab; saves via `PATCH /api/compliance/profile`), approval rules (same shared form as the review modal), the 21-account chart with PPN tags, and “Reset data demo” with confirmation. |
 | **Peta jalan** | `/roadmap` | Accounting is live; Penggajian & Persediaan are “soon” previews with a local “Saya tertarik” state — mirroring Keibi's accounting → payroll → inventory roadmap. |
 | **Laporan keuangan** | `/laporan` | SAK EP reports computed from posted journals: **Laba rugi, Posisi keuangan, Perubahan ekuitas, Arus kas, Rekonsiliasi fiskal** tabs with tie-out status. Source-count buttons open a line drawer → journal drawer. “Tanya laporan ini” opens a grounded AI drawer with citations. EMKM hides equity and cash-flow tabs. Deep-linkable with `?tab=`. |
@@ -94,9 +95,10 @@ kepatuhan → tanya & audit.**
 **Global UX:** desktop sidebar with workspace card, live pending badge and a **“Pelaporan SAK EP”** group (Laporan
 keuangan, Kepatuhan with blocker badge, Transisi SAK EP) — it **collapses to a 64px icon rail** from the chevron
 button in its header (persisted; tooltips + `sr-only` labels, badge dots, search icon), shifting the content
-wrapper's left padding from 264px to 64px. On mobile it becomes a sticky top bar showing the
-workspace name plus a six-cell bottom bar — **Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya** — where
-`Lainnya` opens a bottom sheet for Buku besar, Tanya, Jejak audit, Pengaturan and Transisi. The main
+wrapper's left padding from 264px to 64px. The sidebar footer has a utility group with **Cara kerja directly above
+Pengaturan** (both 36px rows; icon-only with tooltips in the collapsed rail). On mobile it becomes a sticky top bar
+showing the workspace name plus a six-cell bottom bar — **Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya** —
+where `Lainnya` opens a bottom sheet for Buku besar, Tanya, Jejak audit, Cara kerja, Pengaturan and Transisi. The main
 column now fills the screen beside the sidebar (no 1280px cap) and remains responsive down to 390px. **⌘K / Ctrl+K
 command palette** jumps to any page (including reporting pages and `Tutup periode`); its quick questions ask in
 the **Tanya buku panel** — a collapsible right-hand assistant available on every route (sidebar **Tanya**,
@@ -157,6 +159,10 @@ are all part of the build.
    FIFO → Terapkan** (C-02 reopens) and **Pemetaan** search; switch **Pengaturan → Kerangka & pelaporan → SAK EMKM**
    to see equity/cash-flow tabs disappear; visit **Transisi SAK EP** to complete/reopen a step. Use **Pengaturan →
    Reset data demo** to get back to baseline.
+9. **Cara kerja** — open it from the sidebar footer directly above **Pengaturan** (or `⌘K` → “cara kerja”). Both
+   Mermaid diagrams flow left to right; expand **Lihat kode Mermaid** to see the exact source, and read the four
+   “Batas yang jujur” cards for what the system deliberately does not do (no LangGraph, no tool calling, no RAG;
+   Go backend covers core accounting only; LLM only phrases deterministic answers).
 
 ---
 
@@ -315,10 +321,11 @@ What the mock engine really does:
 
 ## Verified
 
-- `npx tsc --noEmit` clean · `npm run lint` clean (0 errors, 0 warnings) · `npm run build` succeeds with all twelve
+- `npx tsc --noEmit` clean · `npm run lint` clean (0 errors, 0 warnings) · `npm run build` succeeds with all thirteen
   routes prerendered statically (`/`, `/box`, `/review`, `/ledger`, `/ask`, `/audit`, `/settings`, `/roadmap`,
-  `/laporan`, `/kepatuhan`, `/kepatuhan/tutup`, `/transisi`) plus a custom 404 page and an error boundary; the
-  production server (`next start`) was smoke-tested for the original build.
+  `/cara-kerja`, `/laporan`, `/kepatuhan`, `/kepatuhan/tutup`, `/transisi`) plus the dynamic `/llm/chat` route
+  handler, a custom 404 page and an error boundary; the production server (`next start`) was smoke-tested for the
+  original build.
 - **SAK EP compliance layer exercised in the mock build:** Settings save SAK EP → SAK EMKM → back (PATCH profile,
   toast, audit, `/laporan` hides equity + cash-flow tabs with note, `/transisi` switches to upgrade mode);
   `/laporan` statement tabs + `?tab=` deep link, source count → line drawer → `JournalDrawer`, tax tab, “Tanya
@@ -390,19 +397,34 @@ What the mock engine really does:
   Selesai" status text; `HoldButton` went idle → holding → done, cancelled for real (count dropped 12 → 11
   reversible journals, reversal row + toast appeared); `SlideCommit` rendered inside the reset modal at 1440 and
   390 px with no clipping, and its End-key confirm reset the demo and reloaded to baseline (3 pending again).
-- **Responsive audit** at 1440 / 390 across all twelve routes: no horizontal page overflow, one `h1` per route and
-  zero unnamed visible interactive controls; at 1920 px the main column is 1656 px wide beside the sidebar (the
-  old 1280 px cap is gone). Earlier iterations also checked 1280 / 1024 / 768 widths on the original eight
-  screens. The bar chart is pure CSS, so it renders immediately in SSR/headless and on resize without a measuring
-  observer; cards reflow from four-across to stacked and the sidebar gives way to the mobile bar + `Lainnya` sheet.
+- **Cara kerja / Mermaid diagrams (1280 / 1440 / 390)** — `/cara-kerja` renders two left-to-right Mermaid 13 flowcharts
+  via one client-only component (`MermaidDiagram`, dynamic import, `ssr: false`; Mermaid-only, no second diagram
+  library or DOM left). At 1280 both reach `data-mermaid-status="ready"`: the accounting workflow SVG viewBox `1368×229`
+  (rendered 808×135, ratio ~6.0, `flowchart LR` with 9 nodes: AI Box → Agen → Gerbang → Posting/Menunggu
+  Persetujuan → Buku besar → Keluaran + Ditolak/Pembatalan), architecture viewBox `860×244` (rendered 808×229,
+  ratio 3.5, 6 nodes: UI → Adaptor → Mock/Go + UI → `/llm/chat` → Command Code). Both show a `role="img"` wrapper
+  with Indonesian description, a “Lihat kode Mermaid” `<details>` source (1,106 and 995 chars) and no page overflow
+  (docH 1,757). Sidebar footer order at 1280: Cara kerja top 812, Pengaturan 848, Cara kerja `aria-current="page"`;
+  collapsed rail 64px shows both 36×36 icon links with `title`; Command Palette query “cara kerja” returns exactly
+  one row (“Buka halaman”) and Enter navigates to `/cara-kerja`; 390px: docOverflow 0, cards 358px, both diagrams
+  ready inside `overflow-x-auto` containers (scrollWidth 720 vs clientWidth 322), the mobile **Lainnya** sheet lists
+  Cara kerja active; accessibility scan at 1440 and 390: one `h1`, zero unnamed visible controls (17 / 13 controls),
+  both source disclosures open and scroll internally (294px). 14 node tests pass (incl. LR direction, source content
+  and honest limits).
+- **Responsive audit** at 1440 / 390 across all thirteen routes (`/cara-kerja` re-audited at 1440/390): no horizontal
+  page overflow, one `h1` per route and zero unnamed visible interactive controls; at 1920 px the main column is
+  1656 px wide beside the sidebar (the old 1280 px cap is gone). Earlier iterations also checked 1280 / 1024 / 768
+  widths on the original eight screens. The bar chart is pure CSS, so it renders immediately in SSR/headless and on
+  resize without a measuring observer; cards reflow from four-across to stacked and the sidebar gives way to the
+  mobile bar + `Lainnya` sheet.
 - **Motion, focus and reduced-motion**: visible focus rings on interactive controls, `aria` labels on inputs,
   icon-only buttons, sliders and charts, localized screen-reader text on React Bits components, ESC closes
   modals/drawers/palette and the mobile sheet, toasts use `role="status"`, and the mobile sheet locks body scroll.
-- **Accessibility scans** (in-browser, all twelve routes at 1440 and 390): zero unnamed visible interactive
-  controls, every page has exactly one `h1`, zero horizontal page overflow. Earlier contrast fixes landed on the
-  confidence-ring numerals, sidebar microcopy (white/45→60) and the hero eyebrow; the compliance screens reuse the
-  same AA-checked token set.
-- **Assistant tests:** `npm test` runs the deterministic `node --test` suite (11 tests, zero dependencies) over the
+- **Accessibility scans** (in-browser, all thirteen routes at 1440 and 390, with `/cara-kerja` rescanned after
+  landing the Mermaid page): zero unnamed visible interactive controls, every page has exactly one `h1`, zero
+  horizontal page overflow. Earlier contrast fixes landed on the confidence-ring numerals, sidebar microcopy
+  (white/45→60) and the hero eyebrow; the compliance screens reuse the same AA-checked token set.
+- **Assistant tests:** `npm test` runs the deterministic `node --test` suite (14 tests, zero dependencies) over the
   mock engine, read-only/out-of-scope guards, context chips, intent actions, scope labels and ask-audit metadata.
   The docked Tanya buku panel was verified in-browser by DOM: at 1280/1440/1600 it is 380px wide, reserved via
   `padding-right: 380px`, with no backdrop and no document overflow (the ledger trial-balance table scrolls only
@@ -427,8 +449,8 @@ What the mock engine really does:
 ```
 frontend/
   src/app/                 / (Ringkasan) · /box · /review · /ledger · /ask · /audit · /settings · /roadmap
-                           · /laporan · /kepatuhan · /kepatuhan/tutup · /transisi
-                           + not-found.tsx, error.tsx, icon.svg, globals.css design tokens
+                           · /laporan · /kepatuhan · /kepatuhan/tutup · /transisi · /cara-kerja
+                           + not-found.tsx, error.tsx, icon.svg, globals.css design tokens, llm/chat route
   components.json          shadcn config (aliases.ui → @/components/shadcn, Tailwind v4 CSS vars)
   src/components/          AppShell, CommandPalette (shadcn Command), AssistantPanel, AssistantAvatar, AskThread
                            (shadcn chat primitives), ui.tsx (app wrappers + custom primitives), shadcn/ (Button,
@@ -437,11 +459,13 @@ frontend/
                            (CSS/SVG), JournalDetail, ApprovalRulesForm, ComplianceProfileForm,
                            ReportAssistantDrawer, toast.tsx, icons.tsx
   src/components/compliance/  DisclosureRegister.tsx · PolicyRegister.tsx · MappingTable.tsx
+  src/components/system/   MermaidDiagram.tsx (client-only Mermaid LR renderer for /cara-kerja)
   src/components/reactbits/  vendored React Bits tactile components + license/usage notes
   src/lib/                 api.ts adapter + types, hooks.ts, format.ts, labels.ts, nav.ts, assistant.ts,
-                           utils.ts (re-exports cn)
+                           llm.ts, system-diagram.ts (Mermaid sources + limits copy), utils.ts (re-exports cn)
   src/lib/mock/            engine.ts · compliance.ts · seed.ts · pipeline.ts · catalog.ts   (the in-browser backend)
-  test/                    register.mjs (TS import loader) + assistant.test.mts (node --test, zero deps)
+  test/                    register.mjs (TS import loader) + assistant.test.mts + system-diagram.test.mts
+                           (node --test, zero deps)
   next.config.ts           /api/* rewrite (for API mode) + Cache Components
 backend/                   optional Go 1.27 API + SQLite (agents, ledger, store, HTTP API) — see docs/FULLSTACK.md
 docs/DESIGN.md             design system, tokens, layout & interaction notes

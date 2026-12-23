@@ -37,6 +37,13 @@ export const REPORTING_ITEMS: NavItem[] = [
   },
 ];
 
+export const SYSTEM_ITEM: NavItem = {
+  href: "/cara-kerja",
+  label: "Cara kerja",
+  icon: "layers",
+  keywords: "cara kerja sistem alur akuntansi arsitektur mermaid desain diagram",
+};
+
 export const SETTINGS_ITEM: NavItem = {
   href: "/settings",
   label: "Pengaturan",

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon, type IconName } from "./icons";
 import { useAssistant } from "./AssistantProvider";
-import { NAV_ITEMS, REPORTING_ITEMS, SETTINGS_ITEM } from "@/lib/nav";
+import { NAV_ITEMS, REPORTING_ITEMS, SETTINGS_ITEM, SYSTEM_ITEM } from "@/lib/nav";
 import { cn } from "cn";
 import {
   Command,
@@ -40,6 +40,7 @@ const PAGES: Command[] = [
     icon: "lock" as const,
     keywords: "tutup periode close kunci final",
   },
+  SYSTEM_ITEM,
   SETTINGS_ITEM,
 ].map((n) => ({
   group: "Halaman",
