@@ -93,15 +93,22 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
 ## 4. Layout and responsive behaviour
 
 - **Desktop (≥ 768px):** fixed 264px `forest-deep` sidebar — brand, workspace card ("Mode demo · data fiktif"),
-  ⌘K search trigger, six primary pages with counts, two "Segera hadir" roadmap links, live agent-status card,
-  settings + profile. Main column: `max-w-[1280px]`, `px-4 → 36px`, 12-column grid, gap 16px.
+  ⌘K search trigger, six primary pages with counts, a **"Pelaporan SAK EP"** group (Laporan keuangan, Kepatuhan
+  with blocker badge, Transisi SAK EP), two "Segera hadir" roadmap links, live agent-status card, settings +
+  profile. Main column is **full width** beside the sidebar (`lg:px-8 xl:px-10`, no max-width cap), 12-column grid,
+  gap 16px.
 - **Sidebar breakpoint is `md` (768px)**; content grids stay 1–2 columns until `xl` (1280). Two-pane Review cards
-  use `lg`. Big figures never overflow: amounts are `20–36px` sans tabular figures.
-- **Mobile (< 768px):** sticky top bar (logo, DEMO chip, search → command palette, settings) plus six-tab bottom
-  bar with a 2px active bar and amber pending badge; `main` reserves `pb-28` for it. Verified at 390px.
-- Tables live in `overflow-x-auto` wrappers with a sensible `min-w` (trial balance 820px); numeric columns are
-  right-aligned, tabular and `whitespace-nowrap`. Ledger/log rows are CSS grids with fixed time/actor columns so
-  values line up across days.
+  use `lg`. Big figures never overflow: amounts are `20–36px` sans tabular figures. At 1920px the main column
+  measures 1656px; statement/tax tables and the Kepatuhan tables use the extra width instead of leaving gutters.
+- **Mobile (< 768px):** sticky top bar (logo, DEMO chip, search → command palette, settings) plus a six-cell bottom
+  bar — **Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya** — with a 2px active bar and amber pending/blocker
+  badges; `main` reserves `pb-28` for it. `Lainnya` opens a bottom sheet: **Kerja** (Buku besar, Tanya, Jejak audit,
+  Peta jalan, Pengaturan) and **Pelaporan SAK EP** (Transisi SAK EP); backdrop/close/Escape/navigation closes it and
+  body scroll locks while open. Verified at 390px.
+- Tables live in `overflow-x-auto` wrappers with a sensible `min-w` (trial balance 820px, mapping 820px); numeric
+  columns are right-aligned, tabular and `whitespace-nowrap`. Ledger/log rows are CSS grids with fixed time/actor
+  columns so values line up across days. Compliance statement rows use flex-wrap so labels wrap instead of
+  overflowing at 390px.
 
 ## 5. Components (`src/components/ui.tsx`)
 
@@ -111,15 +118,23 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
   **Badge** (tone + dot/icon), **ConfidenceTag** (≥90% mint, ≥75% amber, else rust), **ConfidenceRing** (SVG arc
   with darker AA-safe numerals), **IconTile**, **PageHeader** (`h1` + plain description; the deprecated `kicker`
   prop is ignored), **Segmented** (underline tabs with count chips — used for review tabs, audit actors, ledger
-  tabs; the AI Box mode switch uses `RubberSegment`), **Modal / Drawer** (role dialog, ESC/backdrop close, sticky
-  footer), **Toast** (role status, auto-dismiss 4.6s), **Skeleton**, **EmptyState**, **ErrorBox**.
+  tabs, statement tabs and the Kepatuhan hub; the AI Box mode switch uses `RubberSegment`), **Modal / Drawer**
+  (role dialog, ESC/backdrop close, sticky footer), **Toast** (role status, auto-dismiss 4.6s), **Skeleton**,
+  **EmptyState**, **ErrorBox**.
+- **SAK EP compliance components** (`src/components/compliance/`) — `PolicyRegister` (collapsible cards, native
+  radio options, apply button), `DisclosureRegister` (cards with facts, AI draft block, editable textarea,
+  confirm / not-applicable), `MappingTable` (search + table). `ComplianceProfileForm` (in `src/components/`) uses
+  role-radio cards with arrow-key support. `ReportAssistantDrawer` reuses `Drawer` + `FoldSend`. `HoldButton`
+  (React Bits) is reused for press-and-hold **Tutup periode**. The dashboard compliance strip is a server-safe
+  section in `app/page.tsx`; it renders only after the mock overview resolves.
 - **Charts** (`src/components/charts.tsx`) — `Sparkline`, `MonthlyBarsChart` (pure CSS/SVG columns, zero measuring
   observers so it renders in prerender/SSR), and a residual `DonutChart` (no page currently uses it). Ledger expense
   composition is a horizontal **stacked bar** + list, not a donut.
 
 ## 6. Screen decisions worth preserving
 
-- **Ringkasan:** plain title "Ringkasan" with factual subtitle, amber queue alert, then a 12-column dashboard:
+- **Ringkasan:** plain title "Ringkasan" with factual subtitle, amber queue alert, a **level-1 SAK EP compliance
+  strip** (framework badge, status dot, readiness line, `Lihat laporan` / `Tinjau kepatuhan`), then a 12-column dashboard:
   navy account panel (BCA ·•••• 4821, saldo kas & bank as exact `formatIDR`, brass sparkline, monthly profit line), a
   four-cell period summary strip (Penjualan / HPP / Laba bersih / Margin kotor with delta arrows), premium chart
   and compact P&L table, then "Menanti keputusan Anda" (confidence tags, amounts, total waiting footer) beside
@@ -148,13 +163,24 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
 - **Jejak audit:** underline actor tabs + search, grouped day cards where each day is a **log table**: time column,
   actor column, event badge + summary + `action · entity/id` meta, chevron; clicking opens a modal with summary,
   four metadata tiles and a dark JSON block. Default 60 events with a "Tampilkan 60 lagi" footer.
-- **Pengaturan:** profile card (K tile, identity rows, data-source badge), shared `ApprovalRulesForm` (limit field
-  + presets, confidence slider, live-before/after preview), chart of accounts grouped by type with PPN tags, demo
-  data card with reset button → confirmation modal using **SlideCommit** ("Geser untuk reset") and explicit
-  replacement counts.
+- **Pengaturan:** profile card (K tile, identity rows, data-source badge), **"Kerangka & pelaporan"** card
+  (`ComplianceProfileForm`: framework cards SAK EP / SAK EMKM, purpose, transition date, preparer/penanggung
+  jawab, links to Laporan/Kepatuhan/Transisi), shared `ApprovalRulesForm` (limit field + presets, confidence
+  slider, live-before/after preview), chart of accounts grouped by type with PPN tags, demo data card with reset
+  button → confirmation modal using **SlideCommit** ("Geser untuk reset") and explicit replacement counts.
 - **Peta jalan:** navy "Akuntansi · Fase 01" card listing shipped features; two white "Segera hadir" cards for
   Penggajian (BPJS, PPh 21 TER) and Persediaan (FIFO/avg, opname) with interest buttons; closing card states the
   two product invariants (no number without a source; no change without approval).
+- **SAK EP surfaces** (full spec: [`SAKEP.md`](SAKEP.md)):
+  - **Laporan keuangan** — 12-column card + right rail: status strip, Segmented statement tabs with wrap, blocks
+    with right-aligned `.tnum` money, highlighted total rows, source-count buttons (mobile shows count only),
+    tie-out footer, right-rail validation/standards cards, tax reconciliation tab, line→journal drawer chain.
+  - **Kepatuhan** — 4-tile scorecard, Segmented tabs with pending/policy counts, exception-only attention list,
+    collapsible checks, disclosure register, policy register, mapping table; closed period shows a mint lock banner.
+  - **Tutup periode** — blocker callout, 4 status cards, press-and-hold `HoldButton` in a paper panel; closed
+    state replaces the action with a mint confirmation panel.
+  - **Transisi SAK EP** — summary card with progress bar, active/highlighted step in a full-width list (xl:8),
+    reconciliation card in the right rail (xl:4).
 - **404 / error:** plain language ("Halaman ini tidak ada di buku besar."), no emoji or serif hero.
 
 ## 7. Motion and feedback
@@ -174,14 +200,19 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
 
 - Contrast checked with the WCAG formula across tones; sidebar microcopy bumped from white/45→60 and labels from
   white/35→50+; confidence-ring numerals use dark inks (`#74490d`, `#7f1d13`, `#0c5741`) on their light tracks.
-- In-browser scan across all eight screens at 1440 and 390: **zero unnamed interactive controls**, exactly one `h1`
-  per page, zero horizontal page overflow, no text clipped by `overflow-hidden`.
-- Inputs and icon-only controls have `aria-label`s or labels; tabs use `role="tab"` + `aria-selected`; nav links
-  use `aria-current="page"`; modals/drawers use `role="dialog"` + `aria-modal`; charts expose `role="img"` + an
-  Indonesian label; toasts and React Bits status regions use `role="status"`.
-- Keyboard: ESC closes modal/drawer/palette; palette supports ↑↓/Enter/ESC; dropzone responds to Enter/Space;
-  `HoldButton` also supports Space/Enter hold (keyup confirms after the hold threshold); `SlideCommit` is a slider
-  with arrow-key control; `FoldSend` is a native button with `aria-busy` while working.
+- In-browser scan across **all twelve routes** at 1440 and 390: **zero unnamed visible interactive controls**,
+  exactly one `h1` per page, zero horizontal page overflow (the original eight screens were scanned in the
+  earlier pass; the four SAK EP pages + dashboard strip were added to the same scan).
+- Inputs and icon-only controls have `aria-label`s or labels; tabs use `role="tab"` + `aria-selected`; framework
+  radios use `role="radiogroup"`/`role="radio"` + `aria-checked` with arrow-key switching; policy options use
+  native radios in a `fieldset`/`legend`; nav links use `aria-current="page"`; modals/drawers/sheets use
+  `role="dialog"` + `aria-modal`; charts expose `role="img"` + an Indonesian label; toasts and React Bits status
+  regions use `role="status"`.
+- Keyboard: ESC closes modal/drawer/palette and the mobile `Lainnya` sheet; palette supports ↑↓/Enter/ESC; dropzone
+  responds to Enter/Space; `HoldButton` also supports Space/Enter hold (keyup confirms after the hold threshold),
+  reused for closing the period; `SlideCommit` is a slider with arrow-key control; `FoldSend` is a native button
+  with `aria-busy` while working (used in both Ask and the report drawer); the Kepatuhan attention rows intercept
+  internal deep links when already on the page so the tab state updates without a reload.
 - Formatting: `formatIDR` → `Rp46.555.000` (`−Rp…`), `formatPct(0.808)` → `80,8%`, dates → `30 Nov 2026`,
   timestamps → `23 Des 2026, 02.37 WIB` (Asia/Jakarta); IDs are mono (`JR-0071`, `DOC-0022`, `INV-BBG-1142`).
 - Client clock reads "now" only through `useClientNow / useJakartaMonth / useTodayLabel` so production prerenders
@@ -191,7 +222,13 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
 
 - New API call? Add the route to `src/lib/mock/engine.ts` + a typed helper in `src/lib/api.ts`, then use `useApi`
   or `sendJSON` + `notifyDataChanged()`. Keep mock and Go API shapes identical.
-- New screen? Add it to `src/lib/nav.ts`; sidebar, mobile bar and command palette pick it up automatically.
+- New screen? Add it to `src/lib/nav.ts`; the desktop sidebar, command palette and desktop-to-mobile sheet pick
+  it up. Mobile **primary** tabs are a fixed list (`MOBILE_PRIMARY_HREFS` in `AppShell.tsx`: Ringkas, AI Box,
+  Tinjau, Laporan, Kepatuhan) plus the `Lainnya` sheet — register new pages in the appropriate sheet group rather
+  than adding a seventh bottom cell.
+- Compliance UI? Add endpoints to `src/lib/mock/engine.ts` + types in `src/lib/api.ts`, keep computation in
+  `src/lib/mock/compliance.ts` pure over posted journals + state decisions, and verify with `npx tsc --noEmit`,
+  `npm run lint`, `npm run build`; route-level design rules are in [`SAKEP.md`](SAKEP.md).
 - New tone/status? Add to `Tone` and the lookup maps in `src/lib/labels.ts`; no inline hex outside chart series.
 - New chart? Prefer CSS/SVG without size observers (see `MonthlyBarsChart`); use viewBox + percentages for geometry.
 - New tactile interaction? Reuse the vendored React Bits set first; keep copy Indonesian and test reduced motion.

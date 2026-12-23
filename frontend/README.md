@@ -4,9 +4,11 @@ Next.js 16 (App Router, React 19, Tailwind v4, TypeScript) product UI for **Kens
 small Indonesian businesses. Designed in Bahasa Indonesia, Rupiah-first, and built to be demoed with zero setup.
 
 By default the app talks to an **in-browser mock backend** (`src/lib/mock/`): deterministic seed data, an agent
-pipeline that really parses/classifies/matches/drafts, append-only ledger behaviour, grounded Q&A, audit trail and
-eight fully interactive screens — all persisted to `localStorage`. No server, no database, no LLM key, no network
-calls. Reset anytime from **Pengaturan → Reset data demo**.
+pipeline that really parses/classifies/matches/drafts, append-only ledger behaviour, grounded Q&A, audit trail,
+**SAK EP compliance** (statements, AI-drafted disclosures with human confirmation, policy register, COA mapping,
+period close, first-time adoption) and twelve fully interactive routes — all persisted to `localStorage`. No
+server, no database, no LLM key, no network calls. Reset anytime from **Pengaturan → Reset data demo**. The
+compliance layer's architecture, screen spec and flows live in [`../docs/SAKEP.md`](../docs/SAKEP.md).
 
 ```bash
 npm install
@@ -24,27 +26,40 @@ npm run start    # production build, still works without a backend
 | Buku besar (Laba rugi, Neraca saldo, Buku besar, PPN) | `/ledger` |
 | Tanya (grounded Q&A with journal citations) | `/ask` |
 | Jejak audit | `/audit` |
-| Pengaturan (profile, rules, chart of accounts, reset) | `/settings` |
+| Pengaturan (profile, SAK EP/EMKM framework card, rules, chart of accounts, reset) | `/settings` |
 | Peta jalan (accounting live; payroll & inventory soon) | `/roadmap` |
+| Laporan keuangan (SAK EP statements, tie-outs, tax reconciliation, report AI drawer) | `/laporan` |
+| Kepatuhan (scorecard, Catatan AI drafts, Kebijakan, Pemetaan) | `/kepatuhan` |
+| Tutup periode (blockers, 4 steps, press-and-hold close) | `/kepatuhan/tutup` |
+| Transisi SAK EP (first-time adoption steps + equity reconciliation) | `/transisi` |
 
-Plus a custom 404 and error boundary. Global **⌘K / Ctrl+K** command palette, toasts, modals, drawers, skeletons,
-responsive sidebar → bottom tab bar.
+The SAK EP compliance endpoints are mock-only in this pass (`/api/compliance/*`); the original eight routes also
+work against the Go API with `NEXT_PUBLIC_USE_API=1`.
+
+Plus a custom 404 and error boundary. Global **⌘K / Ctrl+K** command palette (now includes reporting pages and
+`Tutup periode`), toasts, modals, drawers, skeletons, full-width desktop layout with a sidebar reporting group, and
+a mobile bottom bar (Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya sheet).
 
 ## Inside `src/`
 
 ```
 app/            pages, layout (Geist + Geist Mono), globals.css (bank-ledger design tokens)
 components/     AppShell, CommandPalette, ui.tsx primitives, charts.tsx (CSS/SVG, no chart libs),
-                JournalDetail (lines/sources/drawer), ApprovalRulesForm, toast.tsx, icons.tsx
+                JournalDetail (lines/sources/drawer), ApprovalRulesForm, ComplianceProfileForm,
+                ReportAssistantDrawer, toast.tsx, icons.tsx
+components/compliance/  DisclosureRegister (AI draft/edit/confirm), PolicyRegister, MappingTable
 components/reactbits/  CountUp/CountMoney, RubberSegment, StatusMark, HoldButton, SlideCommit, FoldSend (+ README)
 lib/            api.ts (typed adapter: mock default ↔ NEXT_PUBLIC_USE_API=1 real API), hooks.ts, format.ts,
-                labels.ts (semantic tones), nav.ts
-lib/mock/       engine.ts (in-browser backend + API router), seed.ts (Jun–Nov 2026 dataset),
+                labels.ts (semantic tones), nav.ts (primary + SAK EP reporting items)
+lib/mock/       engine.ts (in-browser backend + API router), compliance.ts (SAK EP statements/tax/disclosures/
+                mapping/transition/close/ask), seed.ts (Jun–Nov 2026 dataset + seed v4 compliance state),
                 pipeline.ts (parse → classify → reconcile → draft), catalog.ts (accounts, defaults)
 ```
 
 - **Design system:** [`../docs/DESIGN.md`](../docs/DESIGN.md) — tokens, typography, layout rules, components,
   motion, accessibility, copy voice.
+- **SAK EP compliance design:** [`../docs/SAKEP.md`](../docs/SAKEP.md) — architecture, screen spec, flows, mock
+  endpoint contracts, implementation map and verification notes.
 - **Full story + walkthrough:** [`../README.md`](../README.md).
 - **Real Go API + SQLite backend:** [`../docs/FULLSTACK.md`](../docs/FULLSTACK.md) — start the frontend with
   `NEXT_PUBLIC_USE_API=1 npm run dev` to hit the Go API through `/api/*` rewrites (`KENSHI_API_URL`, default
