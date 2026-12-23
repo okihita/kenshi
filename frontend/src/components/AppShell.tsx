@@ -8,8 +8,8 @@ import { cx } from "./ui";
 import CommandPalette from "./CommandPalette";
 import { useApi } from "@/lib/hooks";
 import { formatIDR } from "@/lib/format";
-import { NAV_ITEMS, SETTINGS_ITEM, isActivePath } from "@/lib/nav";
-import type { Overview } from "@/lib/api";
+import { NAV_ITEMS, REPORTING_ITEMS, SETTINGS_ITEM, isActivePath } from "@/lib/nav";
+import type { ComplianceOverview, Overview } from "@/lib/api";
 
 const MOBILE_SHORT: Record<string, string> = {
   "/": "Ringkas",
@@ -23,9 +23,12 @@ const MOBILE_SHORT: Record<string, string> = {
 export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { data: overview } = useApi<Overview>("/api/overview");
+  const { data: compliance } = useApi<ComplianceOverview>("/api/compliance/overview");
   const pending = overview?.pending_count ?? 0;
+  const complianceBlockers = compliance && compliance.period.status !== "closed" ? compliance.status.blockers : 0;
   const company = overview?.company;
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -37,6 +40,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMoreOpen(false);
+    };
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [moreOpen]);
 
   return (
     <div className="min-h-screen">
@@ -100,6 +117,37 @@ export default function AppShell({ children }: { children: ReactNode }) {
                   <span className="flex-1">{item.label}</span>
                   {badge ? (
                     <span className="flex h-5 min-w-5 items-center justify-center rounded-[5px] bg-lime px-1.5 font-mono text-[10.5px] font-semibold text-[#1c1506]">
+                      {badge}
+                    </span>
+                  ) : null}
+                </Link>
+              );
+            })}
+          </nav>
+
+          {/* SAK EP reporting */}
+          <p className="mb-1.5 mt-5 px-2.5 text-[10.5px] font-medium text-white/55">Pelaporan SAK EP</p>
+          <nav className="flex flex-col gap-0.5" aria-label="Navigasi pelaporan">
+            {REPORTING_ITEMS.map((item) => {
+              const active = isActivePath(pathname, item.href);
+              const badge = item.href === "/kepatuhan" && complianceBlockers > 0 ? complianceBlockers : null;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cx(
+                    "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors active:translate-y-px",
+                    active ? "bg-white/[0.09] text-white" : "text-white/60 hover:bg-white/[0.05] hover:text-white",
+                  )}
+                >
+                  <Icon name={item.icon} className={cx("h-4 w-4", active ? "text-lime" : "text-white/65")} />
+                  <span className="flex-1">{item.label}</span>
+                  {badge ? (
+                    <span
+                      aria-label={`${badge} hambatan`}
+                      className="flex h-5 min-w-5 items-center justify-center rounded-[5px] bg-lime px-1.5 font-mono text-[10.5px] font-semibold text-[#1c1506]"
+                    >
                       {badge}
                     </span>
                   ) : null}
@@ -211,7 +259,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
       {/* ------------------------------------------------------ Main content */}
       <div className="md:pl-[264px]">
-        <main className="mx-auto w-full min-w-0 max-w-[1280px] px-4 pb-28 pt-5 sm:px-6 sm:pt-7 md:pb-12 lg:px-9 lg:pt-8">
+        <main className="w-full min-w-0 px-4 pb-28 pt-5 sm:px-6 sm:pt-7 md:pb-12 lg:px-8 lg:pt-8 xl:px-10">
           {children}
         </main>
       </div>
@@ -222,7 +270,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         aria-label="Navigasi bawah"
       >
         <div className="grid grid-cols-6">
-          {NAV_ITEMS.map((item) => {
+          {NAV_ITEMS.filter((item) => item.href !== "/audit").map((item) => {
             const active = isActivePath(pathname, item.href);
             const badge = item.href === "/review" && pending > 0 ? pending : null;
             return (
@@ -230,6 +278,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
+                onClick={() => setMoreOpen(false)}
                 className={cx(
                   "relative flex flex-col items-center gap-0.5 px-1 pb-1.5 pt-3 text-[10px] font-medium transition-colors",
                   active ? "text-forest" : "text-muted",
@@ -248,8 +297,116 @@ export default function AppShell({ children }: { children: ReactNode }) {
               </Link>
             );
           })}
+          {(() => {
+            const moreActive = ["/audit", ...REPORTING_ITEMS.map((i) => i.href), SETTINGS_ITEM.href].some((href) =>
+              isActivePath(pathname, href),
+            );
+            return (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen(true)}
+                className={cx(
+                  "relative flex cursor-pointer flex-col items-center gap-0.5 px-1 pb-1.5 pt-3 text-[10px] font-medium transition-colors",
+                  moreActive ? "text-forest" : "text-muted",
+                )}
+              >
+                {moreActive ? <span className="absolute top-0 h-[2px] w-6 bg-forest" /> : null}
+                <Icon name="more" className="h-[19px] w-[19px]" strokeWidth={moreActive ? 2 : 1.7} />
+                <span className="max-w-full truncate">Lainnya</span>
+              </button>
+            );
+          })()}
         </div>
       </nav>
+
+      {/* ------------------------------------------- Mobile more sheet */}
+      {moreOpen ? (
+        <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Navigasi lainnya">
+          <button
+            type="button"
+            aria-label="Tutup navigasi lainnya"
+            onClick={() => setMoreOpen(false)}
+            className="absolute inset-0 h-full w-full cursor-default bg-forest-deep/45 backdrop-blur-[1px]"
+          />
+          <div className="absolute inset-x-0 bottom-0 max-h-[82vh] overflow-y-auto rounded-t-2xl border-t border-line bg-card px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-16px_40px_rgba(8,28,47,0.28)]">
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-strong" aria-hidden="true" />
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[14px] font-semibold text-ink">Lainnya</p>
+                <p className="mt-0.5 text-[11px] text-muted">Kerja harian, pelaporan SAK EP, dan pengaturan.</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup"
+                onClick={() => setMoreOpen(false)}
+                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line bg-card text-ink-soft transition-colors hover:bg-paper active:translate-y-px"
+              >
+                <Icon name="x" className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="mb-1.5 px-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted">Kerja</p>
+            <div className="space-y-1">
+              {[NAV_ITEMS.find((i) => i.href === "/audit"), SETTINGS_ITEM]
+                .filter((i): i is (typeof NAV_ITEMS)[number] => Boolean(i))
+                .map((item) => {
+                  const active = isActivePath(pathname, item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMoreOpen(false)}
+                      aria-current={active ? "page" : undefined}
+                      className={cx(
+                        "flex h-11 items-center gap-3 rounded-lg border px-3 text-[13px] font-medium transition-colors active:translate-y-px",
+                        active ? "border-forest/30 bg-lime-soft text-ink" : "border-line bg-card text-ink-soft hover:bg-paper",
+                      )}
+                    >
+                      <Icon name={item.icon} className="h-4 w-4 text-forest" />
+                      <span className="flex-1">{item.label}</span>
+                      <Icon name="chevron-right" className="h-3.5 w-3.5 text-muted" />
+                    </Link>
+                  );
+                })}
+            </div>
+
+            <p className="mb-1.5 mt-4 px-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted">
+              Pelaporan SAK EP
+            </p>
+            <div className="space-y-1">
+              {REPORTING_ITEMS.map((item) => {
+                const active = isActivePath(pathname, item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMoreOpen(false)}
+                    aria-current={active ? "page" : undefined}
+                    className={cx(
+                      "flex h-11 items-center gap-3 rounded-lg border px-3 text-[13px] font-medium transition-colors active:translate-y-px",
+                      active ? "border-forest/30 bg-lime-soft text-ink" : "border-line bg-card text-ink-soft hover:bg-paper",
+                    )}
+                  >
+                    <Icon name={item.icon} className="h-4 w-4 text-forest" />
+                    <span className="flex-1">{item.label}</span>
+                    {item.href === "/kepatuhan" && complianceBlockers > 0 ? (
+                      <span
+                        aria-label={`${complianceBlockers} hambatan`}
+                        className="flex h-5 min-w-5 items-center justify-center rounded-[5px] bg-amber-soft px-1.5 font-mono text-[10px] font-semibold text-amber-ink"
+                      >
+                        {complianceBlockers}
+                      </span>
+                    ) : null}
+                    <Icon name="chevron-right" className="h-3.5 w-3.5 text-muted" />
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {paletteOpen ? <CommandPalette onClose={() => setPaletteOpen(false)} /> : null}
     </div>
