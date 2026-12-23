@@ -42,7 +42,7 @@ the books a question, export the ledger to CSV — it all works offline, in one 
 | `npm run build` | Production build — all routes prerender statically |
 | `npm run start` | Serve the production build (works on any static/Node host) |
 | `npm run lint` | ESLint (Next.js core-web-vitals + TypeScript + React Compiler rules) |
-| `npm test` | Deterministic node tests for the assistant engine, guards, context chips, audit metadata, chat snapshot, Mermaid/system copy and the Panduan guide resolver (Node ≥22.18) |
+| `npm test` | Deterministic node tests for the assistant engine, guards, context chips, audit metadata, chat snapshot, Mermaid/system copy, the Panduan guide resolver, document intake (hard text/PDF/OCR parsing, PDF layout, row pagination) and the document library (Node ≥22.18) |
 | `npx tsc --noEmit` | Type-check the whole frontend |
 
 > **Optional full-stack mode.** The original Go API + SQLite backend still lives in `backend/`. The UI adapter
@@ -68,6 +68,14 @@ the books a question, export the ledger to CSV — it all works offline, in one 
 > Refined answers show a violet **Command Code** badge in the assistant header (tooltip shows the model); any
 > missing key, timeout or upstream error falls back silently to the deterministic answer. With no `.env.local`,
 > the app makes zero network calls.
+>
+> **Optional vision OCR (same key).** Images (PNG/JPG/WebP) and scanned or unparseable PDFs can be read through
+> the server-only route `frontend/src/app/llm/ocr/route.ts` (`POST /llm/ocr`). The configured
+> `deepseek/deepseek-v4.1-flash-fast` model has vision (verified against a crumpled Typst receipt scan); the route
+> asks for faithful transcription only, retries once on empty/5xx, and returns text without storing images.
+> `KENSHI_OCR_MODEL` overrides the model (default: `KENSHI_LLM_MODEL`) and `KENSHI_OCR_TIMEOUT_MS` tunes the
+> 45 s per-attempt cap. The key is never exposed to the browser. Without a key, image/scanned-PDF uploads show a
+> clear Indonesian error while CSV, TXT, JSON, PDF with text, DOC/DOCX and XLS/XLSX keep parsing locally.
 
 ---
 
@@ -79,7 +87,7 @@ kepatuhan → tanya & audit.**
 | Screen | Route | What you can actually do |
 |---|---|---|
 | **Ringkasan** | `/` | Morning headline written from the numbers (“Laba tetap naik, meski margin kotor menipis.”), cash hero with sparkline, **SAK EP compliance strip** (period readiness, pending notes, checks, `Lihat laporan` / `Tinjau kepatuhan`), revenue & margin trend cards, pending-approval callout, interactive 6-month revenue-vs-cost chart (hover for details), compact P&L for the last two closed months, pending drafts, latest activity, **Panduan** next-step card (flat deterministic onboarding, see Global UX) and quick-ask chips. |
-| **AI Box** | `/box` | Drag-and-drop or pick a CSV/TXT/JSON file, or paste text. Three built-in samples (bank statement, vendor bill, sales invoice *with PPN*). Real parsing happens in the browser; rows land in “Baris terbaca”. “Jalankan agen” animates four stages, then reports journals drafted / auto-posted / pending / matched. **Dokumen di AI Box** is a production-grade paginated library: search (filename / ID / Indonesian kind label, multi-token, clear button, Esc), kind filter with counts, newest/oldest/name sort, 6 / 12 / 24 per page, range + `Prev / 1…N / Next` pagination, filtered-empty state, and URL state (`docQ`, `docKind`, `docSort`, `docPer`, `docPage`, `doc=DOC-…`) that restores the exact view and open document drawer on reload. Click any document to open that drawer with the exact rows that were read. |
+| **AI Box** | `/box` | Drag-and-drop or pick **PDF, Word DOC/DOCX, Excel XLS/XLSX, images PNG/JPG/WebP (OCR), CSV, TXT or JSON**, or paste text. Three built-in text samples (bank statement, vendor bill, sales invoice *with PPN*), plus three **Coba contoh** PDF chips (`Invoice PDF`, `Mutasi PDF`, `Struk pindai (OCR)`). Extraction runs in the browser (`pdfjs-dist`, `mammoth`, SheetJS `xlsx`, `@file-viewer/doc`); images, image-only PDFs and unparseable PDFs fall back to optional Command Code vision OCR via `/llm/ocr` with a live stage label. Real parsing produces rows in “Baris terbaca”: status filter (Semua / Belum diproses / Sudah diproses), 8 / 16 / 32 per page, range + accessible pagination, URL state (`rowStatus`, `rowPer`, `rowPage`), and status badges. “Jalankan agen” animates four stages, then reports journals drafted / auto-posted / pending / matched. **Dokumen di AI Box** is a production-grade paginated library: search (filename / ID / Indonesian kind label, multi-token, clear button, Esc), kind filter with counts, newest/oldest/name sort, 6 / 12 / 24 per page, range + `Prev / 1…N / Next` pagination, filtered-empty state, and URL state (`docQ`, `docKind`, `docSort`, `docPer`, `docPage`, `doc=DOC-…`) that restores the exact view and open document drawer on reload. Click any document to open that drawer with the exact rows that were read. |
 | **Persetujuan** | `/review` | Draft cards with line-by-line debit/credit, quoted source documents, “Kenapa begini?” reasoning, confidence ring, and two explicit rule checks (amount vs approval limit, confidence vs threshold). **Setujui & posting**, **Tolak** with reason chips, or edit the rule in a modal (limit presets, slider, live example preview). Tabs for Menunggu / Diposting / Dibatalkan / Ditolak. Posted rows can be **Batalkan** within 24 hours (countdown; creates a reversal journal on the same date). Any row opens a full detail drawer. |
 | **Buku besar** | `/ledger` | Four tabs: **Laba rugi** (chart, expense-composition donut from ledger lines, six-month table with totals), **Neraca saldo** (grouped by account type, balanced banner, debit/credit/saldo), **Buku besar** (searchable posting rows, journal detail drawer, **Ekspor CSV**), **PPN** (PPN Keluaran, PPN Masukan, position, source journals — empty state explains how to populate it). The running month shows a `berjalan` badge while closed months drive comparisons. |
 | **Tanya** | `/ask` | Chat UI with a greeting, quick prompts, free-form input, animated answers and an intent badge. Answers are computed from posted journals only, always cite `JR-…` journals (chips open the journal drawer), show the scope line (`Dihitung dari N jurnal posted · …`) and deep-link actions (`Buka PPN`, `Tinjau 3 draf`), and mention pending drafts. The same thread is available on any page through the collapsible **Tanya buku panel** (sidebar Tanya, `⌘J`/Ctrl+J, mobile top-bar chat icon, ⌘K quick questions); page context tunes its suggestions and chips. Write requests (“tolong setujui draf…”, “buatkan jurnal…”) and unrelated topics are refused read-only. Deep linkable: `/ask?q=Kenapa%20margin%20November%20turun%3F`. Empty-data cases answer “belum ada”, never guess. |
@@ -301,9 +309,9 @@ What the mock engine really does:
 - **Persistence** is `localStorage` under `kenshi.mock.state.v4`; reset re-seeds from the deterministic builder.
   Every action a real API would audit is appended to `audit[]` in the same state, so `/audit` stays honest.
 - **No network calls by default** — with no LLM key, mock mode makes no fetch, no telemetry, and no outbound
-  requests. The one optional outbound call is the server-side `/llm/chat` phrasing route when
-  `KENSHI_LLM_API_KEY` is configured (see Quick start). Latency (70–800 ms per call) is simulated to exercise
-  skeletons, pending buttons and toasts.
+  requests. The optional outbound calls are the server-side `/llm/chat` phrasing route and `/llm/ocr` transcription
+  route when `KENSHI_LLM_API_KEY` is configured (see Quick start). Latency (70–800 ms per call) is simulated to
+  exercise skeletons, pending buttons and toasts.
 
 ### Demo dataset (fictional — *CV Kopi Lereng Merbabu*, coffee shop & roastery)
 
@@ -339,11 +347,11 @@ What the mock engine really does:
 
 ## Verified
 
-- `npx tsc --noEmit` clean · `npm run lint` clean (0 errors, 0 warnings) · `npm run build` succeeds with all thirteen
-  routes prerendered statically (`/`, `/box`, `/review`, `/ledger`, `/ask`, `/audit`, `/settings`, `/roadmap`,
-  `/cara-kerja`, `/laporan`, `/kepatuhan`, `/kepatuhan/tutup`, `/transisi`) plus the dynamic `/llm/chat` route
-  handler, a custom 404 page and an error boundary; the production server (`next start`) was smoke-tested for the
-  original build.
+- `npx tsc --noEmit` clean · `npm run lint` clean (0 errors, 0 warnings) · `npm test` 42 pass · `npm run build`
+  succeeds with all thirteen routes prerendered statically (`/`, `/box`, `/review`, `/ledger`, `/ask`, `/audit`,
+  `/settings`, `/roadmap`, `/cara-kerja`, `/laporan`, `/kepatuhan`, `/kepatuhan/tutup`, `/transisi`) plus the
+  dynamic `/llm/chat` and `/llm/ocr` route handlers, a custom 404 page and an error boundary; the production server
+  (`next start`) was smoke-tested for the original build and for the PDF/OCR intake path.
 - **SAK EP compliance layer exercised in the mock build:** Settings save SAK EP → SAK EMKM → back (PATCH profile,
   toast, audit, `/laporan` hides equity + cash-flow tabs with note, `/transisi` switches to upgrade mode);
   `/laporan` statement tabs + `?tab=` deep link, source count → line drawer → `JournalDrawer`, tax tab, “Tanya
@@ -407,8 +415,8 @@ What the mock engine really does:
   disclaimer Marker. Direct route probe: `POST /llm/chat` returned 200 in 5.95s (standard model) with the model
   JSON answer; guard/error paths fall back to `res.answer`. Production build lists `ƒ /llm/chat` and `next start`
   returned 200 in 1.40s for a cash question (fast model) and 400 `question_and_official_required` for a malformed
-  probe; `user_24…` is absent from `.next/static` and `.next/server` (env is read at runtime only). 26 node tests
-  pass across the assistant, Mermaid/system, guide and document-library suites.
+  probe; `user_24…` is absent from `.next/static` and `.next/server` (env is read at runtime only). 42 node tests
+  pass across the assistant, Mermaid/system, guide, document-library, document-intake and parsed-row suites.
 - **React Bits tactile flows exercised in the browser** (production build): rupiah balances render the exact
   figures immediately (no transient Rp0 while data loads); `CountStat` counts AI Box counters and settles on the
   exact integer; `RubberSegment` toggles AI Box to paste mode; `StatusMark` exposes localized "Menunggu/Berjalan/
@@ -427,7 +435,7 @@ What the mock engine really does:
   one row (“Buka halaman”) and Enter navigates to `/cara-kerja`; 390px: docOverflow 0, cards 358px, both diagrams
   ready inside `overflow-x-auto` containers (scrollWidth 720 vs clientWidth 322), the mobile **Lainnya** sheet lists
   Cara kerja active; accessibility scan at 1440 and 390: one `h1`, zero unnamed visible controls (17 / 13 controls),
-  both source disclosures open and scroll internally (294px). 26 node tests pass (incl. LR direction, source
+  both source disclosures open and scroll internally (294px). 42 node tests pass (incl. LR direction, source
   content and honest limits).
 - **Guided Panduan (onboarding) exercised in-browser (1280 / 1440 / 390)** — with `kenshi.guide.v1` + mock state
   cleared, `/` creates the guide store with audit baseline `173`, `auto_opened:false`, then auto-opens the docked
@@ -449,7 +457,7 @@ What the mock engine really does:
   **Reset data demo** cleared the guide store (fresh store `auto_opened:false`) and returning to `/` auto-opened
   the 0/5 guide again. Scan at 1440/390 with the panel open: one `h1`, zero unnamed controls (41 / 39 controls),
   docOverflow 0; active Panduan tab computes `rgb(241,243,242)` / `rgb(13,33,57)`. Guide never calls the LLM or
-  mutates the ledger. 26 node tests total (7 guide tests: baseline exclusion, event/visit completion,
+  mutates the ledger. 42 node tests total (7 guide tests: baseline exclusion, event/visit completion,
   reject/approved actions, restart, dismiss, parse validation).
 - **Sidebar refresh flash fixed (1280, clean browser session)** — a tiny inline script in `app/layout.tsx` runs
   during HTML parse before the app markup and sets `data-sidebar-collapsed` + `data-sidebar-booting` on `<html>`
@@ -489,6 +497,43 @@ What the mock engine really does:
   `?docPage=2`, deep reload of `?docSort=oldest&docPer=12&docPage=2` → 12 rows + `13–24` + selects
   `Semua jenis / Terlama / 12 per halaman`, zero errors, docOverflow 0. 5 new node tests in `documents.test.mts`
   cover kinds, token search, sorts, slice ranges/clamping and ellipsis tokens.
+- **Multi-format AI Box intake + OCR + Baris terbaca pagination (dev + production `:3002`, fresh demo state)** —
+  real AI Box file-input uploads through the shared typed adapter, verified from parsed state (documents, source
+  rows, PPN, references) and toast text, not screenshots:
+  - **Typst text-layer PDFs**: `invoice-kusut.pdf` (diagonal `SALINAN` watermark, rotated `LUNAS` stamp, split
+    `Total`/`Rp`/amount rows, labels without colons) → invoice, 2026-12-05, Rp10.050.000, `UD Biji Kopi Gayo`,
+    `INV-BBG-1205`, 1 row in 1.2s. `mutasi-bank-tabel.pdf` (watermark, folds, Unicode minus `−`) → 6 bank rows
+    (in 4.5M / 1.25M; out 9.9M / 7.5M / 250k / 15k) in 1.4s; our `reconstructPdfLines` groups coordinates into
+    tab-separated rows and drops rotated stamps.
+  - **Hard/irregular PDF fallback**: `faktur-ppn-miring.pdf` is rotated −5° and its text layer is deliberately
+    scrambled (parser rejects it → toast stage `Teks PDF sulit dibaca — mencoba OCR…` → page JPEG to `/llm/ocr`),
+    returning sales_invoice · 2026-12-02 · Rp27.500.000 · PPN **Rp3.025.025** · `PT Kopi Kantor` ·
+    `INV-KK-1202` in ~13s. `struk-scan-keriput.pdf` (image-only scan with tilt/folds/coffee ring/stamp) and its
+    `.png` / `.jpg` uploads → receipt · 2026-12-05 · Rp10.050.000 · `NOTA-1205` · `Kedai Kopi Lereng`; OCR took
+    ~9–14s on dev/prod. Direct `POST /llm/ocr` on the crumpled PNG returned the full receipt text; the route now
+    retries once on empty/5xx (one transient empty OCR response was observed and retried cleanly later).
+  - **Office documents**: OOXML table `mutasi-bank.docx` (mammoth table → TSV) → 6 bank rows in 1.5s;
+    key-value `invoice-vendor.docx` and legacy BIFF8 `tagihan-vendor.xls` → invoice 9.9M `INV-BBG-1205` in
+    ~1.6s; legacy `invoice-vendor.doc` (`@file-viewer/doc`, CR-only paragraph breaks normalized) → invoice 9.9M in
+    1.2s; `mutasi-bank.xlsx` → 6 rows in 1.4s. The `/llm/ocr` route returns HTTP 503 and the UI maps it to a
+    localized message when `KENSHI_LLM_API_KEY` is absent (code path); the browser-side parsers have no network
+    dependency.
+  - **Baris terbaca pagination** (URL-driven): default 8 rows (`Menampilkan 1–8 dari 124 baris`, row nav
+    `Halaman 1, halaman aktif`), page 2 → 9–16 + `?rowPage=2` and survives reload; 16 per page → 1–16 +
+    `?rowPer=16`; status `Belum diproses` → 25 rows + `?rowStatus=unprocessed`; deep link
+    `?rowStatus=processed&rowPer=16&rowPage=2` → 17–32 of 99; stale `rowPage=999` clamps to the last page and
+    rewrites the URL; ingest resets status/per-page/page to defaults. 390px: both row selects 154×36, range and
+    pager full-width (316), page overflow 0, zero unnamed controls, table scrolls only inside its wrapper; 1280
+    overflow 0. `intake.test.mts` (11 tests: hard/freeform/PDF/OCR/KV text, PDF layout, Typst PDF fixtures end to
+    end, rotated PDF rejection) + `rows.test.mts` (4 tests) + a sample/fixture byte-equality test bring the suite
+    to **42 node tests**. The **Coba contoh** chips under the dropzone (`Invoice PDF`, `Mutasi PDF`,
+    `Struk pindai (OCR)`) fetch `/samples/*.pdf` into a `File` and run the same ingest path: the first two landed
+    in 1.2s and OCR scan in 9.0s; `Jalankan agen · 7 baris` then produced 7 journals (1 auto-posted, 6 pending, 0
+    matched) with zero console errors.
+  - **Fixture provenance**: Typst sources under `frontend/test/fixtures/typst/`, HTML/Office generators under
+    `frontend/test/fixtures/`, reproduction commands and expected parses in
+    [`frontend/test/fixtures/README.md`](frontend/test/fixtures/README.md). The OCR route returned 200 and
+    `next build` lists `ƒ /llm/ocr`; the key stays in gitignored `frontend/.env.local`.
 - **Main-content layout transitions (1280, frame-sampled every 12ms)** — `.app-shell-content` now transitions
   `padding-left`/`padding-right` 240ms `cubic-bezier(0.22,1,0.36,1)`, `#app-sidebar` transitions `width` on the
   same curve, and the docked `#assistant-panel` slides/fades via `assistant-panel-docked`. **Sidebar collapse:**
@@ -516,11 +561,12 @@ What the mock engine really does:
   landing the Mermaid page): zero unnamed visible interactive controls, every page has exactly one `h1`, zero
   horizontal page overflow. Earlier contrast fixes landed on the confidence-ring numerals, sidebar microcopy
   (white/45→60) and the hero eyebrow; the compliance screens reuse the same AA-checked token set.
-- **Assistant tests:** `npm test` runs the deterministic `node --test` suite (26 tests, zero dependencies) over the
-  mock engine, read-only/out-of-scope guards, context chips, intent actions, scope labels, ask-audit metadata, chat
-  snapshot, Mermaid/system copy, the Panduan guide resolver (baseline audit ids, visit step, restart/dismiss,
-  store parsing) and the document library (multi-token search, kind/sort, slice ranges, page clamping, ellipsis
-  tokens).
+- **Assistant tests:** `npm test` runs the deterministic `node --test` suite (42 tests, no extra test framework) over
+  the mock engine, read-only/out-of-scope guards, context chips, intent actions, scope labels, ask-audit metadata,
+  chat snapshot, Mermaid/system copy, the Panduan guide resolver (baseline audit ids, visit step, restart/dismiss,
+  store parsing), the document library (multi-token search, kind/sort, slice ranges, page clamping, ellipsis
+  tokens), document intake (freeform/PDF/OCR/key-value text, PPN percentage labels, Unicode minus, PDF layout
+  grouping, Typst PDF fixtures end to end, rotated-PDF rejection) and parsed-row pagination/filtering.
   The docked Tanya buku panel was verified in-browser by DOM: at 1280/1440/1600 it is 380px wide, reserved via
   `padding-right: 380px`, with no backdrop and no document overflow (the ledger trial-balance table scrolls only
   inside its own wrapper at 1280); it stays open across page navigation, updates the context line, and content
@@ -545,7 +591,7 @@ What the mock engine really does:
 frontend/
   src/app/                 / (Ringkasan) · /box · /review · /ledger · /ask · /audit · /settings · /roadmap
                            · /laporan · /kepatuhan · /kepatuhan/tutup · /transisi · /cara-kerja
-                           + not-found.tsx, error.tsx, icon.svg, globals.css design tokens, llm/chat route
+                           + not-found.tsx, error.tsx, icon.svg, globals.css design tokens, llm/chat + llm/ocr routes
   components.json          shadcn config (aliases.ui → @/components/shadcn, Tailwind v4 CSS vars)
   src/components/          AppShell, CommandPalette (shadcn Command), AssistantPanel, AssistantAvatar, AskThread
                            (shadcn chat primitives), GuidePanel, GuideSummaryCard (Panduan onboarding),
@@ -559,11 +605,15 @@ frontend/
   src/components/reactbits/  vendored React Bits tactile components + license/usage notes
   src/lib/                 api.ts adapter + types, hooks.ts, format.ts, labels.ts, nav.ts, assistant.ts, llm.ts,
                            guide.ts (deterministic Panduan resolver + local store), documents.ts (document library
-                           search/kind/sort/slice), pagination.ts (clamp + ellipsis tokens), system-diagram.ts
+                           search/kind/sort/slice), document-intake.ts (PDF/DOCX/DOC/XLS/XLSX/image extraction +
+                           OCR client), pdf-layout.ts (pdf.js text-item row/tab rebuilder), rows.ts (parsed-row
+                           status filter/page slice), pagination.ts (clamp + ellipsis tokens), system-diagram.ts
                            (Mermaid sources + limits copy), utils.ts (re-exports cn)
   src/lib/mock/            engine.ts · compliance.ts · seed.ts · pipeline.ts · catalog.ts   (the in-browser backend)
   test/                    register.mjs (TS import loader) + assistant.test.mts + system-diagram.test.mts +
-                           guide.test.mts + documents.test.mts (node --test, zero deps)
+                           guide.test.mts + documents.test.mts + intake.test.mts + rows.test.mts
+                           (node --test, no extra test framework) + fixtures/ (Typst, DOCX/DOC, XLS/XLSX sources &
+                           binaries; see fixtures/README.md)
   next.config.ts           /api/* rewrite (for API mode) + Cache Components
 backend/                   optional Go 1.27 API + SQLite (agents, ledger, store, HTTP API) — see docs/FULLSTACK.md
 docs/DESIGN.md             design system, tokens, layout & interaction notes
@@ -577,9 +627,10 @@ README.md                  this file
 
 ## Deliberately not built
 
-- **Real LLM calls in the mock demo.** “AI” here is a transparent pipeline: Indonesian keyword rules, invoice
-  matching, confidence and written reasoning. The optional Go backend can plug an OpenAI-compatible model in for
-  low-confidence items; the browser demo stays deterministic on purpose.
+- **Real LLM calls for accounting judgement in the mock demo.** The classification / reconciliation / drafting
+  pipeline stays deterministic on purpose: keyword rules, invoice matching, confidence and written reasoning. The
+  optional Command Code calls are limited to chat phrasing and OCR transcription of images/scans; the optional Go
+  backend can still plug an OpenAI-compatible model in for low-confidence category suggestions.
 - **Automatic tax rates / e-Faktur.** The mock tax tab is a transparent reconciliation from the policy register
   (PPh final UMKM PP 23 vs PPh Badan Pasal 31E) shown as a memo, not booked and not tax advice. No PPh 21/23, no
   e-Faktur export, no rate guessing. PPN is split only from an amount written on the document.
@@ -592,7 +643,8 @@ README.md                  this file
   answer (under a strict prompt + ledger snapshot), with no embeddings/vector store, no tool use, no streaming and
   no write actions from chat — write requests are refused deterministically and never sent to the LLM
   (docs/ASK_PANEL.md).
-- PDF/scan OCR, bank/accounting integrations, multi-user roles/auth, multi-tenant isolation, real-time
+- Server-side PDF/Office/OCR ingestion for the Go backend (binary decoding and OCR run in the browser, which sends
+  extracted text/CSV), bank/accounting integrations, multi-user roles/auth, multi-tenant isolation, real-time
   collaboration. The dataset is fictitious and the demo is single-company.
 
 ---
