@@ -36,7 +36,7 @@ export default function DashboardPage() {
   if (error && !data) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return null;
 
-  const { company, metrics, months, pending, recent_audit } = data;
+  const { metrics, months, pending, recent_audit } = data;
   // Comparisons use the last closed month; a running month (e.g. December
   // docs being processed now) still shows up in the chart.
   const currentMonth = monthFromClock ?? "9999-12";
@@ -68,12 +68,8 @@ export default function DashboardPage() {
     <div>
       <PageHeader
         title="Ringkasan"
-        description={
-          <>
-            <span className="font-medium text-ink-soft">{company.name}</span> · per {metrics.latest_label}
-            {today ? ` · ${today}` : ""}. Angka dihitung dari jurnal yang sudah diposting.
-          </>
-        }
+        description={`per ${metrics.latest_label}`}
+        meta={today}
         actions={
           <>
             <Link href="/box" className={buttonStyles("primary", "md")}>

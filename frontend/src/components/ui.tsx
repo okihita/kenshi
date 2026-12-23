@@ -254,6 +254,7 @@ export function PageHeader({
   title,
   description,
   actions,
+  meta,
   children,
 }: {
   /** @deprecated eyebrow labels are no longer rendered; pass context in `description` instead. */
@@ -261,6 +262,7 @@ export function PageHeader({
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
+  meta?: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -274,7 +276,16 @@ export function PageHeader({
         ) : null}
         {children}
       </div>
-      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+      {meta || actions ? (
+        <div className="flex shrink-0 flex-col gap-3 lg:items-end">
+          {meta ? (
+            <div className="self-end text-right text-[11.5px] leading-snug text-muted sm:text-[12px] lg:self-auto">
+              {meta}
+            </div>
+          ) : null}
+          {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+        </div>
+      ) : null}
     </header>
   );
 }
