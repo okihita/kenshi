@@ -42,11 +42,26 @@ import {
   type DocPageSize,
   type DocSort,
 } from "@/lib/documents";
-import { sendJSON, uploadFile } from "@/lib/api";
+import {
+  DOCUMENT_ACCEPT,
+  extractDocumentFile,
+  extractionFormatLabel,
+  isSupportedDocumentFilename,
+} from "@/lib/document-intake";
+import {
+  DEFAULT_ROW_PAGE_SIZE,
+  ROW_PAGE_SIZES,
+  ROW_STATUS_FILTERS,
+  ROW_STATUS_LABELS,
+  sliceRows,
+  type RowPageSize,
+  type RowStatusFilter,
+} from "@/lib/rows";
+import { sendJSON } from "@/lib/api";
 import type { Document, IngestResult, Overview, RunResult, SourceItem } from "@/lib/api";
 
-const ACCEPT = ".csv,.txt,.json,text/csv,text/plain,application/json";
 const NO_DOCUMENTS: Document[] = [];
+const NO_ITEMS: SourceItem[] = [];
 
 const SAMPLES: Array<{ label: string; filename: string; hint: string; content: string }> = [
   {
@@ -82,6 +97,12 @@ deskripsi: Paket kopi kantor Desember`,
   },
 ];
 
+const SAMPLE_FILES = [
+  { label: "Invoice PDF", filename: "invoice-kusut.pdf", path: "/samples/invoice-kusut.pdf" },
+  { label: "Mutasi PDF", filename: "mutasi-bank-tabel.pdf", path: "/samples/mutasi-bank-tabel.pdf" },
+  { label: "Struk pindai (OCR)", filename: "struk-scan-keriput.pdf", path: "/samples/struk-scan-keriput.pdf" },
+];
+
 const AGENT_STEPS = [
   { label: "Membaca dokumen", detail: "Tanggal, nominal, arah transaksi" },
   { label: "Mengklasifikasi transaksi", detail: "Aturan kata kunci → akun" },
@@ -98,6 +119,7 @@ export default function BoxPage() {
   const [mode, setMode] = useState<"file" | "text">("file");
   const [dragActive, setDragActive] = useState(false);
   const [ingesting, setIngesting] = useState(false);
+  const [ingestStage, setIngestStage] = useState("Membaca dokumen…");
   const [filename, setFilename] = useState("");
   const [content, setContent] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -118,11 +140,17 @@ export default function BoxPage() {
   const [docUrlRestored, setDocUrlRestored] = useState(false);
   const docSearchRef = useRef<HTMLInputElement>(null);
 
+  // Parsed rows ("Baris terbaca") pagination + status filter, also URL-driven
+  // (?rowStatus=…&rowPage=…&rowPer=…).
+  const [rowStatus, setRowStatus] = useState<RowStatusFilter>("all");
+  const [rowPage, setRowPage] = useState(1);
+  const [rowPer, setRowPer] = useState<RowPageSize>(DEFAULT_ROW_PAGE_SIZE);
+
   const overview = overviewApi.data;
   const unprocessed = overview?.unprocessed_items ?? 0;
   const pending = overview?.pending_count ?? 0;
   const documents = useMemo(() => docsApi.data?.documents ?? NO_DOCUMENTS, [docsApi.data]);
-  const items = itemsApi.data?.items ?? [];
+  const items = useMemo(() => itemsApi.data?.items ?? NO_ITEMS, [itemsApi.data]);
   const docKinds = useMemo(() => documentKinds(documents), [documents]);
   // Keep a restored kind until the documents arrive, then fall back to "all"
   // if it no longer exists (e.g. stale shared link after a demo reset).
@@ -140,6 +168,16 @@ export default function BoxPage() {
     [documents, docQuery, activeDocKind, docSort, docPage, docPer],
   );
   const hasDocFilters = docQuery.trim() !== "" || activeDocKind !== "all";
+  const rowLibrary = useMemo(
+    () =>
+      sliceRows(items, {
+        status: rowStatus,
+        page: rowPage,
+        pageSize: rowPer,
+      }),
+    [items, rowStatus, rowPage, rowPer],
+  );
+  const hasRowFilter = rowStatus !== "all";
   const docDetail = docDetailId ? (documents.find((d) => d.id === docDetailId) ?? null) : null;
   const docItems = docDetail ? items.filter((it) => it.document_id === docDetail.id) : [];
 
@@ -160,6 +198,14 @@ export default function BoxPage() {
       if (Number.isFinite(page) && page >= 1) setDocPage(Math.trunc(page));
       const doc = params.get("doc");
       if (doc) setDocDetailId(doc);
+      const rStatus = params.get("rowStatus");
+      if (rStatus && (ROW_STATUS_FILTERS as readonly string[]).includes(rStatus)) {
+        setRowStatus(rStatus as RowStatusFilter);
+      }
+      const rPer = Number(params.get("rowPer"));
+      if ((ROW_PAGE_SIZES as readonly number[]).includes(rPer)) setRowPer(rPer as RowPageSize);
+      const rPage = Number(params.get("rowPage"));
+      if (Number.isFinite(rPage) && rPage >= 1) setRowPage(Math.trunc(rPage));
       setDocUrlRestored(true);
     }, 0);
     return () => window.clearTimeout(id);
@@ -172,6 +218,12 @@ export default function BoxPage() {
     const id = window.setTimeout(() => setDocPage(docLibrary.page), 0);
     return () => window.clearTimeout(id);
   }, [docUrlRestored, docsApi.data, docPage, docLibrary.page]);
+
+  useEffect(() => {
+    if (!docUrlRestored || !itemsApi.data || rowPage === rowLibrary.page) return;
+    const id = window.setTimeout(() => setRowPage(rowLibrary.page), 0);
+    return () => window.clearTimeout(id);
+  }, [docUrlRestored, itemsApi.data, rowPage, rowLibrary.page]);
 
   // A stale ?doc= id (after a reset, say) shouldn't keep an empty drawer linked.
   useEffect(() => {
@@ -205,6 +257,33 @@ export default function BoxPage() {
     if (next !== current) window.history.replaceState(window.history.state, "", next);
   }, [docUrlRestored, docsApi.data, docQuery, activeDocKind, docSort, docPer, docLibrary.page, docDetailId]);
 
+  // Mirror parsed-row pagination into the URL too (separate effect so row
+  // paging doesn't re-run the document library effect).
+  useEffect(() => {
+    if (!docUrlRestored || !itemsApi.data) return;
+    const params = new URLSearchParams(window.location.search);
+    if (rowStatus !== "all") params.set("rowStatus", rowStatus);
+    else params.delete("rowStatus");
+    if (rowPer !== DEFAULT_ROW_PAGE_SIZE) params.set("rowPer", String(rowPer));
+    else params.delete("rowPer");
+    if (rowLibrary.page > 1) params.set("rowPage", String(rowLibrary.page));
+    else params.delete("rowPage");
+    const qs = params.toString();
+    const next = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (next !== current) window.history.replaceState(window.history.state, "", next);
+  }, [docUrlRestored, itemsApi.data, rowStatus, rowPer, rowLibrary.page]);
+
+  const changeRowStatus = (value: string) => {
+    if ((ROW_STATUS_FILTERS as readonly string[]).includes(value)) setRowStatus(value as RowStatusFilter);
+    setRowPage(1);
+  };
+  const changeRowPer = (value: string) => {
+    const size = Number(value);
+    if ((ROW_PAGE_SIZES as readonly number[]).includes(size)) setRowPer(size as RowPageSize);
+    setRowPage(1);
+  };
+
   const changeDocQuery = (value: string) => {
     setDocQuery(value);
     setDocPage(1);
@@ -230,12 +309,33 @@ export default function BoxPage() {
 
   const ingestFile = async (file: File) => {
     setIngesting(true);
+    setIngestStage("Membaca dokumen…");
     try {
-      const res = await uploadFile<IngestResult>("/api/documents", file);
+      let extraction = await extractDocumentFile(file, { onStage: setIngestStage });
+      setIngestStage("Menyusun baris jurnal…");
+      let res: IngestResult;
+      try {
+        res = await sendJSON<IngestResult>("/api/documents", "POST", {
+          filename: file.name,
+          content: extraction.text,
+        });
+      } catch (parseError) {
+        // A PDF whose text layer is rotated/scrambled can fail deterministic
+        // parsing even though it has selectable text — retry via page OCR.
+        if (extraction.format !== "pdf" || extraction.ocr) throw parseError;
+        setIngestStage("Teks PDF sulit dibaca — mencoba OCR…");
+        extraction = await extractDocumentFile(file, { forceOcr: true, onStage: setIngestStage });
+        setIngestStage("Menyusun baris jurnal…");
+        res = await sendJSON<IngestResult>("/api/documents", "POST", {
+          filename: file.name,
+          content: extraction.text,
+        });
+      }
+      const warning = extraction.warnings[0] ? ` ${extraction.warnings[0]}` : "";
       toast.push({
         tone: "success",
         title: "Dokumen masuk ke AI Box",
-        description: `${res.document.filename} · ${res.items.length} baris siap diproses.`,
+        description: `${res.document.filename} · ${extractionFormatLabel(extraction.format)} · ${res.items.length} baris siap diproses.${warning}`,
       });
       setRunResult(null);
       // Make the newly ingested document visible immediately: newest first,
@@ -244,6 +344,9 @@ export default function BoxPage() {
       setDocKind("all");
       setDocSort("newest");
       setDocPage(1);
+      setRowStatus("all");
+      setRowPer(DEFAULT_ROW_PAGE_SIZE);
+      setRowPage(1);
       notifyDataChanged();
     } catch (e) {
       toast.push({
@@ -253,6 +356,26 @@ export default function BoxPage() {
       });
     } finally {
       setIngesting(false);
+    }
+  };
+
+  const ingestSampleFile = async (sample: (typeof SAMPLE_FILES)[number]) => {
+    if (ingesting) return;
+    setIngesting(true);
+    setIngestStage(`Mengambil contoh ${sample.label}…`);
+    try {
+      const response = await fetch(sample.path);
+      if (!response.ok) throw new Error("Contoh dokumen tidak dapat diambil.");
+      const blob = await response.blob();
+      const file = new File([blob], sample.filename, { type: "application/pdf" });
+      await ingestFile(file);
+    } catch (e) {
+      setIngesting(false);
+      toast.push({
+        tone: "error",
+        title: "Gagal membuka contoh dokumen",
+        description: e instanceof Error ? e.message : "Terjadi kesalahan saat mengambil contoh.",
+      });
     }
   };
 
@@ -273,6 +396,9 @@ export default function BoxPage() {
       setDocKind("all");
       setDocSort("newest");
       setDocPage(1);
+      setRowStatus("all");
+      setRowPer(DEFAULT_ROW_PAGE_SIZE);
+      setRowPage(1);
       notifyDataChanged();
     } catch (e) {
       toast.push({
@@ -287,11 +413,11 @@ export default function BoxPage() {
 
   const onPickFile = (file: File | undefined | null) => {
     if (!file) return;
-    if (!/\.(csv|txt|json)$/i.test(file.name)) {
+    if (!isSupportedDocumentFilename(file.name)) {
       toast.push({
         tone: "error",
         title: "Format belum didukung",
-        description: "Gunakan file .csv, .txt, atau .json.",
+        description: "Gunakan PDF, DOC/DOCX, XLS/XLSX, gambar PNG/JPG/WebP, CSV, TXT, atau JSON.",
       });
       return;
     }
@@ -378,6 +504,7 @@ export default function BoxPage() {
           </div>
 
           {mode === "file" ? (
+            <>
             <div
               role="button"
               tabIndex={0}
@@ -418,12 +545,12 @@ export default function BoxPage() {
                 </span>
               </p>
               <p className="mt-1.5 text-[12px] text-muted">
-                CSV mutasi bank · tagihan vendor · faktur dengan PPN · JSON
+                PDF · Word DOC/DOCX · Excel XLS/XLSX · gambar PNG/JPG/WebP (OCR) · CSV, TXT, JSON
               </p>
               <input
                 ref={inputRef}
                 type="file"
-                accept={ACCEPT}
+                accept={DOCUMENT_ACCEPT}
                 className="hidden"
                 onChange={(e) => {
                   onPickFile(e.target.files?.[0]);
@@ -433,10 +560,26 @@ export default function BoxPage() {
               {ingesting ? (
                 <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-lg bg-card/95 text-[13px] font-medium text-ink">
                   <span className="h-5 w-5 animate-spin rounded-full border-2 border-forest/25 border-t-forest" />
-                  Membaca dokumen…
+                  {ingestStage}
                 </div>
               ) : null}
             </div>
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11.5px] text-muted">Coba contoh:</span>
+              {SAMPLE_FILES.map((sample) => (
+                <button
+                  key={sample.filename}
+                  type="button"
+                  disabled={ingesting}
+                  title={`Unggah contoh ${sample.filename}`}
+                  onClick={() => void ingestSampleFile(sample)}
+                  className="cursor-pointer rounded-md border border-line bg-paper/50 px-2.5 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-forest/35 hover:bg-card active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {sample.label}
+                </button>
+              ))}
+            </div>
+            </>
           ) : (
             <div className="mt-5 space-y-4">
               <div>
@@ -507,7 +650,7 @@ export default function BoxPage() {
           <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-4 text-[11.5px] text-muted">
             <span className="inline-flex items-center gap-1.5">
               <Icon name="shield" className="h-3.5 w-3.5 text-forest" />
-              Mode demo: file tidak pernah meninggalkan browser Anda.
+              Mode demo: file dibaca di browser; halaman pindai/gambar dikirim ke /llm/ocr untuk OCR dan tidak disimpan.
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Icon name="clock" className="h-3.5 w-3.5" />
@@ -600,7 +743,7 @@ export default function BoxPage() {
           <div className="mt-4 flex flex-wrap gap-2">
             <Button
               onClick={handleRun}
-              disabled={unprocessed === 0 || running}
+              disabled={ingesting || unprocessed === 0 || running}
               loading={running}
               icon="zap"
               variant={unprocessed === 0 ? "secondary" : "primary"}
@@ -848,7 +991,9 @@ export default function BoxPage() {
                 <Badge tone="amber" dot>
                   {unprocessed} belum diproses
                 </Badge>
-                <Badge tone="neutral">{items.length} baris terbaru</Badge>
+                <Badge tone="neutral">
+                  {hasRowFilter ? `${rowLibrary.total} dari ${items.length} baris` : `${items.length} baris terbaru`}
+                </Badge>
               </span>
             }
           >
@@ -869,60 +1014,116 @@ export default function BoxPage() {
           ) : items.length === 0 ? (
             <EmptyState className="mt-4 border-0 bg-transparent py-8" title="Belum ada baris" description="Baris akan muncul setelah dokumen masuk ke AI Box." />
           ) : (
-            <div className="mt-4 max-h-[460px] overflow-auto rounded-lg border border-line">
-              <table className="w-full min-w-[640px] text-left text-[12.5px]">
-                <thead className="sticky top-0 z-10 bg-paper">
-                  <tr className="border-b border-line">
-                    <th className="px-3.5 py-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Tanggal</th>
-                    <th className="px-3.5 py-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Keterangan</th>
-                    <th className="px-3.5 py-2.5 text-right font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Nominal</th>
-                    <th className="px-3.5 py-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line/80">
-                  {items.slice(0, 80).map((it) => (
-                    <tr key={it.id} className="align-top transition-colors hover:bg-paper/60">
-                      <td className="whitespace-nowrap px-3.5 py-3 text-[11.5px] text-muted">{formatDate(it.date)}</td>
-                      <td className="max-w-[280px] px-3.5 py-3">
-                        <p className="truncate font-medium text-ink" title={it.description}>
-                          {it.description}
-                        </p>
-                        <p className="mt-0.5 truncate font-mono text-[10.5px] text-muted">
-                          {it.filename ?? "—"} {it.reference ? `· ${it.reference}` : ""}
-                        </p>
-                      </td>
-                      <td className="whitespace-nowrap px-3.5 py-3 text-right">
-                        <p className={cx("tnum font-medium", it.direction === "in" ? "text-forest" : "text-ink")}>
-                          {it.direction === "in" ? "+" : "−"}
-                          {formatIDR(it.amount)}
-                        </p>
-                        {it.tax_amount ? (
-                          <p className="tnum mt-0.5 text-[10.5px] text-muted">PPN {formatIDR(it.tax_amount)}</p>
-                        ) : null}
-                      </td>
-                      <td className="px-3.5 py-3">
-                        {!it.processed ? (
-                          <Badge tone="amber" dot>
-                            Belum diproses
-                          </Badge>
-                        ) : (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <Badge tone={it.match_status === "matched" ? "mint" : it.match_status === "standalone" ? "sky" : "neutral"}>
-                              {it.match_status === "matched" ? "Cocok" : it.match_status === "standalone" ? "Dokumen" : "Bank"}
-                            </Badge>
-                            {it.journal_id ? (
-                              <Link href="/review" className="font-mono text-[11px] font-medium text-forest hover:underline">
-                                {it.journal_id}
-                              </Link>
+            <>
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+                <Select value={rowStatus} onValueChange={changeRowStatus}>
+                  <SelectTrigger
+                    size="sm"
+                    aria-label="Filter status baris"
+                    className="h-9 w-full px-2.5 text-[12px] sm:w-[150px]"
+                  >
+                    <SelectValue placeholder="Semua status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ROW_STATUS_FILTERS.map((status) => (
+                      <SelectItem key={status} value={status}>
+                        {ROW_STATUS_LABELS[status]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select value={String(rowPer)} onValueChange={changeRowPer}>
+                  <SelectTrigger
+                    size="sm"
+                    aria-label="Baris per halaman"
+                    className="h-9 w-full px-2.5 text-[12px] sm:w-[140px]"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ROW_PAGE_SIZES.map((size) => (
+                      <SelectItem key={size} value={String(size)}>
+                        {size} per halaman
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p data-slot="row-range" className="tnum col-span-2 text-[11.5px] text-muted sm:col-auto sm:ml-auto">
+                  {rowLibrary.total === 0
+                    ? "0 baris"
+                    : `Menampilkan ${rowLibrary.start}–${rowLibrary.end} dari ${rowLibrary.total} baris`}
+                </p>
+              </div>
+              {rowLibrary.rows.length === 0 ? (
+                <EmptyState
+                  className="mt-4 border-0 bg-transparent py-8"
+                  title="Tidak ada baris untuk filter ini"
+                  description="Pilih status lain untuk melihat baris yang sudah ada."
+                />
+              ) : (
+                <div className="mt-3 overflow-x-auto rounded-lg border border-line">
+                  <table className="w-full min-w-[640px] text-left text-[12.5px]">
+                    <thead className="bg-paper">
+                      <tr className="border-b border-line">
+                        <th className="px-3.5 py-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Tanggal</th>
+                        <th className="px-3.5 py-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Keterangan</th>
+                        <th className="px-3.5 py-2.5 text-right font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Nominal</th>
+                        <th className="px-3.5 py-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line/80">
+                      {rowLibrary.rows.map((it) => (
+                        <tr key={it.id} className="align-top transition-colors hover:bg-paper/60">
+                          <td className="whitespace-nowrap px-3.5 py-3 text-[11.5px] text-muted">{formatDate(it.date)}</td>
+                          <td className="max-w-[280px] px-3.5 py-3">
+                            <p className="truncate font-medium text-ink" title={it.description}>
+                              {it.description}
+                            </p>
+                            <p className="mt-0.5 truncate font-mono text-[10.5px] text-muted">
+                              {it.filename ?? "—"} {it.reference ? `· ${it.reference}` : ""}
+                            </p>
+                          </td>
+                          <td className="whitespace-nowrap px-3.5 py-3 text-right">
+                            <p className={cx("tnum font-medium", it.direction === "in" ? "text-forest" : "text-ink")}>
+                              {it.direction === "in" ? "+" : "−"}
+                              {formatIDR(it.amount)}
+                            </p>
+                            {it.tax_amount ? (
+                              <p className="tnum mt-0.5 text-[10.5px] text-muted">PPN {formatIDR(it.tax_amount)}</p>
                             ) : null}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                          </td>
+                          <td className="px-3.5 py-3">
+                            {!it.processed ? (
+                              <Badge tone="amber" dot>
+                                Belum diproses
+                              </Badge>
+                            ) : (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Badge tone={it.match_status === "matched" ? "mint" : it.match_status === "standalone" ? "sky" : "neutral"}>
+                                  {it.match_status === "matched" ? "Cocok" : it.match_status === "standalone" ? "Dokumen" : "Bank"}
+                                </Badge>
+                                {it.journal_id ? (
+                                  <Link href="/review" className="font-mono text-[11px] font-medium text-forest hover:underline">
+                                    {it.journal_id}
+                                  </Link>
+                                ) : null}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <Pagination
+                page={rowLibrary.page}
+                pageCount={rowLibrary.pageCount}
+                onPageChange={setRowPage}
+                label="Paginasi baris terbaca"
+                className="mt-2.5"
+              />
+            </>
           )}
         </Card>
       </div>
