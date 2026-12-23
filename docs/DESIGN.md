@@ -40,7 +40,7 @@ the **brass accent**.
 | `muted` | `#56677a` | Metadata, captions |
 | `line` / `line-strong` | `#dde3e8` / `#bcc8d2` | Hairlines, table rules, control outlines |
 | `forest` / `forest-deep` / `forest-soft` | `#0f2c46` / `#081c2f` / `#1e4767` | Sidebar, primary actions, the account panel |
-| `lime` / `lime-soft` | `#c9a44c` / `#f6edd9` | Brass accent: brand mark, active indicator, one "good news" highlight |
+| `lime` / `lime-soft` | `#c9a44c` / `#f6edd9` | Brass accent: active indicator, one "good news" highlight |
 | `mint`, `amber`, `rust`, `clay`, `sky`, `violet` (+ `-soft`, `-ink`, `-line`) | e.g. `amber #b3701a` | Semantic badge tones: success / waiting / rejected / reversed / document / AI-derived |
 
 Semantic tones always go through `toneBadge`, `toneDot` and `toneSoftBg` in `src/lib/labels.ts`; never hand-pick
@@ -92,19 +92,19 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
 
 ## 4. Layout and responsive behaviour
 
-- **Desktop (≥ 768px):** fixed 264px `forest-deep` sidebar — brand, workspace card ("Mode demo · data fiktif"),
-  ⌘K search trigger, six primary pages with counts, a **"Pelaporan SAK EP"** group (Laporan keuangan, Kepatuhan
-  with blocker badge, Transisi SAK EP), two "Segera hadir" roadmap links, live agent-status card, settings +
-  profile. Main column is **full width** beside the sidebar (`lg:px-8 xl:px-10`, no max-width cap), 12-column grid,
+- **Desktop (≥ 768px):** fixed 264px `forest-deep` sidebar — workspace card ("Mode demo · data fiktif"), ⌘K search
+  trigger, six primary pages with counts, a **"Pelaporan SAK EP"** group (Laporan keuangan, Kepatuhan with blocker
+  badge, Transisi SAK EP), settings + profile. No brand block, agent-status card, or "Segera hadir" menu (removed as
+  fluff). Main column is **full width** beside the sidebar (`lg:px-8 xl:px-10`, no max-width cap), 12-column grid,
   gap 16px.
 - **Sidebar breakpoint is `md` (768px)**; content grids stay 1–2 columns until `xl` (1280). Two-pane Review cards
   use `lg`. Big figures never overflow: amounts are `20–36px` sans tabular figures. At 1920px the main column
   measures 1656px; statement/tax tables and the Kepatuhan tables use the extra width instead of leaving gutters.
-- **Mobile (< 768px):** sticky top bar (logo, DEMO chip, search → command palette, settings) plus a six-cell bottom
-  bar — **Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya** — with a 2px active bar and amber pending/blocker
-  badges; `main` reserves `pb-28` for it. `Lainnya` opens a bottom sheet: **Kerja** (Buku besar, Tanya, Jejak audit,
-  Peta jalan, Pengaturan) and **Pelaporan SAK EP** (Transisi SAK EP); backdrop/close/Escape/navigation closes it and
-  body scroll locks while open. Verified at 390px.
+- **Mobile (< 768px):** sticky top bar (workspace name, Demo chip, search → command palette, settings) plus a
+  six-cell bottom bar — **Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya** — with a 2px active bar and amber
+  pending/blocker badges; `main` reserves `pb-28` for it. `Lainnya` opens a bottom sheet: **Kerja** (Buku besar,
+  Tanya, Jejak audit, Peta jalan, Pengaturan) and **Pelaporan SAK EP** (Transisi SAK EP); backdrop/close/Escape/
+  navigation closes it and body scroll locks while open. Verified at 390px.
 - Tables live in `overflow-x-auto` wrappers with a sensible `min-w` (trial balance 820px, mapping 820px); numeric
   columns are right-aligned, tabular and `whitespace-nowrap`. Ledger/log rows are CSS grids with fixed time/actor
   columns so values line up across days. Compliance statement rows use flex-wrap so labels wrap instead of
@@ -155,11 +155,11 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
   six expense rows with amount & percent) + monthly table (columns, latest row highlighted, running month badge).
   Trial balance: balanced banner + grouped sticky-thead table. Ledger: search box, account filter, export CSV,
   row drawer. PPN: three metric cards (Keluaran / Masukan / Posisi) or an explanatory empty state with steps.
-- **Tanya buku:** chat card with K monogram header and status dot, message bubbles (user navy, assistant white
-  with intent badge), source chips opening the journal drawer, composer with `FoldSend` paper-plane button and
-  Enter/Shift+Enter behaviour. Right rail: **Cakupan data** (documents / posted journals / pending drafts plus
-  three "what counts" rules) and **Cara Kenshi menjawab** (numbered, cited, no invented numbers). Deep link
-  `?q=` asks immediately.
+- **Tanya buku:** chat card with a book icon header ("Asisten buku besar", unbranded) and status dot, message
+  bubbles (user navy, assistant white with intent badge, book icon avatar, label "Asisten"), source chips opening
+  the journal drawer, composer with `FoldSend` paper-plane button and Enter/Shift+Enter behaviour. Right rail:
+  **Cakupan data** (documents / posted journals / pending drafts plus three "what counts" rules) and **Cara
+  menjawab** (numbered, cited, no invented numbers). Deep link `?q=` asks immediately.
 - **Jejak audit:** underline actor tabs + search, grouped day cards where each day is a **log table**: time column,
   actor column, event badge + summary + `action · entity/id` meta, chevron; clicking opens a modal with summary,
   four metadata tiles and a dark JSON block. Default 60 events with a "Tampilkan 60 lagi" footer.

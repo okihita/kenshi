@@ -516,7 +516,7 @@ export default function LedgerPage() {
                     <div className="min-w-0 flex-1">
                       <h2 className="text-[18px] font-semibold leading-tight tracking-[-0.01em] text-ink">Belum ada PPN yang tercatat di buku besar</h2>
                       <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-muted">
-                        Kenshi hanya memisahkan PPN yang tertulis di dokumen — bukan menghitung tarif sendiri. Coba
+                        Buku besar ini hanya memisahkan PPN yang tertulis di dokumen — bukan menghitung tarif sendiri. Coba
                         unggah faktur dengan baris <code className="rounded-md border border-line bg-paper px-1.5 py-0.5 font-mono text-[11.5px] text-ink-soft">ppn:</code>{" "}
                         di AI Box, setujui drafnya, dan rekap ini akan terisi otomatis.
                       </p>

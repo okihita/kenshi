@@ -72,14 +72,15 @@ kepatuhan → tanya & audit.**
 | **Tutup periode** | `/kepatuhan/tutup` | Blocker callout with links, 4 read-only status cards, and a press-and-hold **HoldButton** (“Tahan untuk tutup periode”) that locks the period, marks statements final, writes `period.closed` to audit and redirects to the locked hub. |
 | **Transisi SAK EP** | `/transisi` | First-time adoption (or upgrade from SAK EMKM) summary, 3/6 progress, opening equity reconciliation (Seimbang), and six ordered steps — complete active step, reopen completed step while the period is open; all audited. |
 
-**Global UX:** desktop sidebar with workspace card, live pending badge, agent-status card and a **“Pelaporan SAK EP”**
-group (Laporan keuangan, Kepatuhan with blocker badge, Transisi SAK EP). On mobile it becomes a sticky top bar plus
-a six-cell bottom bar — **Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya** — where `Lainnya` opens a bottom
-sheet for Buku besar, Tanya, Jejak audit, Peta jalan, Pengaturan and Transisi. The main column now fills the screen
-beside the sidebar (no 1280px cap) and remains responsive down to 390px. **⌘K / Ctrl+K command palette** jumps to
-any page (including reporting pages and `Tutup periode`) or launches a quick question. Toast notifications, modals,
-right-side drawers, skeletons, empty states, error states, a custom 404 (“Halaman ini tidak ada di buku besar.”),
-an error boundary, a brand icon, visible focus rings and `prefers-reduced-motion` support are all part of the build.
+**Global UX:** desktop sidebar with workspace card, live pending badge and a **“Pelaporan SAK EP”** group (Laporan
+keuangan, Kepatuhan with blocker badge, Transisi SAK EP). On mobile it becomes a sticky top bar showing the
+workspace name plus a six-cell bottom bar — **Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya** — where
+`Lainnya` opens a bottom sheet for Buku besar, Tanya, Jejak audit, Peta jalan, Pengaturan and Transisi. The main
+column now fills the screen beside the sidebar (no 1280px cap) and remains responsive down to 390px. **⌘K / Ctrl+K
+command palette** jumps to any page (including reporting pages and `Tutup periode`) or launches a quick question.
+Toast notifications, modals, right-side drawers, skeletons, empty states, error states, a custom 404 (“Halaman ini
+tidak ada di buku besar.”), an error boundary, a favicon, visible focus rings and `prefers-reduced-motion` support
+are all part of the build.
 
 ### Screens
 

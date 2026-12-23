@@ -487,7 +487,7 @@ function buildAnswer(s: SeedState, question: string): AskResult {
     if (rep.output_vat === 0 && rep.input_vat === 0) {
       return finish(
         "tax",
-        "Belum ada PPN Keluaran maupun PPN Masukan yang diposting di buku besar. Prototipe Kenshi belum menghitung tarif PPN/PPh atau membuat e-Faktur; dokumen boleh mencantumkan nominal PPN (baris 'ppn:') agar dicatat sebagai PPN Keluaran (2-2000) atau PPN Masukan (1-1400)." + note,
+        "Belum ada PPN Keluaran maupun PPN Masukan yang diposting di buku besar. Prototipe ini belum menghitung tarif PPN/PPh atau membuat e-Faktur; dokumen boleh mencantumkan nominal PPN (baris 'ppn:') agar dicatat sebagai PPN Keluaran (2-2000) atau PPN Masukan (1-1400)." + note,
       );
     }
     let posisi: string;

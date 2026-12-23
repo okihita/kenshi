@@ -151,16 +151,16 @@ export default function ReportAssistantDrawer({
               <div key={m.id} className="flex items-start gap-3">
                 <span
                   className={cx(
-                    "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md font-mono text-[12px] font-semibold",
+                    "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
                     m.error ? "bg-rust-soft text-rust-ink" : "bg-forest text-lime",
                   )}
                   aria-hidden="true"
                 >
-                  {m.error ? <Icon name="alert" className="h-3.5 w-3.5" /> : "K"}
+                  {m.error ? <Icon name="alert" className="h-3.5 w-3.5" /> : <Icon name="book" className="h-3.5 w-3.5" />}
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[12px] font-semibold text-ink">Kenshi</span>
+                    <span className="text-[12px] font-semibold text-ink">Asisten</span>
                     {m.intent ? <Badge tone="sky">{INTENT_LABEL[m.intent] ?? m.intent}</Badge> : null}
                   </div>
                   <div
@@ -206,11 +206,11 @@ export default function ReportAssistantDrawer({
 
           {sending ? (
             <div className="flex items-start gap-3">
-              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-forest font-mono text-[12px] font-semibold text-lime" aria-hidden="true">
-                K
+              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-forest text-lime" aria-hidden="true">
+                <Icon name="book" className="h-3.5 w-3.5" />
               </span>
               <div className="min-w-0">
-                <span className="text-[12px] font-semibold text-ink">Kenshi</span>
+                <span className="text-[12px] font-semibold text-ink">Asisten</span>
                 <div className="mt-1.5 inline-flex items-center gap-2 rounded-lg rounded-tl-sm border border-line bg-paper/60 px-3.5 py-3">
                   <span className="flex items-center gap-1" aria-hidden="true">
                     {[0, 1, 2].map((i) => (

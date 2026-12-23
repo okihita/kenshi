@@ -149,8 +149,8 @@ laporan final", primary `Lihat laporan`; `Tinjau kepatuhan` is hidden.
 
 ### 2.3 Tanya laporan ini — AI drawer (level 3, on demand)
 Opened from `/laporan`. `Drawer` title "Tanya laporan ini", subtitle framework + period + "belum diaudit"; context
-badges `Konteks: laporan Jun–Nov 2026` and `Hanya data posted`. Three suggested chips, chat history with K
-monogram bubbles, and a textarea + `FoldSend` composer (Enter sends, Shift+Enter newline). Answers are short, cite
+badges `Konteks: laporan Jun–Nov 2026` and `Hanya data posted`. Three suggested chips, chat history with assistant
+bubbles, and a textarea + `FoldSend` composer (Enter sends, Shift+Enter newline). Answers are short, cite
 statement lines and journal IDs; citation buttons either open `JournalDrawer`, switch the statement tab, or
 navigate to a compliance page — the drawer closes as the target opens. Footer disclaimer "Dihitung dari laporan
 periode ini. Bukan nasihat pajak, audit, atau hukum." Mock questions: "Kenapa laba November turun?", "Bagaimana
@@ -229,7 +229,8 @@ Links to `/laporan`, `/kepatuhan`, and `/transisi` sit in the card header/help c
 ### 2.8 Navigation and command palette
 - Desktop sidebar: existing primary (Ringkasan, AI Box, Persetujuan with pending badge, Buku besar, Tanya, Jejak
   audit) plus a **"Pelaporan SAK EP"** group: **Laporan keuangan**, **Kepatuhan** (blocker badge while open),
-  **Transisi SAK EP**. "Segera hadir", agent status, settings and profile stay below.
+  **Transisi SAK EP**. Settings and profile stay below. No brand block, agent-status card, or "Segera hadir"
+  Penggajian/Persediaan menu.
 - Mobile bottom bar (six equal cells): **Ringkas, AI Box, Tinjau (pending badge), Laporan, Kepatuhan (blocker
   badge), Lainnya**. `Lainnya` opens a bottom sheet: **Kerja** (Buku besar, Tanya, Jejak audit, Peta jalan,
   Pengaturan) and **Pelaporan SAK EP** (Transisi SAK EP). The sheet closes on backdrop, close button, Escape or
