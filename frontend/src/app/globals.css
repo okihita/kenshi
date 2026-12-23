@@ -238,3 +238,18 @@ input[type="range"] {
     @apply font-sans;
   }
 }
+
+/* Pre-hydration sidebar restore (bootstrap script in app/layout.tsx). Pins a
+   persisted collapsed sidebar to 64px — and the content inset to match — from
+   the first paint, hiding inner chrome until React adopts the same state. */
+@media (min-width: 768px) {
+  html[data-sidebar-collapsed] #app-sidebar {
+    width: 4rem;
+  }
+  html[data-sidebar-collapsed] .app-shell-content {
+    padding-left: 4rem;
+  }
+  html[data-sidebar-booting][data-sidebar-collapsed] #app-sidebar > div {
+    visibility: hidden;
+  }
+}

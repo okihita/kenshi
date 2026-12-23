@@ -53,19 +53,37 @@ function Shell({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarRestored, setSidebarRestored] = useState(false);
 
   // Restore the persisted sidebar preference after mount (localStorage is client-only
   // and may be unavailable); a timer keeps the state update out of the effect body.
+  // The beforeInteractive script in layout.tsx has already pinned the pre-hydration
+  // width/padding when collapsed, so React adopts the same layout without a flash.
   useEffect(() => {
     const id = window.setTimeout(() => {
+      let collapsed = false;
       try {
-        if (window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1") setSidebarCollapsed(true);
+        collapsed = window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1";
       } catch {
         // private mode / storage disabled: stay expanded
       }
+      const root = document.documentElement;
+      if (collapsed) root.setAttribute("data-sidebar-collapsed", "1");
+      else root.removeAttribute("data-sidebar-collapsed");
+      setSidebarCollapsed(collapsed);
+      setSidebarRestored(true);
     }, 0);
     return () => window.clearTimeout(id);
   }, []);
+
+  // React owns the sidebar layout now; retire the bootstrap attributes so the
+  // compiled width/padding classes take over on every later toggle.
+  useEffect(() => {
+    if (!sidebarRestored) return;
+    const root = document.documentElement;
+    root.removeAttribute("data-sidebar-booting");
+    root.removeAttribute("data-sidebar-collapsed");
+  }, [sidebarRestored]);
 
   const toggleSidebar = () => {
     const next = !sidebarCollapsed;
@@ -395,6 +413,7 @@ function Shell({ children }: { children: ReactNode }) {
       {/* ------------------------------------------------------ Main content */}
       <div
         className={cx(
+          "app-shell-content",
           sidebarCollapsed ? "md:pl-16" : "md:pl-[264px]",
           // Closed: reserve the 44px collapsed rail. Open at xl (≥1280): dock
           // the 380px panel beside the content instead of covering it.

@@ -4,6 +4,10 @@ import "./globals.css";
 import AppShell from "@/components/AppShell";
 import { ToastProvider } from "@/components/toast";
 
+// Runs before hydration/paint so a persisted collapsed sidebar never flashes
+// wide on refresh. AppShell clears these attributes once React takes over.
+const SIDEBAR_BOOTSTRAP_SCRIPT = `(function(){try{if(window.localStorage.getItem("kenshi.sidebar.collapsed")==="1"){var d=document.documentElement;d.setAttribute("data-sidebar-collapsed","1");d.setAttribute("data-sidebar-booting","1");}}catch(e){}})();`;
+
 // One superfamily (IBM Plex Sans + Mono) — a single, institutional voice for
 // headings, UI, money figures and reference codes.
 const plexSans = IBM_Plex_Sans({
@@ -29,8 +33,14 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="id" className={`${plexSans.variable} ${plexMono.variable} h-full antialiased`}>
+    <html
+      lang="id"
+      className={`${plexSans.variable} ${plexMono.variable} h-full antialiased`}
+      suppressHydrationWarning
+    >
       <body className="min-h-full">
+        {/* Inline (not next/script) so it executes during HTML parse, before paint. */}
+        <script dangerouslySetInnerHTML={{ __html: SIDEBAR_BOOTSTRAP_SCRIPT }} />
         <ToastProvider>
           <AppShell>{children}</AppShell>
         </ToastProvider>
