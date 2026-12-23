@@ -18,6 +18,7 @@ import {
   COMPANY_NAME,
   SEED_VERSION,
 } from "./catalog";
+import { buildComplianceSeed, type ComplianceState } from "./compliance";
 
 export interface SeedState {
   version: number;
@@ -27,6 +28,7 @@ export interface SeedState {
   sourceItems: SourceItem[];
   journals: Journal[];
   audit: AuditEvent[];
+  compliance: ComplianceState;
   seq: { journal: number; doc: number; item: number; audit: number };
   seededAt: string;
 }
@@ -624,6 +626,7 @@ export function buildSeedState(): SeedState {
     sourceItems,
     journals,
     audit,
+    compliance: buildComplianceSeed(),
     seq: { journal: journalSeq, doc: docSeq, item: itemSeq, audit: audit.length },
     seededAt: new Date(now).toISOString(),
   };

@@ -8,6 +8,8 @@ import type {
   AskResult,
   AuditEvent,
   Company,
+  ComplianceProfile,
+  ComplianceProfilePatch,
   Document,
   IngestResult,
   Journal,
@@ -22,6 +24,25 @@ import type {
 } from "../api";
 import { formatIDR, formatPct, jakartaMonthKey } from "../format";
 import { ACCOUNTS, SEED_VERSION, UNDO_WINDOW_HOURS } from "./catalog";
+import {
+  askReport,
+  buildDisclosuresView,
+  buildMapping,
+  buildOverview as buildComplianceOverview,
+  buildStatements,
+  buildTax,
+  buildTransitionPlan,
+  closePeriod,
+  confirmDisclosure,
+  draftDisclosure,
+  notApplicableDisclosure,
+  profileView,
+  setTransitionStep,
+  updateComplianceProfile,
+  updatePolicy,
+  type ComplianceAudit,
+  type ComplianceSnapshot,
+} from "./compliance";
 import {
   buildBankDraft,
   buildStandaloneDraft,
@@ -60,7 +81,14 @@ function load(): SeedState {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as SeedState;
-        if (parsed && parsed.version === SEED_VERSION && parsed.company && Array.isArray(parsed.journals)) {
+        if (
+          parsed &&
+          parsed.version === SEED_VERSION &&
+          parsed.company &&
+          Array.isArray(parsed.journals) &&
+          parsed.compliance &&
+          Array.isArray(parsed.compliance.policies)
+        ) {
           state = parsed;
           return state;
         }
@@ -101,6 +129,14 @@ function pushAudit(
 ): void {
   s.seq.audit += 1;
   s.audit.push({ id: s.seq.audit, at, actor, action, entity, entity_id: entityId, summary, detail });
+}
+
+function complianceSnapshot(s: SeedState): ComplianceSnapshot {
+  return { journals: s.journals, accounts: s.accounts, company_name: s.company.name };
+}
+
+function recordComplianceAudit(s: SeedState, audit: ComplianceAudit): void {
+  pushAudit(s, new Date().toISOString(), audit.actor, audit.action, audit.entity, audit.entity_id, audit.summary, audit.detail);
 }
 
 const kindLabel = (kind: string): string => {
@@ -891,6 +927,35 @@ export async function mockGet<T>(pathWithQuery: string): Promise<T> {
   if (path === "/api/reports/trial-balance") return trialBalance(s) as T;
   if (path === "/api/reports/income-statement") return { months: monthlyPL(s) } as T;
   if (path === "/api/reports/tax") return taxReport(s) as T;
+  if (path === "/api/compliance/overview") return buildComplianceOverview(s.compliance, complianceSnapshot(s)) as T;
+  if (path === "/api/compliance/statements") return buildStatements(s.compliance, complianceSnapshot(s)) as T;
+  if (path === "/api/compliance/tax") return buildTax(s.compliance, complianceSnapshot(s)) as T;
+  if (path === "/api/compliance/disclosures") {
+    const snap = complianceSnapshot(s);
+    const fw = s.compliance.profile.framework;
+    const profile = profileView(s.compliance);
+    return {
+      framework: fw,
+      framework_label: profile.framework_label,
+      period: s.compliance.period,
+      disclosures: buildDisclosuresView(s.compliance, snap).filter((d) => d.applies_to.includes(fw)),
+    } as T;
+  }
+  if (path === "/api/compliance/policies") {
+    const fw = s.compliance.profile.framework;
+    const profile = profileView(s.compliance);
+    return {
+      framework: fw,
+      framework_label: profile.framework_label,
+      policies: s.compliance.policies.filter((p) => p.applies_to.includes(fw)),
+    } as T;
+  }
+  if (path === "/api/compliance/mapping") {
+    return buildMapping(s.compliance.profile.framework, s.accounts) as T;
+  }
+  if (path === "/api/compliance/transition") {
+    return buildTransitionPlan(s.compliance, complianceSnapshot(s)) as T;
+  }
   if (path === "/api/audit") {
     const limit = Number(params.get("limit") ?? "100") || 100;
     const events = [...s.audit].sort((a, b) => b.id - a.id).slice(0, limit);
@@ -913,6 +978,85 @@ export async function mockSend<T>(pathWithQuery: string, method: Method, bodyInp
       approval_limit: typeof body.approval_limit === "number" ? body.approval_limit : undefined,
       auto_post_confidence: typeof body.auto_post_confidence === "number" ? body.auto_post_confidence : undefined,
     })) as T;
+  }
+  if (method === "PATCH" && path === "/api/compliance/profile") {
+    const patch: ComplianceProfilePatch = {
+      framework: body.framework === "SAK_EP" || body.framework === "SAK_EMKM" ? body.framework : undefined,
+      purpose:
+        body.purpose === "bank" || body.purpose === "investor" || body.purpose === "internal" || body.purpose === "tax"
+          ? (body.purpose as ComplianceProfilePatch["purpose"])
+          : undefined,
+      transition_date: typeof body.transition_date === "string" ? body.transition_date : undefined,
+      preparer: typeof body.preparer === "string" ? body.preparer : undefined,
+      approver: typeof body.approver === "string" ? body.approver : undefined,
+      first_time_adoption: typeof body.first_time_adoption === "boolean" ? body.first_time_adoption : undefined,
+    };
+    const { audit } = updateComplianceProfile(s.compliance, patch);
+    if (audit) recordComplianceAudit(s, audit);
+    save();
+    await delay(180);
+    return profileView(s.compliance) as ComplianceProfile as T;
+  }
+  const policyAction = path.match(/^\/api\/compliance\/policies\/([^/]+)$/);
+  if (method === "POST" && policyAction) {
+    const id = decodeURIComponent(policyAction[1]);
+    const audit = updatePolicy(s.compliance, id, String(body.value ?? ""));
+    recordComplianceAudit(s, audit);
+    save();
+    await delay(160);
+    return { ...s.compliance.policies.find((p) => p.id === id) } as T;
+  }
+  const disclosureAction = path.match(/^\/api\/compliance\/disclosures\/([^/]+)\/(draft|confirm|not-applicable)$/);
+  if (method === "POST" && disclosureAction) {
+    const id = decodeURIComponent(disclosureAction[1]);
+    const action = disclosureAction[2];
+    const snap = complianceSnapshot(s);
+    let audit: ComplianceAudit;
+    if (action === "draft") {
+      audit = draftDisclosure(s.compliance, snap, id);
+      recordComplianceAudit(s, audit);
+      save();
+      await delay(480 + Math.random() * 220);
+    } else if (action === "confirm") {
+      audit = confirmDisclosure(s.compliance, snap, id, typeof body.text === "string" ? body.text : undefined);
+      recordComplianceAudit(s, audit);
+      save();
+      await delay(240);
+    } else {
+      audit = notApplicableDisclosure(s.compliance, snap, id, String(body.reason ?? ""));
+      recordComplianceAudit(s, audit);
+      save();
+      await delay(180);
+    }
+    const fw = s.compliance.profile.framework;
+    const updated = buildDisclosuresView(s.compliance, snap).find((d) => d.id === id);
+    if (!updated || !updated.applies_to.includes(fw)) {
+      throw new Error("Catatan tidak ditemukan setelah perubahan.");
+    }
+    return { ...updated } as T;
+  }
+  if (method === "POST" && path === "/api/compliance/period/close") {
+    recordComplianceAudit(s, closePeriod(s.compliance, complianceSnapshot(s)));
+    save();
+    await delay(380);
+    return buildComplianceOverview(s.compliance, complianceSnapshot(s)) as T;
+  }
+  if (method === "POST" && path === "/api/compliance/transition/step") {
+    const id = String(body.id ?? "");
+    const audit = setTransitionStep(s.compliance, id, Boolean(body.done));
+    recordComplianceAudit(s, audit);
+    save();
+    await delay(180);
+    return buildTransitionPlan(s.compliance, complianceSnapshot(s)) as T;
+  }
+  if (method === "POST" && path === "/api/compliance/ask") {
+    const question = String(body.question ?? "").trim();
+    if (!question) throw new Error("Permintaan tidak valid: pertanyaan wajib diisi.");
+    const { result, audit } = askReport(s.compliance, complianceSnapshot(s), question);
+    recordComplianceAudit(s, audit);
+    save();
+    await delay(380 + Math.random() * 180);
+    return result as T;
   }
   const journalAction = path.match(/^\/api\/journals\/([^/]+)\/(approve|reject|reverse)$/);
   if (method === "POST" && journalAction) {
