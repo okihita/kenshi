@@ -95,7 +95,12 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
 - **Desktop (≥ 768px):** fixed 264px `forest-deep` sidebar — workspace card ("Mode demo · data fiktif"), ⌘K search
   trigger, six primary pages with counts, a **"Pelaporan SAK EP"** group (Laporan keuangan, Kepatuhan with blocker
   badge, Transisi SAK EP), settings. No brand block, agent-status card, profile block, or "Segera hadir" menu (removed as
-  fluff). Main column is **full width** beside the sidebar (`lg:px-8 xl:px-10`, no max-width cap), 12-column grid,
+  fluff). **The sidebar collapses** via a chevron button in its header to a 64px icon rail (state persisted under
+  `kenshi.sidebar.collapsed`): workspace card and text labels are replaced by icons + `sr-only` labels + `title`
+  tooltips, the ⌘K trigger becomes a search icon button, sections get a hairline divider, and the pending/blocker
+  badges become small corner dots. The content wrapper's left padding follows (`md:pl-[264px]` ↔ `md:pl-16`), and the
+  toggle exposes `aria-expanded` / `aria-controls="app-sidebar"`. Mobile (<768px) is unchanged (sidebar hidden).
+  Main column is **full width** beside the sidebar (`lg:px-8 xl:px-10`, no max-width cap), 12-column grid,
   gap 16px.
 - **Navigation lives in the shell only.** Sidebar, ⌘K palette and mobile tabs/sheet own every route; page headers never
   repeat a bare link to a sidebar destination. Header `actions` either do something on the current page (modal, drawer)
