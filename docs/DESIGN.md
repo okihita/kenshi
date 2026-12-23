@@ -133,7 +133,8 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
 
 ## 6. Screen decisions worth preserving
 
-- **Ringkasan:** plain title "Ringkasan" with factual subtitle, amber queue alert, a **level-1 SAK EP compliance
+- **Ringkasan:** plain title "Ringkasan" with the period subtitle "per Nov 2026" (workspace name lives in the shell,
+  not repeated here) and the today date at the header top right; amber queue alert, a **level-1 SAK EP compliance
   strip** (framework badge, status dot, readiness line, `Lihat laporan` / `Tinjau kepatuhan`), then a 12-column dashboard:
   navy account panel (BCA ·•••• 4821, saldo kas & bank as exact `formatIDR`, brass sparkline, monthly profit line), a
   four-cell period summary strip (Penjualan / HPP / Laba bersih / Margin kotor with delta arrows), premium chart
