@@ -253,3 +253,42 @@ input[type="range"] {
     visibility: hidden;
   }
 }
+
+/* Sidebar collapse/expand and the docked Tanya panel glide instead of snapping
+   the main column. Both sides animate with the same curve/duration so the
+   content edge tracks the rail; pre-hydration rules above already pin the
+   persisted collapsed width, so a refresh never animates. */
+#app-sidebar {
+  transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.app-shell-content {
+  transition:
+    padding-left 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    padding-right 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes dock-panel-in {
+  from {
+    transform: translateX(18px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.assistant-panel-docked {
+  animation: dock-panel-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app-sidebar,
+  .app-shell-content {
+    transition: none;
+  }
+  .assistant-panel-docked {
+    animation: none;
+  }
+}

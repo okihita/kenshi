@@ -118,7 +118,9 @@ export default function AssistantPanel() {
         aria-label="Tanya buku"
         className={cx(
           "fixed inset-y-0 right-0 z-[45] flex flex-col border-l border-line-strong bg-card",
-          docked ? "w-[380px]" : "w-full animate-fade-in shadow-[-12px_0_36px_-18px_rgba(8,28,47,0.35)] sm:w-[400px]",
+          docked
+            ? "w-[380px] assistant-panel-docked"
+            : "w-full animate-fade-in shadow-[-12px_0_36px_-18px_rgba(8,28,47,0.35)] sm:w-[400px]",
         )}
       >
         <header className="flex items-center gap-2.5 border-b border-line px-4 py-3">
