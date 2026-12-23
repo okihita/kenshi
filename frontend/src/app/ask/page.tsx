@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { Badge, Button, Card, PageHeader, SectionTitle } from "@/components/ui";
 import AskThread from "@/components/AskThread";
+import AssistantAvatar from "@/components/AssistantAvatar";
 import { JournalDrawer } from "@/components/JournalDetail";
 import { useAssistant } from "@/components/AssistantProvider";
+import { Marker, MarkerContent, MarkerIcon } from "@/components/shadcn/marker";
 import { useApi } from "@/lib/hooks";
 import type { Overview } from "@/lib/api";
 
@@ -60,15 +62,15 @@ export default function AskPage() {
         <Card className="col-span-12 flex h-[68vh] min-h-[540px] flex-col overflow-hidden sm:h-[660px] xl:col-span-8">
           {/* Chat header */}
           <div className="flex items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-forest text-lime">
-              <Icon name="book" className="h-4 w-4" />
-            </span>
+            <AssistantAvatar />
             <div className="min-w-0 flex-1">
               <p className="text-[13.5px] font-semibold leading-tight text-ink">Asisten buku besar</p>
-              <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-muted">
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-mint-ink" />
-                Terhubung ke jurnal yang sudah diposting
-              </p>
+              <Marker className="mt-0.5 min-h-0 gap-1.5 text-[11.5px] text-muted">
+                <MarkerIcon className="h-3 w-3">
+                  <span className="inline-block h-1.5 w-1.5 rounded-full bg-mint-ink" />
+                </MarkerIcon>
+                <MarkerContent>Terhubung ke jurnal yang sudah diposting</MarkerContent>
+              </Marker>
             </div>
             {hasUserMessages ? (
               <Button variant="ghost" size="sm" icon="refresh" onClick={reset} disabled={sending}>

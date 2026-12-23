@@ -1,9 +1,36 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { Icon } from "./icons";
-import { Badge, Drawer, Textarea, cx } from "./ui";
-import FoldSend from "./reactbits/FoldSend";
+import { Badge, Drawer, cx } from "./ui";
+import AssistantAvatar from "./AssistantAvatar";
+import {
+  Attachment,
+  AttachmentContent,
+  AttachmentDescription,
+  AttachmentMedia,
+  AttachmentTitle,
+  AttachmentTrigger,
+} from "./shadcn/attachment";
+import { Bubble, BubbleContent, BubbleGroup } from "./shadcn/bubble";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupTextarea,
+} from "./shadcn/input-group";
+import { Marker, MarkerContent, MarkerIcon } from "./shadcn/marker";
+import { Message, MessageContent, MessageHeader } from "./shadcn/message";
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+} from "./shadcn/message-scroller";
+import { Spinner } from "./shadcn/spinner";
 import { sendJSON, type FinancialStatements, type ReportQuestionResult, type StatementId } from "@/lib/api";
 
 type Citation = ReportQuestionResult["citations"][number];
@@ -59,15 +86,8 @@ export default function ReportAssistantDrawer({
   ]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
 
   const hasUserMessage = messages.some((m) => m.role === "user");
-
-  useEffect(() => {
-    if (!open) return;
-    const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, open, sending]);
 
   const ask = async (raw: string) => {
     const q = raw.trim();
@@ -129,7 +149,7 @@ export default function ReportAssistantDrawer({
         </p>
       }
     >
-      <div className="flex min-h-[420px] flex-col">
+      <div className="flex h-[min(72vh,620px)] min-h-[420px] flex-col">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="neutral" icon="shield">
             Konteks: laporan {statements.period.label}
@@ -139,110 +159,142 @@ export default function ReportAssistantDrawer({
           </Badge>
         </div>
 
-        <div ref={scrollRef} className="mt-4 max-h-[44vh] flex-1 space-y-4 overflow-y-auto pr-1">
-          {messages.map((m) =>
-            m.role === "user" ? (
-              <div key={m.id} className="flex justify-end">
-                <div className="max-w-[86%] rounded-lg rounded-br-sm bg-forest px-3.5 py-2.5 text-[13px] leading-relaxed text-white">
-                  {m.text}
-                </div>
-              </div>
-            ) : (
-              <div key={m.id} className="flex items-start gap-3">
-                <span
-                  className={cx(
-                    "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
-                    m.error ? "bg-rust-soft text-rust-ink" : "bg-forest text-lime",
-                  )}
-                  aria-hidden="true"
-                >
-                  {m.error ? <Icon name="alert" className="h-3.5 w-3.5" /> : <Icon name="book" className="h-3.5 w-3.5" />}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[12px] font-semibold text-ink">Asisten</span>
-                    {m.intent ? <Badge tone="sky">{INTENT_LABEL[m.intent] ?? m.intent}</Badge> : null}
-                  </div>
-                  <div
-                    className={cx(
-                      "mt-1.5 rounded-lg rounded-tl-sm border px-3.5 py-3 text-[13px] leading-relaxed",
-                      m.error ? "border-rust-line bg-rust-soft text-rust-ink" : "border-line bg-paper/60 text-ink",
-                    )}
-                  >
-                    <p className="whitespace-pre-wrap">{m.text}</p>
-                    {m.citations && m.citations.length > 0 ? (
-                      <div className="mt-3 border-t border-line pt-2.5">
-                        <p className="text-[11px] font-semibold text-muted">Sumber di laporan</p>
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          {m.citations.map((c, i) => (
-                            <button
-                              key={`${c.label}-${i}`}
-                              type="button"
-                              onClick={() => handleCitation(c)}
-                              className="group inline-flex max-w-full cursor-pointer items-center gap-2 rounded-md border border-line bg-card px-2.5 py-1.5 text-left text-[11.5px] transition-colors hover:border-forest/35 hover:bg-paper active:translate-y-px"
+        <div className="relative mt-4 min-h-0 flex-1">
+          <MessageScrollerProvider autoScroll>
+            <MessageScroller className="min-h-0">
+              <MessageScrollerViewport aria-label="Riwayat pertanyaan tentang laporan">
+                <MessageScrollerContent className="gap-4 px-1 py-1 pr-2">
+                  {messages.map((m) =>
+                    m.role === "user" ? (
+                      <MessageScrollerItem key={m.id} messageId={String(m.id)} scrollAnchor>
+                        <Message align="end">
+                          <MessageContent>
+                            <Bubble align="end">
+                              <BubbleContent className="rounded-lg rounded-br-sm px-3.5 py-2.5 text-[13px] leading-relaxed">
+                                {m.text}
+                              </BubbleContent>
+                            </Bubble>
+                          </MessageContent>
+                        </Message>
+                      </MessageScrollerItem>
+                    ) : (
+                      <MessageScrollerItem key={m.id} messageId={String(m.id)}>
+                        <Message align="start">
+                          <AssistantAvatar size="sm" error={m.error} className="mt-0.5" />
+                          <MessageContent className="gap-2">
+                            <MessageHeader className="gap-2 px-0 text-[12px] font-normal">
+                              <span className="font-semibold text-ink">Asisten</span>
+                              {m.intent ? (
+                                <Badge tone="sky">{INTENT_LABEL[m.intent] ?? m.intent}</Badge>
+                              ) : null}
+                            </MessageHeader>
+
+                            <Bubble
+                              variant={m.error ? "destructive" : "outline"}
+                              className="max-w-full"
                             >
-                              <Icon
-                                name={c.journal_id ? "file-text" : c.page ? "arrow-right" : "book"}
-                                className="h-3.5 w-3.5 shrink-0 text-forest"
-                              />
-                              <span className="min-w-0">
-                                <span className="block truncate font-medium text-ink">{c.label}</span>
-                                {c.detail ? <span className="block truncate text-[10.5px] text-muted">{c.detail}</span> : null}
-                              </span>
-                              <Icon name="chevron-right" className="h-3 w-3 shrink-0 text-muted/55" />
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-                  {m.disclaimer ? (
-                    <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted">{m.disclaimer}</p>
+                              <BubbleContent
+                                className={cx(
+                                  "rounded-lg rounded-tl-sm px-3.5 py-3 text-[13px] leading-relaxed",
+                                  m.error ? "border-rust-line" : "border-line text-ink",
+                                )}
+                              >
+                                <p className="whitespace-pre-wrap">{m.text}</p>
+                                {m.citations && m.citations.length > 0 ? (
+                                  <div className="mt-3 border-t border-line pt-2.5">
+                                    <p className="text-[11px] font-semibold text-muted">Sumber di laporan</p>
+                                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                      {m.citations.map((c, i) => (
+                                        <Attachment
+                                          key={`${c.label}-${i}`}
+                                          size="xs"
+                                          className="max-w-full border-line bg-card hover:border-forest/35"
+                                        >
+                                          <AttachmentMedia>
+                                            <Icon
+                                              name={c.journal_id ? "file-text" : c.page ? "arrow-right" : "book"}
+                                              className="size-3.5 shrink-0 text-forest"
+                                            />
+                                          </AttachmentMedia>
+                                          <AttachmentContent>
+                                            <AttachmentTitle className="max-w-[180px] text-[11.5px] font-medium text-ink">
+                                              {c.label}
+                                            </AttachmentTitle>
+                                            {c.detail ? (
+                                              <AttachmentDescription className="max-w-[180px] text-[10.5px]">
+                                                {c.detail}
+                                              </AttachmentDescription>
+                                            ) : null}
+                                          </AttachmentContent>
+                                          <AttachmentTrigger
+                                            onClick={() => handleCitation(c)}
+                                            aria-label={`Buka sumber ${c.label}`}
+                                            title={c.detail ?? c.label}
+                                          />
+                                        </Attachment>
+                                      ))}
+                                    </div>
+                                  </div>
+                                ) : null}
+                              </BubbleContent>
+                            </Bubble>
+
+                            {m.disclaimer ? (
+                              <Marker className="min-h-0 gap-1.5 text-[10.5px] leading-relaxed text-muted">
+                                <MarkerIcon className="h-3 w-3">
+                                  <Icon name="lock" className="size-3 shrink-0" />
+                                </MarkerIcon>
+                                <MarkerContent>{m.disclaimer}</MarkerContent>
+                              </Marker>
+                            ) : null}
+                          </MessageContent>
+                        </Message>
+                      </MessageScrollerItem>
+                    ),
+                  )}
+
+                  {sending ? (
+                    <MessageScrollerItem>
+                      <Marker role="status" className="min-h-0 gap-2 text-[12.5px] text-muted">
+                        <MarkerIcon>
+                          <Spinner aria-hidden="true" className="size-3.5 text-forest" />
+                        </MarkerIcon>
+                        <MarkerContent>Menghitung dari laporan…</MarkerContent>
+                      </Marker>
+                    </MessageScrollerItem>
                   ) : null}
-                </div>
-              </div>
-            ),
-          )}
 
-          {sending ? (
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-forest text-lime" aria-hidden="true">
-                <Icon name="book" className="h-3.5 w-3.5" />
-              </span>
-              <div className="min-w-0">
-                <span className="text-[12px] font-semibold text-ink">Asisten</span>
-                <div className="mt-1.5 inline-flex items-center gap-2 rounded-lg rounded-tl-sm border border-line bg-paper/60 px-3.5 py-3">
-                  <span className="flex items-center gap-1" aria-hidden="true">
-                    {[0, 1, 2].map((i) => (
-                      <span
-                        key={i}
-                        className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-forest"
-                        style={{ animationDelay: `${i * 220}ms` }}
-                      />
-                    ))}
-                  </span>
-                  <span className="text-[12.5px] text-muted">Menghitung dari laporan…</span>
-                </div>
-              </div>
-            </div>
-          ) : null}
+                  {!hasUserMessage && !sending ? (
+                    <MessageScrollerItem>
+                      <BubbleGroup className="flex-row flex-wrap items-start gap-2">
+                        {SUGGESTIONS.map((q) => (
+                          <Bubble key={q} variant="outline" align="start">
+                            <BubbleContent
+                              asChild
+                              className="cursor-pointer rounded-lg px-3 py-2 text-[12px] text-ink-soft transition-colors active:translate-y-px"
+                            >
+                              <button type="button" onClick={() => void ask(q)}>
+                                {q}
+                                <Icon
+                                  name="arrow-up-right"
+                                  className="ml-1.5 inline size-3.5 align-[-2px] text-muted"
+                                />
+                              </button>
+                            </BubbleContent>
+                          </Bubble>
+                        ))}
+                      </BubbleGroup>
+                    </MessageScrollerItem>
+                  ) : null}
+                </MessageScrollerContent>
+              </MessageScrollerViewport>
+              <MessageScrollerButton className="border-line-strong bg-card text-ink shadow-[0_6px_18px_-8px_rgba(8,28,47,0.35)]">
+                <ArrowDownIcon className="size-4" />
+                <span className="sr-only">Gulir ke pesan terbaru</span>
+              </MessageScrollerButton>
+            </MessageScroller>
+          </MessageScrollerProvider>
         </div>
-
-        {!hasUserMessage && !sending ? (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {SUGGESTIONS.map((q) => (
-              <button
-                key={q}
-                type="button"
-                onClick={() => void ask(q)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-2 text-[12px] text-ink-soft transition-colors hover:border-forest/30 hover:bg-paper active:translate-y-px"
-              >
-                {q}
-                <Icon name="arrow-up-right" className="h-3.5 w-3.5 text-muted" />
-              </button>
-            ))}
-          </div>
-        ) : null}
 
         <div className="mt-4 border-t border-line pt-3.5">
           <form
@@ -250,43 +302,44 @@ export default function ReportAssistantDrawer({
               e.preventDefault();
               void ask(input);
             }}
-            className="flex items-end gap-2"
+            className="w-full"
           >
-            <Textarea
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  void ask(input);
-                }
-              }}
-              rows={1}
-              placeholder="Tanya tentang laporan periode ini…"
-              aria-label="Tulis pertanyaan tentang laporan"
-              className="max-h-28 min-h-[44px] flex-1 resize-none text-[13px]"
-            />
-            <FoldSend
-              label="Tanya"
-              pendingLabel="Menghitung"
-              successLabel="Terjawab"
-              retryLabel="Ulangi"
-              failedLabel="Gagal mengirim"
-              width={100}
-              height={44}
-              radius={8}
-              background="#0f2c46"
-              color="#ffffff"
-              successColor="#157a5e"
-              errorColor="#b02a1c"
-              disabled={!input.trim() || sending}
-              onSend={async () => {
-                await ask(input);
-              }}
-            />
+            <InputGroup className="h-auto items-end rounded-xl border-line-strong bg-card shadow-[inset_0_1px_2px_rgba(13,33,55,0.05)] has-[[data-slot=input-group-control]:focus-visible]:border-forest/50 has-[[data-slot=input-group-control]:focus-visible]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:ring-forest/15">
+              <InputGroupTextarea
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void ask(input);
+                  }
+                }}
+                rows={1}
+                placeholder="Tanya tentang laporan periode ini…"
+                aria-label="Tulis pertanyaan tentang laporan"
+                className="max-h-28 min-h-[44px] flex-1 resize-none text-[13px]"
+              />
+              <InputGroupAddon align="inline-end" className="mr-0 self-end p-1">
+                <InputGroupButton
+                  type="submit"
+                  variant="default"
+                  size="icon-sm"
+                  disabled={!input.trim() || sending}
+                  aria-label="Kirim pertanyaan tentang laporan"
+                  title="Tanya"
+                  className="size-9 rounded-lg border border-forest-deep/70 bg-forest p-0 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_1px_1.5px_rgba(8,28,47,0.35)] hover:bg-[#173a5a] active:shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)] [&_svg]:size-4"
+                >
+                  {sending ? (
+                    <Spinner aria-hidden="true" className="size-4 text-white" />
+                  ) : (
+                    <ArrowUpIcon />
+                  )}
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
           </form>
           <p className="mt-2 flex items-center gap-1.5 text-[10.5px] text-muted">
-            <Icon name="lock" className="h-3 w-3" />
+            <Icon name="lock" className="size-3" />
             Enter untuk kirim · Shift+Enter baris baru · jawaban hanya dari laporan periode ini
           </p>
         </div>
