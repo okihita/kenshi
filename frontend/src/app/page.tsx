@@ -10,13 +10,14 @@ import {
   SectionTitle,
   Skeleton,
   buttonStyles,
+  cx,
 } from "@/components/ui";
 import CountMoney from "@/components/reactbits/CountMoney";
 import { MonthlyBarsChart, Sparkline } from "@/components/charts";
 import { useApi, useJakartaMonth, useTodayLabel } from "@/lib/hooks";
 import { formatDate, formatIDR, formatPct, formatSigned, formatTime } from "@/lib/format";
 import { actionMeta, actorLabel } from "@/lib/labels";
-import type { Overview } from "@/lib/api";
+import type { ComplianceOverview, Overview } from "@/lib/api";
 
 const QUICK_ASKS = [
   "Kenapa margin November turun?",
@@ -27,6 +28,7 @@ const QUICK_ASKS = [
 
 export default function DashboardPage() {
   const { data, error, loading, reload } = useApi<Overview>("/api/overview");
+  const complianceApi = useApi<ComplianceOverview>("/api/compliance/overview");
   const today = useTodayLabel();
   const monthFromClock = useJakartaMonth();
 
@@ -113,6 +115,9 @@ export default function DashboardPage() {
           Semua draf sudah diputuskan — antrean persetujuan bersih.
         </div>
       )}
+
+      {/* SAK EP compliance strip — level 1: outcome only, details live in /kepatuhan */}
+      {complianceApi.data ? <ComplianceStrip data={complianceApi.data} /> : null}
 
       <div className="grid grid-cols-12 gap-4">
         {/* Account card */}
@@ -512,6 +517,74 @@ export default function DashboardPage() {
         </Card>
       </div>
     </div>
+  );
+}
+
+function ComplianceStrip({ data }: { data: ComplianceOverview }) {
+  const closed = data.period.status === "closed";
+  const blockers = data.status.blockers;
+  const pendingNotes = data.status.disclosures_pending;
+  const warnings = data.status.warnings;
+  const attention = !closed && blockers > 0;
+  const clean = closed || blockers === 0;
+  const frameworkShort = data.framework === "SAK_EP" ? "SAK EP" : "SAK EMKM";
+
+  const statusLine = closed
+    ? `Periode ${data.period.label} ditutup`
+    : blockers > 0
+      ? `Periode ${data.period.label} belum siap ditutup`
+      : `Periode ${data.period.label} siap ditutup`;
+
+  const detailLine = closed
+    ? `Laporan final · ${data.framework_label} · tidak ada hambatan`
+    : blockers > 0
+      ? [
+          pendingNotes > 0 ? `${pendingNotes} catatan perlu dikonfirmasi` : `${blockers} hambatan`,
+          `${data.status.checks_pass}/${data.status.checks_total} pemeriksaan lulus`,
+          warnings > 0 ? `${warnings} peringatan` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : `Semua catatan terkonfirmasi · ${data.status.checks_pass}/${data.status.checks_total} pemeriksaan lulus`;
+
+  return (
+    <section
+      aria-label="Status kepatuhan SAK EP"
+      className="mb-4 flex flex-col gap-3 rounded-lg border border-line bg-card px-4 py-3 shadow-[0_1px_2px_rgba(13,33,55,0.04)] sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div className="flex min-w-0 items-start gap-3">
+        <span className="flex h-9 shrink-0 items-center justify-center rounded-lg border border-forest/20 bg-forest px-2 font-mono text-[10px] font-semibold leading-none text-lime">
+          {frameworkShort}
+        </span>
+        <div className="min-w-0">
+          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] leading-snug text-ink">
+            <span
+              className={cx(
+                "h-1.5 w-1.5 shrink-0 rounded-full",
+                closed ? "bg-forest" : attention ? "bg-amber" : clean ? "bg-mint-ink" : "bg-amber",
+              )}
+              aria-hidden="true"
+            />
+            <span className="font-semibold">{statusLine}</span>
+            <span className="text-muted">·</span>
+            <span className="text-muted">{data.framework_label}</span>
+          </p>
+          <p className="mt-0.5 text-[11.5px] leading-snug text-muted">{detailLine}</p>
+        </div>
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-2 self-start sm:self-auto">
+        <Link href="/laporan" className={buttonStyles(closed ? "primary" : "secondary", "sm")}>
+          <Icon name="file-text" className="h-3.5 w-3.5" />
+          Lihat laporan
+        </Link>
+        {!closed ? (
+          <Link href="/kepatuhan" className={buttonStyles("primary", "sm")}>
+            <Icon name="shield" className="h-3.5 w-3.5" />
+            Tinjau kepatuhan
+          </Link>
+        ) : null}
+      </div>
+    </section>
   );
 }
 
