@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
+import DisclosureRegister from "@/components/compliance/DisclosureRegister";
 import MappingTable from "@/components/compliance/MappingTable";
 import PolicyRegister from "@/components/compliance/PolicyRegister";
 import {
@@ -20,13 +21,16 @@ import { useApi } from "@/lib/hooks";
 import { formatDateTime } from "@/lib/format";
 import type { ComplianceOverview } from "@/lib/api";
 
-type Tab = "ringkasan" | "kebijakan" | "pemetaan";
+type Tab = "ringkasan" | "catatan" | "kebijakan" | "pemetaan";
 
 const TAB_LABELS: Record<Tab, string> = {
   ringkasan: "Ringkasan",
+  catatan: "Catatan",
   kebijakan: "Kebijakan",
   pemetaan: "Pemetaan",
 };
+
+const URL_TABS: Tab[] = ["ringkasan", "catatan", "kebijakan", "pemetaan"];
 
 function checkStatusClasses(status: string): string {
   return status === "pass"
@@ -54,22 +58,39 @@ function checkStatusLabel(status: string): string {
 export default function KepatuhanPage() {
   const api = useApi<ComplianceOverview>("/api/compliance/overview");
   const [tab, setTab] = useState<Tab>("ringkasan");
+  const [focusId, setFocusId] = useState<string | null>(null);
   const [showChecks, setShowChecks] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      const raw = new URLSearchParams(window.location.search).get("tab");
-      if (raw && ["ringkasan", "kebijakan", "pemetaan"].includes(raw)) setTab(raw as Tab);
+      const params = new URLSearchParams(window.location.search);
+      const raw = params.get("tab");
+      if (raw && URL_TABS.includes(raw as Tab)) setTab(raw as Tab);
+      const item = params.get("item");
+      if (item) setFocusId(item);
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
 
-  const changeTab = (next: Tab) => {
+  const changeTab = (next: Tab, itemId?: string | null) => {
     setTab(next);
+    setFocusId(itemId ?? null);
     if (typeof window !== "undefined") {
-      const url = next === "ringkasan" ? "/kepatuhan" : `/kepatuhan?tab=${next}`;
+      const url =
+        next === "ringkasan"
+          ? "/kepatuhan"
+          : `/kepatuhan?tab=${next}${itemId ? `&item=${encodeURIComponent(itemId)}` : ""}`;
       window.history.replaceState(null, "", url);
     }
+  };
+
+  const openAttention = (href: string): boolean => {
+    if (!href.startsWith("/kepatuhan?")) return false;
+    const params = new URLSearchParams(href.slice(href.indexOf("?") + 1));
+    const nextTab = params.get("tab") as Tab | null;
+    if (!nextTab || !URL_TABS.includes(nextTab)) return false;
+    changeTab(nextTab, params.get("item"));
+    return true;
   };
 
   const data = api.data;
@@ -173,9 +194,13 @@ export default function KepatuhanPage() {
                 ) : (
                   <span className="text-mint-ink">Semua terkonfirmasi</span>
                 )}
-                <Link href="/kepatuhan?tab=catatan" className="font-medium text-forest underline">
+                <button
+                  type="button"
+                  onClick={() => changeTab("catatan")}
+                  className="cursor-pointer font-medium text-forest underline"
+                >
                   Tinjau catatan
-                </Link>
+                </button>
               </p>
             </Card>
 
@@ -203,6 +228,11 @@ export default function KepatuhanPage() {
               onChange={changeTab}
               options={[
                 { value: "ringkasan", label: TAB_LABELS.ringkasan },
+                {
+                  value: "catatan",
+                  label: TAB_LABELS.catatan,
+                  count: data.status.disclosures_pending || undefined,
+                },
                 { value: "kebijakan", label: TAB_LABELS.kebijakan, count: data.status.policies_total },
                 { value: "pemetaan", label: TAB_LABELS.pemetaan },
               ]}
@@ -276,6 +306,9 @@ export default function KepatuhanPage() {
                         </div>
                         <Link
                           href={item.href}
+                          onClick={(e) => {
+                            if (openAttention(item.href)) e.preventDefault();
+                          }}
                           className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1 self-start rounded-lg border border-line bg-card px-2.5 py-1.5 text-[11.5px] font-medium text-ink transition-colors hover:border-forest/30 hover:bg-paper active:translate-y-px sm:self-center"
                         >
                           {item.cta}
@@ -358,6 +391,10 @@ export default function KepatuhanPage() {
                 Pemeriksaan dihitung ulang dari jurnal posted setiap kali halaman dibuka atau setelah perubahan. Data
                 demo ilustratif — bukan laporan resmi dan bukan nasihat pajak.
               </p>
+            </div>
+          ) : tab === "catatan" ? (
+            <div className="mt-4">
+              <DisclosureRegister closed={Boolean(closed)} focusId={focusId} />
             </div>
           ) : tab === "kebijakan" ? (
             <div className="mt-4">
