@@ -79,7 +79,7 @@ export function Button({
   return (
     <ShadcnButton
       type="button"
-      variant="ghost"
+      variant="plain"
       size="sm"
       disabled={disabled ?? loading}
       className={buttonStyles(variant, size, className)}
