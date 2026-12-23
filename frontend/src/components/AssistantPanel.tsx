@@ -5,13 +5,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon } from "@/components/icons";
 import AskThread from "@/components/AskThread";
+import AssistantAvatar from "@/components/AssistantAvatar";
 import { JournalDrawer } from "@/components/JournalDetail";
 import { useAssistant } from "@/components/AssistantProvider";
 import { contextLabelForContext, railVisibleForPath, suggestionsForContext } from "@/lib/assistant";
+import { Marker, MarkerContent, MarkerIcon } from "@/components/shadcn/marker";
+import { Button } from "@/components/shadcn/button";
 import { cx } from "@/components/ui";
 
-const ICON_BUTTON =
-  "flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line bg-card text-ink-soft transition-colors hover:bg-paper active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45";
+const HEADER_BUTTON =
+  "w-9 rounded-lg border-line bg-card px-0 text-ink-soft shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(13,33,55,0.06)] hover:border-forest/40 hover:bg-[#fbfcfd]";
 
 /**
  * The global "Tanya buku" assistant surface.
@@ -52,17 +55,18 @@ export default function AssistantPanel() {
     // routes (hidden on /ask, where the full-page thread is already visible).
     if (!railVisibleForPath(pathname)) return null;
     return (
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="lg"
         aria-label="Buka Tanya buku"
         aria-controls="assistant-panel"
         aria-expanded={false}
         title="Tanya buku (⌘J)"
         onClick={openPanel}
-        className="fixed inset-y-0 right-0 z-30 hidden w-11 cursor-pointer flex-col items-center gap-3 border-l border-line-strong bg-card pt-5 text-ink-soft transition-colors hover:bg-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-forest/35 md:flex"
+        className="fixed inset-y-0 right-0 z-30 hidden h-auto w-11 cursor-pointer flex-col items-center gap-3 rounded-none border-y-0 border-r-0 border-l border-line-strong bg-card px-0 pt-5 text-ink-soft transition-colors hover:bg-paper focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-forest/35 active:translate-y-0 md:flex"
       >
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-forest text-lime">
-          <Icon name="book" className="h-4 w-4" />
+          <Icon name="book" className="size-4" />
         </span>
         <span className="shrink-0 text-[11.5px] font-medium leading-none tracking-[0.01em] [writing-mode:vertical-rl]">
           Tanya buku
@@ -72,7 +76,7 @@ export default function AssistantPanel() {
             ⌘J
           </kbd>
         </span>
-      </button>
+      </Button>
     );
   }
 
@@ -103,61 +107,68 @@ export default function AssistantPanel() {
         )}
       >
         <header className="flex items-center gap-2.5 border-b border-line px-4 py-3">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-forest text-lime">
-            <Icon name="book" className="h-4 w-4" />
-          </span>
+          <AssistantAvatar />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13.5px] font-semibold leading-tight text-ink">Asisten buku besar</p>
-            <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-muted">
-              <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-mint-ink" />
-              <span className="truncate">Terhubung ke jurnal yang sudah diposting</span>
-            </p>
+            <Marker className="mt-0.5 min-h-0 gap-1.5 text-[11.5px] text-muted">
+              <MarkerIcon className="h-3 w-3">
+                <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-mint-ink" />
+              </MarkerIcon>
+              <MarkerContent className="truncate">Terhubung ke jurnal yang sudah diposting</MarkerContent>
+            </Marker>
           </div>
           {hasUserMessages ? (
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="lg"
               aria-label="Percakapan baru"
               title="Percakapan baru"
               onClick={reset}
               disabled={sending}
-              className={ICON_BUTTON}
+              className={HEADER_BUTTON}
             >
-              <Icon name="refresh" className="h-4 w-4" />
-            </button>
+              <Icon name="refresh" className="size-4" />
+            </Button>
           ) : null}
-          <Link
-            href="/ask"
-            onClick={closePanel}
+          <Button
+            asChild
+            variant="outline"
+            size="lg"
             aria-label="Buka halaman penuh"
             title="Buka halaman penuh"
-            className={cx(ICON_BUTTON, "hidden sm:flex")}
+            className={cx(HEADER_BUTTON, "hidden sm:inline-flex")}
           >
-            <Icon name="arrow-up-right" className="h-4 w-4" />
-          </Link>
-          <button
-            type="button"
+            <Link href="/ask" onClick={closePanel}>
+              <Icon name="arrow-up-right" className="size-4" />
+            </Link>
+          </Button>
+          <Button
+            variant="outline"
+            size="lg"
             aria-label="Tutup Tanya buku"
             title="Ciutkan ke tab kanan (⌘J)"
             onClick={closePanel}
-            className={ICON_BUTTON}
+            className={HEADER_BUTTON}
           >
-            <Icon name="chevron-right" className="hidden h-4 w-4 md:block" />
-            <Icon name="x" className="h-4 w-4 md:hidden" />
-          </button>
+            <Icon name="chevron-right" className="hidden size-4 md:block" />
+            <Icon name="x" className="size-4 md:hidden" />
+          </Button>
         </header>
 
         {/* Context strip */}
-        <div className="flex items-center justify-between gap-2 border-b border-line bg-paper/45 px-4 py-2 text-[11px] text-muted">
+        <Marker className="min-h-0 w-full justify-between gap-2 border-b border-line bg-paper/45 px-4 py-2 text-[11px] text-muted">
           <span className="flex min-w-0 items-center gap-1.5">
-            <Icon name="lock" className="h-3 w-3 shrink-0" />
-            <span className="truncate">
+            <MarkerIcon className="h-3 w-3">
+              <Icon name="lock" className="size-3 shrink-0" />
+            </MarkerIcon>
+            <MarkerContent className="truncate">
               Konteks: <span className="font-medium text-ink-soft">{contextLabel}</span>
-            </span>
+            </MarkerContent>
           </span>
           <kbd className="hidden shrink-0 rounded-[4px] border border-line-strong bg-card px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted sm:inline-block">
             ⌘J
           </kbd>
-        </div>
+        </Marker>
 
         <AskThread
           messages={messages}
