@@ -1,0 +1,203 @@
+# Kenshi — design notes
+
+Working design system behind the Kenshi UI prototype: *why* things look the way they do, and how to extend them
+without breaking the whole.
+
+## 1. Design intent
+
+Kenshi is bookkeeping software for a warung, a coffee roaster, a small distributor — people who are careful with
+money and tired of tools that feel either like a 2009 ERP or like a crypto dashboard. The interface must feel like a
+**reliable banking back office**, not a generic AI product page:
+
+1. **Institutional and calm.** Cool bank-paper canvas, white cards, navy structure, a single brass accent and
+   muted semantic status tones. The loudest thing on the page is the number that matters, never a gradient, glow
+   or decorative illustration.
+2. **Ledger first, chat second.** Navigation, tables and journals carry the product. AI is present where it helps
+   (drafts, confidence, cited answers) but is labelled in plain Bahasa Indonesia instead of sparkle icons, chat
+   bubbles everywhere, or "magic" copy.
+3. **Explainable by construction.** Every draft shows *why* (classification reason), *from where* (quoted raw lines
+   with filenames), *how sure* (confidence ring/percent) and *what it will do* (debit/credit lines plus both rule
+   checks). Trust is part of the layout, not a dialog you have to open.
+4. **Tactile, not animated for show.** Buttons press down 1px with an inset shadow; segmented switches have a
+   rubbery thumb; a destructive commit is **press-and-hold** or **slide-to-confirm**; the agent's four steps carry
+   real status marks. Motion is short, reduced-motion aware and communicates state.
+
+Copy is **Bahasa Indonesia** throughout (English technical docs). Voice: short, factual, concrete — "Tidak ada
+jurnal yang masuk buku besar tanpa persetujuan", not "Supercharge your workflow".
+
+## 2. Visual language
+
+### Tokens (`src/app/globals.css`, `@theme inline`)
+
+Legacy token names are kept so existing call-sites re-skin cleanly: `forest` is now the **bank navy**, `lime` is
+the **brass accent**.
+
+| Token | Value | Used for |
+|---|---|---|
+| `paper` / `paper-deep` | `#f1f3f2` / `#e3e8e7` | Cool grey canvas, control tracks, quiet insets |
+| `card` | `#ffffff` | Surfaces, modals, drawers, inputs |
+| `ink` / `ink-soft` | `#0d2137` / `#2b4055` | Primary / secondary text |
+| `muted` | `#56677a` | Metadata, captions |
+| `line` / `line-strong` | `#dde3e8` / `#bcc8d2` | Hairlines, table rules, control outlines |
+| `forest` / `forest-deep` / `forest-soft` | `#0f2c46` / `#081c2f` / `#1e4767` | Sidebar, primary actions, the account panel |
+| `lime` / `lime-soft` | `#c9a44c` / `#f6edd9` | Brass accent: brand mark, active indicator, one "good news" highlight |
+| `mint`, `amber`, `rust`, `clay`, `sky`, `violet` (+ `-soft`, `-ink`, `-line`) | e.g. `amber #b3701a` | Semantic badge tones: success / waiting / rejected / reversed / document / AI-derived |
+
+Semantic tones always go through `toneBadge`, `toneDot` and `toneSoftBg` in `src/lib/labels.ts`; never hand-pick
+a colour for a status.
+
+Radii are deliberately restrained: `--radius-md` 6px, `--radius-lg` 8px, `--radius-xl/2xl` 10px, `--radius-3xl`
+12px. Work surfaces use **8–10px corners**, controls 8px; nothing is a pill except tiny status dots.
+
+### Type scale
+
+- **Display and UI:** `Geist` 400–600 everywhere; there is no separate serif face. `font-display` is an alias that
+  adds weight/tight tracking, used on figures and legacy display spots.
+- Page title `24px → 27px` semibold; section titles `15px`; body `12.5–13.5px`; metadata `11–12px`; buttons `13px`.
+- **Mono:** `Geist Mono` for IDs, column headings, timestamps, JSON, field hints and tabular figures. Headings are
+  sentence case with no wide tracking; table headers are small (`10px`), uppercase and `0.08em` tracked.
+- All money uses `font-variant-numeric: tabular-nums` (`.tnum`). Negative money uses `−` from `formatIDR`, never a
+  hyphen; percentages use Indonesian decimal comma with no space (`80,8%`).
+
+### Shape and depth
+
+- Cards: `rounded-lg`/`rounded-2xl` (8–10px), 1px cool-grey border, `rgba(13,33,55,0.04)` shadow. No lime glow.
+- Inputs: 8px radius, strong border, `inset 0 1px 2px rgba(13,33,55,0.05)` pressed-in feel, focus ring `forest/15`.
+- Buttons: 8px radius, 1px border, inset top highlight, `active:translate-y-px` and pressed shadow; sizes 32/36/44px.
+- Dark surfaces (sidebar, account panel, roadmap "Akuntansi" card) use `forest-deep` with white/65+ body copy.
+
+### Iconography
+
+38 hand-written inline SVG icons (`src/components/icons.tsx`, 24×24 grid, 1.7 stroke, round caps). No icon font, no
+emoji in the interface. The AI assistant is marked by a square **K** monogram rather than a sparkles glyph.
+
+## 3. React Bits components (tactile layer)
+
+Six components from [React Bits](https://reactbits.dev) (vendored under `src/components/reactbits/`, license notes
+there) provide physical-feeling micro-interactions while staying inside the ledger palette:
+
+| Component | Where | Interaction |
+|---|---|---|
+| `CountUp` via `CountStat` | AI Box: stat tiles (Siap diproses / Menunggu Anda) and agent result tiles | Integer counters count up on mount, then settle on the exact number by wall clock even in headless/reduced-motion contexts |
+| `CountMoney` | Ringkasan: balance hero, revenue, COGS, net profit | Renders the exact `formatIDR` string on first paint — rupiah never animates through wrong intermediate figures |
+| `RubberSegment` | AI Box intake mode | Rubber-band thumb switches "Unggah file" ↔ "Tempel teks" |
+| `StatusMark` | AI Box agent steps | Animated pending/run/done/fail marks with localized screen-reader text |
+| `HoldButton` | Persetujuan reverse modal | Press and hold ~1.1s to confirm a journal reversal; releasing or blurring cancels |
+| `SlideCommit` | Pengaturan reset modal | Slide handle to the end to confirm resetting the demo; shows success state before reload |
+| `FoldSend` | Tanya composer | Paper-plane send button folds, takes off on success, offers retry on failure |
+
+Colours, radii and sizes are passed at the call site to match the banking tokens. Only three additive props were
+added for Indonesian accessibility copy (`HoldButton.hint`, `StatusMark.texts`, `FoldSend.failedLabel`); vendored
+files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
+
+## 4. Layout and responsive behaviour
+
+- **Desktop (≥ 768px):** fixed 264px `forest-deep` sidebar — brand, workspace card ("Mode demo · data fiktif"),
+  ⌘K search trigger, six primary pages with counts, two "Segera hadir" roadmap links, live agent-status card,
+  settings + profile. Main column: `max-w-[1280px]`, `px-4 → 36px`, 12-column grid, gap 16px.
+- **Sidebar breakpoint is `md` (768px)**; content grids stay 1–2 columns until `xl` (1280). Two-pane Review cards
+  use `lg`. Big figures never overflow: amounts are `20–36px` sans tabular figures.
+- **Mobile (< 768px):** sticky top bar (logo, DEMO chip, search → command palette, settings) plus six-tab bottom
+  bar with a 2px active bar and amber pending badge; `main` reserves `pb-28` for it. Verified at 390px.
+- Tables live in `overflow-x-auto` wrappers with a sensible `min-w` (trial balance 820px); numeric columns are
+  right-aligned, tabular and `whitespace-nowrap`. Ledger/log rows are CSS grids with fixed time/actor columns so
+  values line up across days.
+
+## 5. Components (`src/components/ui.tsx`)
+
+- **Button** — `primary` navy, `accent` brass, `secondary` white card, `outline`, `ghost`, `danger` rust; `sm` 32px,
+  `md` 36px, `lg` 44px; square-ish 8px radius; `buttonStyles()` for links.
+- **Card**, **Kicker** (small mono label, sentence case), **SectionTitle** (`h2`, 15px semibold, optional aside),
+  **Badge** (tone + dot/icon), **ConfidenceTag** (≥90% mint, ≥75% amber, else rust), **ConfidenceRing** (SVG arc
+  with darker AA-safe numerals), **IconTile**, **PageHeader** (`h1` + plain description; the deprecated `kicker`
+  prop is ignored), **Segmented** (underline tabs with count chips — used for review tabs, audit actors, ledger
+  tabs; the AI Box mode switch uses `RubberSegment`), **Modal / Drawer** (role dialog, ESC/backdrop close, sticky
+  footer), **Toast** (role status, auto-dismiss 4.6s), **Skeleton**, **EmptyState**, **ErrorBox**.
+- **Charts** (`src/components/charts.tsx`) — `Sparkline`, `MonthlyBarsChart` (pure CSS/SVG columns, zero measuring
+  observers so it renders in prerender/SSR), and a residual `DonutChart` (no page currently uses it). Ledger expense
+  composition is a horizontal **stacked bar** + list, not a donut.
+
+## 6. Screen decisions worth preserving
+
+- **Ringkasan:** plain title "Ringkasan" with factual subtitle, amber queue alert, then a 12-column dashboard:
+  navy account panel (BCA ·•••• 4821, saldo kas & bank as exact `formatIDR`, brass sparkline, monthly profit line), a
+  four-cell period summary strip (Penjualan / HPP / Laba bersih / Margin kotor with delta arrows), premium chart
+  and compact P&L table, then "Menanti keputusan Anda" (confidence tags, amounts, total waiting footer) beside
+  activity log, plus quick questions. Closed-month logic compares against the last closed month; the running month
+  is flagged `berjalan`.
+- **AI Box:** two columns — intake (file dropzone or paste editor with three sample chips) and agent (two stat
+  tiles, four step rows with `StatusMark`, run button, mint result panel). Documents open a drawer with parsed rows
+  and `raw` quotes. Table headers are numbered columns; statuses: Belum diproses / Cocok / Dokumen / Bank.
+- **Persetujuan:** header "Persetujuan" with one factual sentence explaining the approval + 24h reversal rule, a
+  compact rules bar ("Otomatis jika nominal ≤ Rp… dan keyakinan ≥ 90%", "Ubah aturan", pending count & total,
+  reversible count), underline tabs, then draft cards in two panes: evidence (ID chip, date, reasoning box labelled
+  "Dasar klasifikasi", proposed lines, source quotes) and decision rail (ring, amount, two threshold checks, why,
+  primary/secondary buttons). Reject opens a modal with reason chips + textarea; reverse opens a modal with
+  append-only explanation, amount + countdown tiles and a press-and-hold **HoldButton**. Rejected and reversed
+  tabs render compact history rows with reversal links and reverse buttons.
+- **Buku besar:** title + plain subtitle, underline tabs (Laba rugi / Neraca saldo / Buku besar / PPN) with a
+  caption line. P&L: chart card (legend, net profit badge, three totals) + composition card (stacked bar, total,
+  six expense rows with amount & percent) + monthly table (columns, latest row highlighted, running month badge).
+  Trial balance: balanced banner + grouped sticky-thead table. Ledger: search box, account filter, export CSV,
+  row drawer. PPN: three metric cards (Keluaran / Masukan / Posisi) or an explanatory empty state with steps.
+- **Tanya buku:** chat card with K monogram header and status dot, message bubbles (user navy, assistant white
+  with intent badge), source chips opening the journal drawer, composer with `FoldSend` paper-plane button and
+  Enter/Shift+Enter behaviour. Right rail: **Cakupan data** (documents / posted journals / pending drafts plus
+  three "what counts" rules) and **Cara Kenshi menjawab** (numbered, cited, no invented numbers). Deep link
+  `?q=` asks immediately.
+- **Jejak audit:** underline actor tabs + search, grouped day cards where each day is a **log table**: time column,
+  actor column, event badge + summary + `action · entity/id` meta, chevron; clicking opens a modal with summary,
+  four metadata tiles and a dark JSON block. Default 60 events with a "Tampilkan 60 lagi" footer.
+- **Pengaturan:** profile card (K tile, identity rows, data-source badge), shared `ApprovalRulesForm` (limit field
+  + presets, confidence slider, live-before/after preview), chart of accounts grouped by type with PPN tags, demo
+  data card with reset button → confirmation modal using **SlideCommit** ("Geser untuk reset") and explicit
+  replacement counts.
+- **Peta jalan:** navy "Akuntansi · Fase 01" card listing shipped features; two white "Segera hadir" cards for
+  Penggajian (BPJS, PPh 21 TER) and Persediaan (FIFO/avg, opname) with interest buttons; closing card states the
+  two product invariants (no number without a source; no change without approval).
+- **404 / error:** plain language ("Halaman ini tidak ada di buku besar."), no emoji or serif hero.
+
+## 7. Motion and feedback
+
+- Hover/active feedback is tactile: 1px press travel, inset pressed shadows on buttons; rows/links hover with a
+  subtle paper tint; no hover translation tricks on text.
+- No page-load stagger carousels; surfaces settle with a quiet fade (`fade-in 0.16s`); drawers slide in; modals
+  fade/scale minimally. `prefers-reduced-motion: reduce` collapses durations.
+- Agent run: four status marks cycle pending → running → done; result panel summarises drafted/pending/matched.
+- Ask answers reveal word-by-word with CSS animation; full text is in the DOM immediately.
+- Hold/Slide/Fold components cancel or recover safely: blur/visibility change cancels a hold, slide springs back
+  when released early, failed send offers retry. Toasts reflect data changes via a `kenshi:data-changed` event.
+- `CountStat` settles by wall clock so screenshots/headless always show the final integer; `CountMoney` never
+  shows anything but the final Rupiah figure.
+
+## 8. Accessibility & content
+
+- Contrast checked with the WCAG formula across tones; sidebar microcopy bumped from white/45→60 and labels from
+  white/35→50+; confidence-ring numerals use dark inks (`#74490d`, `#7f1d13`, `#0c5741`) on their light tracks.
+- In-browser scan across all eight screens at 1440 and 390: **zero unnamed interactive controls**, exactly one `h1`
+  per page, zero horizontal page overflow, no text clipped by `overflow-hidden`.
+- Inputs and icon-only controls have `aria-label`s or labels; tabs use `role="tab"` + `aria-selected`; nav links
+  use `aria-current="page"`; modals/drawers use `role="dialog"` + `aria-modal`; charts expose `role="img"` + an
+  Indonesian label; toasts and React Bits status regions use `role="status"`.
+- Keyboard: ESC closes modal/drawer/palette; palette supports ↑↓/Enter/ESC; dropzone responds to Enter/Space;
+  `HoldButton` also supports Space/Enter hold (keyup confirms after the hold threshold); `SlideCommit` is a slider
+  with arrow-key control; `FoldSend` is a native button with `aria-busy` while working.
+- Formatting: `formatIDR` → `Rp46.555.000` (`−Rp…`), `formatPct(0.808)` → `80,8%`, dates → `30 Nov 2026`,
+  timestamps → `23 Des 2026, 02.37 WIB` (Asia/Jakarta); IDs are mono (`JR-0071`, `DOC-0022`, `INV-BBG-1142`).
+- Client clock reads "now" only through `useClientNow / useJakartaMonth / useTodayLabel` so production prerenders
+  without freezing a date.
+
+## 9. Extending safely
+
+- New API call? Add the route to `src/lib/mock/engine.ts` + a typed helper in `src/lib/api.ts`, then use `useApi`
+  or `sendJSON` + `notifyDataChanged()`. Keep mock and Go API shapes identical.
+- New screen? Add it to `src/lib/nav.ts`; sidebar, mobile bar and command palette pick it up automatically.
+- New tone/status? Add to `Tone` and the lookup maps in `src/lib/labels.ts`; no inline hex outside chart series.
+- New chart? Prefer CSS/SVG without size observers (see `MonthlyBarsChart`); use viewBox + percentages for geometry.
+- New tactile interaction? Reuse the vendored React Bits set first; keep copy Indonesian and test reduced motion.
+
+### Ideas not built yet
+
+Approve-all-above-threshold bulk action with undo snackbar; column sorting in the ledger; month-over-month overlay
+chart; saved Ask threads; keyboard shortcuts in Review (A / R); real file preview (PDF/image); English UI toggle;
+dark theme; e-mail/WA sharing of monthly reports.

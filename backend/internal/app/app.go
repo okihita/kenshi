@@ -1,0 +1,270 @@
+// Package app wires the agent and ledger to storage: ingestion, the agent
+// run, approval/rejection, posting, the 24-hour undo, reports and the demo
+// seed. All money is integer rupiah; posted ledger lines are append-only.
+package app
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"kenshi/internal/agent"
+	"kenshi/internal/ledger"
+	"kenshi/internal/store"
+)
+
+const (
+	// DefaultCompanyName is used until the demo seed (or a settings call) names it.
+	DefaultCompanyName        = "Perusahaan Saya"
+	DefaultApprovalLimit      = int64(1_000_000)
+	DefaultAutoPostConfidence = 0.90
+	DefaultUndoWindow         = 24 * time.Hour
+	DefaultMatchWindowDays    = 7
+)
+
+var (
+	ErrNotFound      = errors.New("data tidak ditemukan")
+	ErrInvalid       = errors.New("permintaan tidak valid")
+	ErrConflict      = errors.New("operasi tidak diizinkan untuk status data ini")
+	ErrUndoExpired   = errors.New("batas waktu pembatalan 24 jam sudah lewat")
+	ErrAlreadySeeded = errors.New("basis data sudah berisi data; seed dilewati")
+)
+
+// App is the service layer. One instance per process; the store uses a single
+// SQLite connection, and mu serialises mutating operations.
+type App struct {
+	db         *sql.DB
+	llm        *agent.LLM
+	now        func() time.Time
+	undoWindow time.Duration
+	mu         sync.Mutex
+}
+
+// Option configures Open.
+type Option func(*App)
+
+// WithLLM enables the optional LLM categoriser.
+func WithLLM(l *agent.LLM) Option { return func(a *App) { a.llm = l } }
+
+// WithClock injects a deterministic clock (tests).
+func WithClock(now func() time.Time) Option {
+	return func(a *App) {
+		if now != nil {
+			a.now = now
+		}
+	}
+}
+
+// WithUndoWindow changes the reversal window (tests).
+func WithUndoWindow(d time.Duration) Option {
+	return func(a *App) {
+		if d > 0 {
+			a.undoWindow = d
+		}
+	}
+}
+
+// Open opens the database, applies the schema and bootstraps the company row
+// and chart of accounts.
+func Open(dbPath string, opts ...Option) (*App, error) {
+	if strings.TrimSpace(dbPath) == "" {
+		dbPath = store.DefaultDBPath
+	}
+	if !strings.HasPrefix(dbPath, "file:") {
+		if dir := filepath.Dir(dbPath); dir != "" && dir != "." {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return nil, fmt.Errorf("siapkan direktori db: %w", err)
+			}
+		}
+	}
+	db, err := store.Open(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	a := &App{db: db, now: time.Now, undoWindow: DefaultUndoWindow}
+	for _, opt := range opts {
+		opt(a)
+	}
+	if err := a.bootstrap(context.Background()); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return a, nil
+}
+
+// Close releases the database.
+func (a *App) Close() error { return a.db.Close() }
+
+// DB exposes the underlying handle for tests.
+func (a *App) DB() *sql.DB { return a.db }
+
+func (a *App) bootstrap(ctx context.Context) error {
+	now := a.now().UTC().Format(time.RFC3339)
+	if _, err := a.db.ExecContext(ctx,
+		`INSERT OR IGNORE INTO company (id, name, currency, approval_limit, auto_post_confidence, created_at) VALUES (1, ?, 'IDR', ?, ?, ?)`,
+		DefaultCompanyName, DefaultApprovalLimit, DefaultAutoPostConfidence, now); err != nil {
+		return fmt.Errorf("bootstrap company: %w", err)
+	}
+	for _, acc := range ledger.Accounts() {
+		if _, err := a.db.ExecContext(ctx, `INSERT OR IGNORE INTO accounts (code, name, type) VALUES (?, ?, ?)`,
+			acc.Code, acc.Name, acc.Type); err != nil {
+			return fmt.Errorf("bootstrap akun %s: %w", acc.Code, err)
+		}
+	}
+	return nil
+}
+
+func (a *App) nowISO() string { return a.now().UTC().Format(time.RFC3339) }
+
+// execer is satisfied by both *sql.DB and *sql.Tx.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func audit(ctx context.Context, q execer, at, actor, action, entity, entityID, summary string, detail any) error {
+	dj := "{}"
+	if detail != nil {
+		if b, err := json.Marshal(detail); err == nil {
+			dj = string(b)
+		}
+	}
+	_, err := q.ExecContext(ctx,
+		`INSERT INTO audit_events (at, actor, action, entity, entity_id, summary, detail) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		at, actor, action, entity, entityID, summary, dj)
+	if err != nil {
+		return fmt.Errorf("tulis audit: %w", err)
+	}
+	return nil
+}
+
+func rollback(tx *sql.Tx) {
+	if tx != nil {
+		_ = tx.Rollback()
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Company & settings
+// ---------------------------------------------------------------------------
+
+const companyCols = `name, currency, approval_limit, auto_post_confidence, created_at`
+
+func scanCompany(sc interface{ Scan(...any) error }) (Company, error) {
+	var c Company
+	err := sc.Scan(&c.Name, &c.Currency, &c.ApprovalLimit, &c.AutoPostConfidence, &c.CreatedAt)
+	return c, err
+}
+
+// GetCompany returns the single company profile and its settings.
+func (a *App) GetCompany(ctx context.Context) (Company, error) {
+	c, err := scanCompany(a.db.QueryRowContext(ctx, `SELECT `+companyCols+` FROM company WHERE id = 1`))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Company{}, ErrNotFound
+	}
+	if err != nil {
+		return Company{}, err
+	}
+	return c, nil
+}
+
+// UpdateSettings changes the auto-post approval limit and confidence threshold.
+func (a *App) UpdateSettings(ctx context.Context, limit int64, conf float64) (Company, error) {
+	if limit < 0 {
+		return Company{}, fmt.Errorf("%w: batas persetujuan tidak boleh negatif", ErrInvalid)
+	}
+	if conf < 0 || conf > 1 {
+		return Company{}, fmt.Errorf("%w: ambang keyakinan harus di antara 0 dan 1", ErrInvalid)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	now := a.nowISO()
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Company{}, err
+	}
+	defer rollback(tx)
+	if _, err := tx.ExecContext(ctx, `UPDATE company SET approval_limit = ?, auto_post_confidence = ? WHERE id = 1`, limit, conf); err != nil {
+		return Company{}, err
+	}
+	summary := fmt.Sprintf("Batas persetujuan menjadi %s; ambang keyakinan %.0f%%", FormatIDR(limit), conf*100)
+	if err := audit(ctx, tx, now, "user", "settings.updated", "company", "1", summary, map[string]any{
+		"approval_limit": limit, "auto_post_confidence": conf,
+	}); err != nil {
+		return Company{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Company{}, err
+	}
+	return a.GetCompany(ctx)
+}
+
+// Accounts lists the chart of accounts from the database.
+func (a *App) Accounts(ctx context.Context) ([]ledger.Account, error) {
+	rows, err := a.db.QueryContext(ctx, `SELECT code, name, type FROM accounts ORDER BY code`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ledger.Account
+	for rows.Next() {
+		var acc ledger.Account
+		if err := rows.Scan(&acc.Code, &acc.Name, &acc.Type); err != nil {
+			return nil, err
+		}
+		out = append(out, acc)
+	}
+	return out, rows.Err()
+}
+
+// ---------------------------------------------------------------------------
+// Formatting helpers (used in audit summaries and answers)
+// ---------------------------------------------------------------------------
+
+// FormatIDR renders integer rupiah as "Rp9.360.000" (negative: "-Rp9.360.000").
+func FormatIDR(n int64) string {
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	s := strconv.FormatInt(n, 10)
+	var b strings.Builder
+	first := len(s) % 3
+	if first == 0 {
+		first = 3
+	}
+	b.WriteString(s[:first])
+	for i := first; i < len(s); i += 3 {
+		b.WriteByte('.')
+		b.WriteString(s[i : i+3])
+	}
+	if neg {
+		return "-Rp" + b.String()
+	}
+	return "Rp" + b.String()
+}
+
+// FormatPct renders a ratio (0.849) as "84,9%".
+func FormatPct(v float64) string {
+	return strings.Replace(strconv.FormatFloat(v*100, 'f', 1, 64), ".", ",", 1) + "%"
+}
+
+// MonthLabel converts "2026-10" into "Okt 2026".
+func MonthLabel(month string) string {
+	t, err := time.Parse("2006-01", month)
+	if err != nil {
+		return month
+	}
+	names := []string{"Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"}
+	return names[int(t.Month())-1] + " " + strconv.Itoa(t.Year())
+}

@@ -1,0 +1,257 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Icon } from "./icons";
+import { cx } from "./ui";
+import CommandPalette from "./CommandPalette";
+import { useApi } from "@/lib/hooks";
+import { formatIDR } from "@/lib/format";
+import { NAV_ITEMS, SETTINGS_ITEM, isActivePath } from "@/lib/nav";
+import type { Overview } from "@/lib/api";
+
+const MOBILE_SHORT: Record<string, string> = {
+  "/": "Ringkas",
+  "/box": "AI Box",
+  "/review": "Tinjau",
+  "/ledger": "Buku",
+  "/ask": "Tanya",
+  "/audit": "Audit",
+};
+
+export default function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const { data: overview } = useApi<Overview>("/api/overview");
+  const pending = overview?.pending_count ?? 0;
+  const company = overview?.company;
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <div className="min-h-screen">
+      {/* ------------------------------------------------- Desktop sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[264px] flex-col overflow-y-auto border-r border-white/[0.07] bg-forest-deep text-paper md:flex">
+        <div className="flex min-h-full flex-col px-3 pb-4 pt-5">
+          <Link href="/" className="group flex items-center gap-2.5 px-2">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-lime text-[17px] font-semibold leading-none text-[#1c1506] shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_1px_2px_rgba(0,0,0,0.35)] transition-colors group-hover:bg-[#d3ad5b]">
+              K
+            </span>
+            <span className="flex flex-col">
+              <span className="text-[17px] font-semibold leading-tight tracking-[-0.01em] text-white">Kenshi</span>
+              <span className="mt-0.5 text-[11px] leading-none text-white/60">Buku besar AI</span>
+            </span>
+          </Link>
+
+          {/* Workspace */}
+          <div className="mt-5 border-y border-white/10 px-2 py-3">
+            <p className="text-[10.5px] font-medium text-white/55">Ruang kerja</p>
+            <p className="mt-1 truncate text-[12.5px] font-medium text-white">
+              {company?.name ?? "CV Kopi Lereng Merbabu"}
+            </p>
+            <p className="mt-1 flex items-center gap-1.5 text-[11px] text-white/65">
+              <span className="h-1.5 w-1.5 rounded-full bg-lime" />
+              Mode demo · data fiktif
+            </p>
+          </div>
+
+          {/* Command shortcut */}
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="mt-3 flex h-9 cursor-pointer items-center gap-2.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-left text-[12.5px] text-white/60 transition-colors hover:bg-white/[0.08] hover:text-white active:translate-y-px"
+          >
+            <Icon name="search" className="h-[15px] w-[15px]" />
+            <span className="flex-1">Cari atau lompat ke…</span>
+            <kbd className="rounded-[4px] border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] leading-none text-white/60">
+              ⌘K
+            </kbd>
+          </button>
+
+          {/* Main nav */}
+          <nav className="mt-5 flex flex-col gap-0.5" aria-label="Navigasi utama">
+            {NAV_ITEMS.map((item) => {
+              const active = isActivePath(pathname, item.href);
+              const badge = item.href === "/review" && pending > 0 ? pending : null;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cx(
+                    "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors active:translate-y-px",
+                    active ? "bg-white/[0.09] text-white" : "text-white/60 hover:bg-white/[0.05] hover:text-white",
+                  )}
+                >
+                  <Icon
+                    name={item.icon}
+                    className={cx("h-4 w-4", active ? "text-lime" : "text-white/65")}
+                  />
+                  <span className="flex-1">{item.label}</span>
+                  {badge ? (
+                    <span className="flex h-5 min-w-5 items-center justify-center rounded-[5px] bg-lime px-1.5 font-mono text-[10.5px] font-semibold text-[#1c1506]">
+                      {badge}
+                    </span>
+                  ) : null}
+                </Link>
+              );
+            })}
+          </nav>
+
+          {/* Coming soon */}
+          <p className="mb-1.5 mt-6 px-2.5 text-[10.5px] font-medium text-white/65">Segera hadir</p>
+          <Link
+            href="/roadmap"
+            className="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[12.5px] text-white/65 transition-colors hover:bg-white/[0.05] hover:text-white/80 active:translate-y-px"
+          >
+            <Icon name="wallet" className="h-4 w-4" />
+            <span className="flex-1">Penggajian</span>
+            <span className="rounded-[4px] border border-white/10 px-1 py-px font-mono text-[9px] uppercase tracking-wide text-white/55">
+              Soon
+            </span>
+          </Link>
+          <Link
+            href="/roadmap"
+            className="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[12.5px] text-white/65 transition-colors hover:bg-white/[0.05] hover:text-white/80 active:translate-y-px"
+          >
+            <Icon name="layers" className="h-4 w-4" />
+            <span className="flex-1">Persediaan</span>
+            <span className="rounded-[4px] border border-white/10 px-1 py-px font-mono text-[9px] uppercase tracking-wide text-white/55">
+              Soon
+            </span>
+          </Link>
+
+          <div className="flex-1" />
+
+          {/* Agent status */}
+          <div className="mt-6 border-t border-white/10 px-2.5 pt-3">
+            <div className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#6fd0a8]" />
+              <span className="text-[12px] font-medium text-white">Agen siap</span>
+              <span className="ml-auto font-mono text-[10px] text-white/65">mode aturan</span>
+            </div>
+            <p className="mt-1.5 text-[11px] leading-relaxed text-white/60">
+              Otomatis ≤ {company ? formatIDR(company.approval_limit) : "Rp1.000.000"} · keyakinan ≥{" "}
+              {company ? Math.round(company.auto_post_confidence * 100) : 90}%. Keputusan tetap di Anda.
+            </p>
+          </div>
+
+          {/* Settings + profile */}
+          <div className="mt-4 border-t border-white/10 pt-2">
+            <Link
+              href={SETTINGS_ITEM.href}
+              className={cx(
+                "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[12.5px] transition-colors active:translate-y-px",
+                isActivePath(pathname, SETTINGS_ITEM.href)
+                  ? "bg-white/[0.09] text-white"
+                  : "text-white/55 hover:bg-white/[0.05] hover:text-white",
+              )}
+            >
+              <Icon name="settings" className="h-4 w-4" />
+              <span className="flex-1">Pengaturan</span>
+              <Icon name="chevron-right" className="h-3.5 w-3.5 text-white/40" />
+            </Link>
+            <div className="mt-1 flex items-center gap-2.5 px-2.5 py-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-md border border-white/15 bg-white/[0.06] font-mono text-[11px] text-white/80">
+                P
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-[12px] font-medium text-white/90">Pemilik</p>
+                <p className="truncate text-[11px] text-white/60">{company?.name ?? "CV Kopi Lereng Merbabu"}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* --------------------------------------------------- Mobile top bar */}
+      <div className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-card px-4 md:hidden">
+        <Link href="/" className="flex items-center gap-2">
+          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-forest text-[15px] font-semibold leading-none text-lime">
+            K
+          </span>
+          <span className="text-[16px] font-semibold tracking-[-0.01em] text-ink">Kenshi</span>
+          <span className="rounded-[4px] border border-line bg-paper px-1.5 py-px font-mono text-[9px] font-medium uppercase tracking-wide text-muted">
+            Demo
+          </span>
+        </Link>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            aria-label="Cari atau lompat ke halaman"
+            onClick={() => setPaletteOpen(true)}
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-line bg-card text-ink-soft transition-colors hover:bg-paper active:translate-y-px"
+          >
+            <Icon name="search" className="h-[17px] w-[17px]" />
+          </button>
+          <Link
+            href="/settings"
+            aria-label="Pengaturan"
+            className={cx(
+              "flex h-9 w-9 items-center justify-center rounded-lg border transition-colors active:translate-y-px",
+              isActivePath(pathname, "/settings")
+                ? "border-forest bg-forest text-white"
+                : "border-line bg-card text-ink-soft hover:bg-paper",
+            )}
+          >
+            <Icon name="settings" className="h-[17px] w-[17px]" />
+          </Link>
+        </div>
+      </div>
+
+      {/* ------------------------------------------------------ Main content */}
+      <div className="md:pl-[264px]">
+        <main className="mx-auto w-full min-w-0 max-w-[1280px] px-4 pb-28 pt-5 sm:px-6 sm:pt-7 md:pb-12 lg:px-9 lg:pt-8">
+          {children}
+        </main>
+      </div>
+
+      {/* ----------------------------------------------- Mobile bottom tabs */}
+      <nav
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card pb-[max(6px,env(safe-area-inset-bottom))] md:hidden"
+        aria-label="Navigasi bawah"
+      >
+        <div className="grid grid-cols-6">
+          {NAV_ITEMS.map((item) => {
+            const active = isActivePath(pathname, item.href);
+            const badge = item.href === "/review" && pending > 0 ? pending : null;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={cx(
+                  "relative flex flex-col items-center gap-0.5 px-1 pb-1.5 pt-3 text-[10px] font-medium transition-colors",
+                  active ? "text-forest" : "text-muted",
+                )}
+              >
+                {active ? <span className="absolute top-0 h-[2px] w-6 bg-forest" /> : null}
+                <span className="relative">
+                  <Icon name={item.icon} className="h-[19px] w-[19px]" strokeWidth={active ? 2 : 1.7} />
+                  {badge ? (
+                    <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-amber px-1 font-mono text-[9px] font-semibold leading-none text-white">
+                      {badge}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="max-w-full truncate">{MOBILE_SHORT[item.href] ?? item.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+
+      {paletteOpen ? <CommandPalette onClose={() => setPaletteOpen(false)} /> : null}
+    </div>
+  );
+}
