@@ -265,7 +265,9 @@ width):
 - **Closed rail**: 44 px wide, fixed right edge, shown ≥768 px except `/ask`; content wrapper reserves
   `padding-right: 44px` (`md:pr-11`). At 1280: `1280 − 264 − 80 − 44 = 892` content (card inner 844 ≥ 820);
   at 1440: 1052. Verified by DOM: no document/main overflow and no `overflow-x-auto` table overflowing at
-  1280/1440.
+  1280/1440. The desktop sidebar itself can collapse from 264px to a 64px icon rail (`kenshi.sidebar.collapsed`);
+  the wrapper's `padding-left` follows (264 ↔ 64), so all content-width numbers here are conservative — a
+  collapsed sidebar only widens the content (1280 collapsed + docked panel: main 836px, zero overflow).
 - **Overlay range (768–1279)**: the open panel is a 400 px right drawer with backdrop and reserves no width
   (`xl:pr-[380px]` does not match, `md:pr-11` is off while open); at 1024 the main column keeps 696 px and
   `docOverflow 0`.

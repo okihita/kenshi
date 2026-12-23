@@ -72,7 +72,9 @@ kepatuhan → tanya & audit.**
 | **Transisi SAK EP** | `/transisi` | First-time adoption (or upgrade from SAK EMKM) summary, 3/6 progress, opening equity reconciliation (Seimbang), and six ordered steps — complete active step, reopen completed step while the period is open; all audited. |
 
 **Global UX:** desktop sidebar with workspace card, live pending badge and a **“Pelaporan SAK EP”** group (Laporan
-keuangan, Kepatuhan with blocker badge, Transisi SAK EP). On mobile it becomes a sticky top bar showing the
+keuangan, Kepatuhan with blocker badge, Transisi SAK EP) — it **collapses to a 64px icon rail** from the chevron
+button in its header (persisted; tooltips + `sr-only` labels, badge dots, search icon), shifting the content
+wrapper's left padding from 264px to 64px. On mobile it becomes a sticky top bar showing the
 workspace name plus a six-cell bottom bar — **Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya** — where
 `Lainnya` opens a bottom sheet for Buku besar, Tanya, Jejak audit, Pengaturan and Transisi. The main
 column now fills the screen beside the sidebar (no 1280px cap) and remains responsive down to 390px. **⌘K / Ctrl+K
@@ -314,7 +316,10 @@ What the mock engine really does:
   inside its own wrapper at 1280); it stays open across page navigation, updates the context line, and content
   stays interactive beside it; below 1280 it falls back to a 400px overlay, and at 390 a full-width sheet with
   backdrop; collapsed 44px rail when closed; `⌘J`, palette quick-ask, shared thread with `/ask`, stacked journal
-  drawer and guard refusal all verified.
+  drawer and guard refusal all verified. Sidebar collapse verified by DOM at 1280: 264↔64px with matching
+  `padding-left` 264↔64, icon-rail links 36px with tooltip + `sr-only` labels, badge dots (3 / 2), ⌘K icon
+  button, persisted across reload, and collapsed + docked Tanya leaves main at 836px with zero overflow; at
+  390 the sidebar stays `display:none` and the layout is unchanged.
 - The optional Go backend is untouched and still green: **61 test functions** across five packages
   (`make check` runs both sides). The UI adapter was also smoke-tested against that live API
   (`NEXT_PUBLIC_USE_API=1` + `go run ./cmd/server -seed`) on the original eight routes: they load from real
