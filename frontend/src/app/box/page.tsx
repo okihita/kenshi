@@ -10,10 +10,12 @@ import {
   Drawer,
   EmptyState,
   ErrorBox,
+  Input,
   Kicker,
   PageHeader,
   SectionTitle,
   Skeleton,
+  Textarea,
   buttonStyles,
   cx,
 } from "@/components/ui";
@@ -323,26 +325,26 @@ export default function BoxPage() {
                 <label htmlFor="doc-filename" className="mb-1.5 block text-[11.5px] font-medium text-muted">
                   Nama file
                 </label>
-                <input
+                <Input
                   id="doc-filename"
                   value={filename}
                   onChange={(e) => setFilename(e.target.value)}
                   placeholder="mis. mutasi-bca-des-2026.csv"
-                  className="h-10 w-full rounded-lg border border-line-strong bg-card px-3 font-mono text-[12.5px] text-ink shadow-[inset_0_1px_2px_rgba(13,33,55,0.05)] placeholder:font-sans placeholder:text-muted/60 focus:border-forest/50 focus:outline-none focus:ring-2 focus:ring-forest/15"
+                  className="h-10 font-mono text-[12.5px] placeholder:font-sans"
                 />
               </div>
               <div>
                 <label htmlFor="doc-content" className="mb-1.5 block text-[11.5px] font-medium text-muted">
                   Isi dokumen
                 </label>
-                <textarea
+                <Textarea
                   id="doc-content"
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
                   rows={7}
                   spellCheck={false}
                   placeholder={"tanggal;keterangan;mutasi\n2026-12-02;SETTLEMENT GOFOOD 1201;4.500.000\n...\n\natau:\nvendor: UD Biji Kopi Gayo\ntotal: Rp 9.900.000"}
-                  className="w-full resize-y rounded-lg border border-line-strong bg-card px-3 py-2.5 font-mono text-[12px] leading-relaxed text-ink shadow-[inset_0_1px_2px_rgba(13,33,55,0.05)] placeholder:text-muted/55 focus:border-forest/50 focus:outline-none focus:ring-2 focus:ring-forest/15"
+                  className="resize-y font-mono text-[12px]"
                 />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">

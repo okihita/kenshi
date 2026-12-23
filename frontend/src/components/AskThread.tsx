@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
-import { Badge, Kicker, cx } from "@/components/ui";
+import { Badge, Kicker, Textarea, cx } from "@/components/ui";
 import FoldSend from "@/components/reactbits/FoldSend";
 import { formatIDR } from "@/lib/format";
 import { intentLabel } from "@/lib/labels";
@@ -196,7 +196,7 @@ export default function AskThread({
           }}
           className="flex items-end gap-2"
         >
-          <textarea
+          <Textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -209,7 +209,7 @@ export default function AskThread({
             autoFocus={compact}
             placeholder="Tanya apa saja tentang angka bisnis Anda…"
             aria-label="Tulis pertanyaan"
-            className="max-h-32 min-h-[44px] flex-1 resize-none rounded-lg border border-line-strong bg-card px-3 py-2.5 text-[13.5px] leading-relaxed text-ink shadow-[inset_0_1px_2px_rgba(13,33,55,0.05)] placeholder:text-muted/60 focus:border-forest/50 focus:outline-none focus:ring-2 focus:ring-forest/15"
+            className="max-h-32 min-h-[44px] flex-1 resize-none text-[13.5px]"
           />
           <FoldSend
             label="Kirim"

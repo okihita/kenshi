@@ -130,27 +130,48 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
   columns so values line up across days. Compliance statement rows use flex-wrap so labels wrap instead of
   overflowing at 390px.
 
-## 5. Components (`src/components/ui.tsx`)
+## 5. Components — shadcn/ui foundation + `src/components/ui.tsx` wrappers
 
-- **Button** — `primary` navy, `accent` brass, `secondary` white card, `outline`, `ghost`, `danger` rust; `sm` 32px,
-  `md` 36px, `lg` 44px; square-ish 8px radius; `buttonStyles()` for links.
-- **Card**, **Kicker** (small mono label, sentence case), **SectionTitle** (`h2`, 15px semibold, optional aside),
-  **Badge** (tone + dot/icon), **ConfidenceTag** (≥90% mint, ≥75% amber, else rust), **ConfidenceRing** (SVG arc
+- **shadcn/ui foundation** (`src/components/shadcn/`, `components.json`) — radix-nova preset components built on
+  `radix-ui`, CVA, `cn`, `lucide-react` and `tw-animate-css`: Button, Card, Badge, Dialog, Sheet, Tabs, Input,
+  Textarea, Select, RadioGroup, Slider, Label, Separator, Skeleton and Command (`cmdk`). `components.json` maps
+  `aliases.ui` to `@/components/shadcn` so generated files sit beside — not inside — `ui.tsx`; add more with
+  `npx shadcn@latest add <name>`. `globals.css` maps shadcn's CSS variables onto the ledger palette (`--primary`
+  `#0f2c46`, `--background` `#f1f3f2`, `--card` `#fff`, `--foreground` `#0d2137`, `--muted-foreground` `#56677a`,
+  `--border` `#dde3e8`, `--input` `#bcc8d2`, `--destructive` `#b02a1c`, `--ring` `#0f2c46`) and keeps Kenshi's
+  restrained 6–12px radius scale. **Token gotcha:** `bg-muted` is the pre-existing text colour (`--color-muted:
+  #56677a`), so shadcn surfaces use `bg-paper` / `bg-paper-deep` (the generated components were edited accordingly);
+  the Command palette chrome, dialog/overlay z-indices (Dialog 60/59, Sheet 55/54) and field look live in those
+  files too.
+- **Wrappers in `ui.tsx` (stable app API)** — **Button** (shadcn Button + CVA-backed `buttonStyles`: `primary` navy,
+  `accent` brass, `secondary` white card, `outline`, `ghost`, `danger` rust; `sm` 32px, `md` 36px, `lg` 44px; 8px
+  radius; links use `buttonStyles()`), **Card** (shadcn Card, 10px radius), **Badge** (shadcn Badge + tone/dot/icon
+  classes), **Skeleton** (shadcn Skeleton + `.skeleton` shimmer), **Segmented** (shadcn `Tabs`/`TabsList`/
+  `TabsTrigger` with 2px forest underline + count chips and Radix arrow-key roving — review tabs, audit actors,
+  ledger tabs, statement tabs, Kepatuhan hub; the AI Box mode switch keeps `RubberSegment`), **Modal** → shadcn
+  `Dialog` (role dialog, focus trap, scroll lock, ESC/backdrop close, sticky footer), **Drawer** → shadcn `Sheet`
+  (540px right sheet, same footer, z 55), **Divider** → `Separator`. **Forms:** Input, Textarea, Select,
+  RadioGroup/RadioGroupItem, Slider and Label are re-exported shadcn components used directly across the app and
+  compliance layer (Box paste editor, ledger/audit/mapping search, settings profile, Reject modal, policy options,
+  confidence threshold, assistant composer). **CommandPalette** is shadcn `Command`/`CommandInput`/`CommandList`/
+  `CommandGroup`/`CommandItem` (cmdk) keeping the existing substring filter, quick-ask Enter flow (opens the Tanya
+  panel and asks), `persetujuan` navigation, ESC/backdrop close and body-scroll lock.
+- **App-only primitives (still in `ui.tsx`)** — **Kicker** (small mono label, sentence case), **SectionTitle** (`h2`,
+  15px semibold, optional aside), **ConfidenceTag** (≥90% mint, ≥75% amber, else rust), **ConfidenceRing** (SVG arc
   with darker AA-safe numerals), **IconTile**, **PageHeader** (`h1` + plain description; optional right-aligned
   `meta` line above actions for date/context, as on Ringkasan; the deprecated `kicker` prop is ignored),
-  **Segmented** (underline tabs with count chips — used for review tabs, audit actors, ledger
-  tabs, statement tabs and the Kepatuhan hub; the AI Box mode switch uses `RubberSegment`), **Modal / Drawer**
-  (role dialog, ESC/backdrop close, sticky footer), **Toast** (role status, auto-dismiss 4.6s), **Skeleton**,
-  **EmptyState**, **ErrorBox**.
+  **EmptyState**, **ErrorBox**, **LoadingBlock**, **Toast** (role status, auto-dismiss 4.6s — Sonner not adopted;
+  the tone-aware context provider stays). These have no shadcn counterpart or are layout-specific.
 - **Assistant components** — `AskThread` (messages, citation chips, action links, suggestion chips and composer;
   `page` | `panel` variants), `AssistantProvider` (shared thread state, open/docked viewport state, ⌘J, page ask
   context via `usePageAskContext`), `AssistantPanel` (collapsed 44px rail, docked/overlay panel, header collapse,
   context strip, JournalDrawer). `/ask` renders the same thread in the page layout; `ReportAssistantDrawer` keeps
   its statement-scoped conversation.
-- **SAK EP compliance components** (`src/components/compliance/`) — `PolicyRegister` (collapsible cards, native
-  radio options, apply button), `DisclosureRegister` (cards with facts, AI draft block, editable textarea,
+- **SAK EP compliance components** (`src/components/compliance/`) — `PolicyRegister` (collapsible cards, shadcn
+  `RadioGroup` options, apply button), `DisclosureRegister` (cards with facts, AI draft block, shadcn `Textarea`,
   confirm / not-applicable), `MappingTable` (search + table). `ComplianceProfileForm` (in `src/components/`) uses
-  role-radio cards with arrow-key support. `ReportAssistantDrawer` reuses `Drawer` + `FoldSend`. `HoldButton`
+  role-radio cards with arrow-key support plus shadcn `Select`/`Input` fields. `ReportAssistantDrawer` reuses
+  `Drawer` + `Textarea` + `FoldSend`. `HoldButton`
   (React Bits) is reused for press-and-hold **Tutup periode**. The dashboard compliance strip is a server-safe
   section in `app/page.tsx`; it renders only after the mock overview resolves.
 - **Charts** (`src/components/charts.tsx`) — `Sparkline`, `MonthlyBarsChart` (pure CSS/SVG columns, zero measuring
@@ -236,10 +257,11 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
   exactly one `h1` per page, zero horizontal page overflow (the original eight screens were scanned in the
   earlier pass; the four SAK EP pages + dashboard strip were added to the same scan).
 - Inputs and icon-only controls have `aria-label`s or labels; tabs use `role="tab"` + `aria-selected`; framework
-  radios use `role="radiogroup"`/`role="radio"` + `aria-checked` with arrow-key switching; policy options use
-  native radios in a `fieldset`/`legend`; nav links use `aria-current="page"`; modals/drawers/sheets use
-  `role="dialog"` + `aria-modal`; charts expose `role="img"` + an Indonesian label; toasts and React Bits status
-  regions use `role="status"`.
+  radios use `role="radiogroup"`/`role="radio"` + `aria-checked` with arrow-key switching; policy options use a
+  shadcn/Radix `RadioGroup` in a `fieldset`/`legend`; nav links use `aria-current="page"`; modals/drawers use
+  shadcn `Dialog`/`Sheet` (`role="dialog"` + `aria-modal` + focus trap); the command palette is cmdk
+  (`role="combobox"` input + `role="listbox"` options); charts expose `role="img"` + an Indonesian label; toasts
+  and React Bits status regions use `role="status"`.
 - Keyboard: ESC closes modal/drawer/palette and the mobile `Lainnya` sheet; palette supports ↑↓/Enter/ESC; dropzone
   responds to Enter/Space; `HoldButton` also supports Space/Enter hold (keyup confirms after the hold threshold),
   reused for closing the period; `SlideCommit` is a slider with arrow-key control; `FoldSend` is a native button

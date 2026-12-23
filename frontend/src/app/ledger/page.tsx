@@ -10,6 +10,7 @@ import {
   Card,
   EmptyState,
   ErrorBox,
+  Input,
   Kicker,
   PageHeader,
   SectionTitle,
@@ -402,7 +403,7 @@ export default function LedgerPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="relative">
                     <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-                    <input
+                    <Input
                       value={q}
                       onChange={(e) => {
                         setQ(e.target.value);
@@ -410,7 +411,7 @@ export default function LedgerPage() {
                       }}
                       placeholder="Cari keterangan, akun, jurnal…"
                       aria-label="Cari baris buku besar"
-                      className="h-9 w-[220px] rounded-lg border border-line-strong bg-card pl-9 pr-3 text-[12.5px] text-ink shadow-[inset_0_1px_2px_rgba(13,33,55,0.05)] placeholder:text-muted/60 focus:border-forest/50 focus:outline-none focus:ring-2 focus:ring-forest/15 sm:w-[260px]"
+                      className="h-9 w-[220px] pl-9 pr-3 text-[12.5px] sm:w-[260px]"
                     />
                   </div>
                   <Button variant="secondary" size="md" icon="download" onClick={exportCsv} disabled={filteredLines.length === 0}>

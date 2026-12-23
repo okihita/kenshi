@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { Icon } from "@/components/icons";
-import { Badge, Button, Card, ErrorBox, Skeleton, cx } from "@/components/ui";
+import { Badge, Button, Card, ErrorBox, Skeleton, Textarea, cx } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { notifyDataChanged, useApi } from "@/lib/hooks";
 import { formatDateTime } from "@/lib/format";
@@ -276,7 +276,7 @@ function DisclosureCard({
               <label htmlFor={textareaId} className="sr-only">
                 Teks catatan {d.ref} {d.title}
               </label>
-              <textarea
+              <Textarea
                 id={textareaId}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -288,9 +288,9 @@ function DisclosureCard({
                     : "Tulis catatan, atau minta draf AI dari fakta buku besar."
                 }
                 className={cx(
-                  "mt-0 block w-full resize-y border border-line-strong bg-card px-3 py-2.5 text-[12.5px] leading-relaxed text-ink shadow-[inset_0_1px_2px_rgba(13,33,55,0.05)] placeholder:text-muted/60 focus:border-forest/50 focus:outline-none focus:ring-2 focus:ring-forest/15 disabled:cursor-not-allowed disabled:bg-paper/60 disabled:text-muted",
+                  "mt-0 resize-y text-[12.5px] disabled:opacity-100 disabled:bg-paper/60 disabled:text-muted",
                   d.status === "ai_draft" && d.ai_meta
-                    ? "rounded-b-lg border-amber-line/70 focus:border-amber"
+                    ? "rounded-t-none rounded-b-lg border-amber-line/70 focus-visible:border-amber"
                     : "mt-2 rounded-lg",
                 )}
               />
@@ -345,14 +345,14 @@ function DisclosureCard({
                   <label htmlFor={reasonId} className="text-[11.5px] font-medium text-ink">
                     Alasan tidak relevan
                   </label>
-                  <textarea
+                  <Textarea
                     id={reasonId}
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                     disabled={Boolean(busy)}
                     rows={2}
                     placeholder="Contoh: Tidak ada transaksi pihak berelasi pada periode ini."
-                    className="mt-1.5 block w-full resize-y rounded-lg border border-line-strong bg-card px-3 py-2 text-[12px] leading-relaxed text-ink shadow-[inset_0_1px_2px_rgba(13,33,55,0.05)] placeholder:text-muted/60 focus:border-forest/50 focus:outline-none focus:ring-2 focus:ring-forest/15"
+                    className="mt-1.5 resize-y py-2 text-[12px] disabled:opacity-100"
                   />
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <Button

@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { Icon } from "@/components/icons";
-import { Badge, Button, Card, ErrorBox, Skeleton, cx } from "@/components/ui";
+import { Badge, Button, Card, ErrorBox, RadioGroup, RadioGroupItem, Skeleton, cx } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { notifyDataChanged, useApi } from "@/lib/hooks";
 import { sendJSON, type AccountingPolicy, type PoliciesResponse } from "@/lib/api";
@@ -164,7 +164,12 @@ function PolicyCard({
         <div id={`${groupId}-panel`} className="border-t border-line px-4 pb-4 pt-4 sm:px-5">
           <fieldset disabled={closed || saving} className="min-w-0">
             <legend className="sr-only">{policy.title} — pilih kebijakan</legend>
-            <div className="space-y-2">
+            <RadioGroup
+              value={selected}
+              onValueChange={setSelected}
+              disabled={closed || saving}
+              className="space-y-2"
+            >
               {policy.options.map((opt) => {
                 const active = selected === opt.value;
                 const isCurrent = policy.value === opt.value;
@@ -179,13 +184,9 @@ function PolicyCard({
                       (closed || saving) && "cursor-not-allowed opacity-70",
                     )}
                   >
-                    <input
-                      type="radio"
-                      name={`${groupId}-options`}
+                    <RadioGroupItem
                       value={opt.value}
-                      checked={active}
-                      onChange={() => setSelected(opt.value)}
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#0f2c46]"
+                      className="mt-0.5 size-3.5 border-line-strong data-checked:border-forest data-checked:bg-forest"
                     />
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -201,7 +202,7 @@ function PolicyCard({
                   </label>
                 );
               })}
-            </div>
+            </RadioGroup>
 
             {!closed ? (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">

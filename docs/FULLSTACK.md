@@ -240,7 +240,7 @@ backend/
   internal/httpapi/         HTTP routes, JSON/err mapping, middleware, handler tests
 frontend/src/
   app/                      pages: / (Ringkasan), /box, /review, /ledger, /ask, /audit
-  components/               AppShell (sidebar/nav), ui.tsx (cards, badges, labels)
+  components/               AppShell (sidebar/nav), ui.tsx + shadcn/ (cards, badges, dialogs, tabs, form controls)
   lib/                      api.ts (typed client), format.ts (rupiah/dates/percent)
 Makefile                    setup / seed / server / web / test / check / clean
 ```

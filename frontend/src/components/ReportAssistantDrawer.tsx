@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
-import { Badge, Drawer, cx } from "./ui";
+import { Badge, Drawer, Textarea, cx } from "./ui";
 import FoldSend from "./reactbits/FoldSend";
 import { sendJSON, type FinancialStatements, type ReportQuestionResult, type StatementId } from "@/lib/api";
 
@@ -252,7 +252,7 @@ export default function ReportAssistantDrawer({
             }}
             className="flex items-end gap-2"
           >
-            <textarea
+            <Textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -264,7 +264,7 @@ export default function ReportAssistantDrawer({
               rows={1}
               placeholder="Tanya tentang laporan periode ini…"
               aria-label="Tulis pertanyaan tentang laporan"
-              className="max-h-28 min-h-[44px] flex-1 resize-none rounded-lg border border-line-strong bg-card px-3 py-2.5 text-[13px] leading-relaxed text-ink shadow-[inset_0_1px_2px_rgba(13,33,55,0.05)] placeholder:text-muted/60 focus:border-forest/50 focus:outline-none focus:ring-2 focus:ring-forest/15"
+              className="max-h-28 min-h-[44px] flex-1 resize-none text-[13px]"
             />
             <FoldSend
               label="Tanya"
