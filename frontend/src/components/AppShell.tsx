@@ -31,6 +31,8 @@ const MORE_WORK_ITEMS: Array<{ href: string; label: string; icon: IconName }> = 
 );
 const MORE_PATHS = [...MORE_WORK_ITEMS.map((i) => i.href), "/transisi", SETTINGS_ITEM.href];
 
+const SIDEBAR_STORAGE_KEY = "kenshi.sidebar.collapsed";
+
 export default function AppShell({ children }: { children: ReactNode }) {
   return (
     <AssistantProvider>
@@ -50,6 +52,30 @@ function Shell({ children }: { children: ReactNode }) {
   const company = overview?.company;
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  // Restore the persisted sidebar preference after mount (localStorage is client-only
+  // and may be unavailable); a timer keeps the state update out of the effect body.
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      try {
+        if (window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1") setSidebarCollapsed(true);
+      } catch {
+        // private mode / storage disabled: stay expanded
+      }
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  const toggleSidebar = () => {
+    const next = !sidebarCollapsed;
+    setSidebarCollapsed(next);
+    try {
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "1" : "0");
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -79,34 +105,87 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen">
       {/* ------------------------------------------------- Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[264px] flex-col overflow-y-auto border-r border-white/[0.07] bg-forest-deep text-paper md:flex">
-        <div className="flex min-h-full flex-col px-3 pb-4 pt-5">
-          {/* Workspace */}
-          <div className="px-2.5 pb-1">
-            <p className="truncate text-[13px] font-semibold text-white">
-              {company?.name ?? "CV Kopi Lereng Merbabu"}
-            </p>
-            <p className="mt-1 flex items-center gap-1.5 text-[11px] text-white/60">
-              <span className="h-1.5 w-1.5 rounded-full bg-lime" />
-              Mode demo · data fiktif
-            </p>
-          </div>
+      <aside
+        id="app-sidebar"
+        aria-label="Sidebar aplikasi"
+        className={cx(
+          "fixed inset-y-0 left-0 z-40 hidden flex-col overflow-y-auto border-r border-white/[0.07] bg-forest-deep text-paper md:flex",
+          sidebarCollapsed ? "w-16" : "w-[264px]",
+        )}
+      >
+        <div
+          className={cx(
+            "flex min-h-full flex-col",
+            sidebarCollapsed ? "items-center px-2 pb-4 pt-4" : "px-3 pb-4 pt-5",
+          )}
+        >
+          {sidebarCollapsed ? (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              aria-label="Luaskan sidebar"
+              aria-expanded={false}
+              aria-controls="app-sidebar"
+              title="Luaskan sidebar"
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/70 transition-colors hover:bg-white/[0.09] hover:text-white active:translate-y-px"
+            >
+              <Icon name="chevron-right" className="h-4 w-4" />
+            </button>
+          ) : (
+            <div className="flex items-start gap-2 px-2.5 pb-1">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] font-semibold text-white">
+                  {company?.name ?? "CV Kopi Lereng Merbabu"}
+                </p>
+                <p className="mt-1 flex items-center gap-1.5 text-[11px] text-white/60">
+                  <span className="h-1.5 w-1.5 rounded-full bg-lime" />
+                  Mode demo · data fiktif
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                aria-label="Ciutkan sidebar"
+                aria-expanded={true}
+                aria-controls="app-sidebar"
+                title="Ciutkan sidebar"
+                className="-mr-1 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-white/10 bg-white/[0.04] text-white/60 transition-colors hover:bg-white/[0.09] hover:text-white active:translate-y-px"
+              >
+                <Icon name="chevron-left" className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
 
           {/* Command shortcut */}
-          <button
-            type="button"
-            onClick={() => setPaletteOpen(true)}
-            className="mt-3 flex h-9 cursor-pointer items-center gap-2.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-left text-[12.5px] text-white/60 transition-colors hover:bg-white/[0.08] hover:text-white active:translate-y-px"
-          >
-            <Icon name="search" className="h-[15px] w-[15px]" />
-            <span className="flex-1">Cari atau lompat ke…</span>
-            <kbd className="rounded-[4px] border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] leading-none text-white/60">
-              ⌘K
-            </kbd>
-          </button>
+          {sidebarCollapsed ? (
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Cari atau lompat ke halaman"
+              title="Cari atau lompat (⌘K)"
+              className="mt-3 flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/60 transition-colors hover:bg-white/[0.08] hover:text-white active:translate-y-px"
+            >
+              <Icon name="search" className="h-[15px] w-[15px]" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="mt-3 flex h-9 cursor-pointer items-center gap-2.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-left text-[12.5px] text-white/60 transition-colors hover:bg-white/[0.08] hover:text-white active:translate-y-px"
+            >
+              <Icon name="search" className="h-[15px] w-[15px]" />
+              <span className="flex-1">Cari atau lompat ke…</span>
+              <kbd className="rounded-[4px] border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] leading-none text-white/60">
+                ⌘K
+              </kbd>
+            </button>
+          )}
 
           {/* Main nav */}
-          <nav className="mt-5 flex flex-col gap-0.5" aria-label="Navigasi utama">
+          <nav
+            className={cx("flex flex-col gap-0.5", sidebarCollapsed ? "mt-4 items-center" : "mt-5")}
+            aria-label="Navigasi utama"
+          >
             {NAV_ITEMS.map((item) => {
               const isAsk = item.href === "/ask";
               const active = isAsk
@@ -120,6 +199,7 @@ function Shell({ children }: { children: ReactNode }) {
                   aria-current={active ? "page" : undefined}
                   aria-expanded={isAsk && pathname !== "/ask" ? assistantOpen : undefined}
                   aria-controls={isAsk && pathname !== "/ask" ? "assistant-panel" : undefined}
+                  title={sidebarCollapsed ? `${item.label}${isAsk ? " (⌘J)" : ""}` : undefined}
                   onClick={(e) => {
                     if (isAsk && pathname !== "/ask") {
                       e.preventDefault();
@@ -127,21 +207,32 @@ function Shell({ children }: { children: ReactNode }) {
                     }
                   }}
                   className={cx(
-                    "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors active:translate-y-px",
+                    "relative flex h-9 items-center rounded-lg text-[13px] font-medium transition-colors active:translate-y-px",
+                    sidebarCollapsed ? "w-9 justify-center" : "gap-2.5 px-2.5",
                     active ? "bg-white/[0.09] text-white" : "text-white/60 hover:bg-white/[0.05] hover:text-white",
                   )}
                 >
-                  <Icon
-                    name={item.icon}
-                    className={cx("h-4 w-4", active ? "text-lime" : "text-white/65")}
-                  />
-                  <span className="flex-1">{item.label}</span>
-                  {badge ? (
+                  <span className="relative flex items-center justify-center">
+                    <Icon
+                      name={item.icon}
+                      className={cx(
+                        sidebarCollapsed ? "h-[17px] w-[17px]" : "h-4 w-4",
+                        active ? "text-lime" : "text-white/65",
+                      )}
+                    />
+                    {sidebarCollapsed && badge ? (
+                      <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-lime px-1 font-mono text-[9px] font-semibold leading-none text-[#1c1506]">
+                        {badge}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className={sidebarCollapsed ? "sr-only" : "flex-1"}>{item.label}</span>
+                  {!sidebarCollapsed && badge ? (
                     <span className="flex h-5 min-w-5 items-center justify-center rounded-[5px] bg-lime px-1.5 font-mono text-[10.5px] font-semibold text-[#1c1506]">
                       {badge}
                     </span>
                   ) : null}
-                  {isAsk && !badge ? (
+                  {!sidebarCollapsed && isAsk && !badge ? (
                     <kbd className="rounded-[4px] border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] leading-none text-white/55">
                       ⌘J
                     </kbd>
@@ -152,8 +243,12 @@ function Shell({ children }: { children: ReactNode }) {
           </nav>
 
           {/* SAK EP reporting */}
-          <p className="mb-1.5 mt-5 px-2.5 text-[10.5px] font-medium text-white/55">Pelaporan SAK EP</p>
-          <nav className="flex flex-col gap-0.5" aria-label="Navigasi pelaporan">
+          {sidebarCollapsed ? (
+            <span className="my-4 h-px w-8 bg-white/10" aria-hidden="true" />
+          ) : (
+            <p className="mb-1.5 mt-5 px-2.5 text-[10.5px] font-medium text-white/55">Pelaporan SAK EP</p>
+          )}
+          <nav className={cx("flex flex-col gap-0.5", sidebarCollapsed && "items-center")} aria-label="Navigasi pelaporan">
             {REPORTING_ITEMS.map((item) => {
               const active = isActivePath(pathname, item.href);
               const badge = item.href === "/kepatuhan" && complianceBlockers > 0 ? complianceBlockers : null;
@@ -162,14 +257,29 @@ function Shell({ children }: { children: ReactNode }) {
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
+                  title={sidebarCollapsed ? item.label : undefined}
                   className={cx(
-                    "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors active:translate-y-px",
+                    "relative flex h-9 items-center rounded-lg text-[13px] font-medium transition-colors active:translate-y-px",
+                    sidebarCollapsed ? "w-9 justify-center" : "gap-2.5 px-2.5",
                     active ? "bg-white/[0.09] text-white" : "text-white/60 hover:bg-white/[0.05] hover:text-white",
                   )}
                 >
-                  <Icon name={item.icon} className={cx("h-4 w-4", active ? "text-lime" : "text-white/65")} />
-                  <span className="flex-1">{item.label}</span>
-                  {badge ? (
+                  <span className="relative flex items-center justify-center">
+                    <Icon
+                      name={item.icon}
+                      className={cx(
+                        sidebarCollapsed ? "h-[17px] w-[17px]" : "h-4 w-4",
+                        active ? "text-lime" : "text-white/65",
+                      )}
+                    />
+                    {sidebarCollapsed && badge ? (
+                      <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-lime px-1 font-mono text-[9px] font-semibold leading-none text-[#1c1506]">
+                        {badge}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className={sidebarCollapsed ? "sr-only" : "flex-1"}>{item.label}</span>
+                  {!sidebarCollapsed && badge ? (
                     <span
                       aria-label={`${badge} hambatan`}
                       className="flex h-5 min-w-5 items-center justify-center rounded-[5px] bg-lime px-1.5 font-mono text-[10.5px] font-semibold text-[#1c1506]"
@@ -185,18 +295,20 @@ function Shell({ children }: { children: ReactNode }) {
           <div className="flex-1" />
 
           {/* Settings */}
-          <div className="mt-4 border-t border-white/10 pt-2">
+          <div className={cx("mt-4 w-full", sidebarCollapsed ? "flex justify-center" : "border-t border-white/10 pt-2")}>
             <Link
               href={SETTINGS_ITEM.href}
+              title={sidebarCollapsed ? SETTINGS_ITEM.label : undefined}
               className={cx(
-                "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[12.5px] transition-colors active:translate-y-px",
+                "relative flex h-9 items-center rounded-lg text-[12.5px] transition-colors active:translate-y-px",
+                sidebarCollapsed ? "w-9 justify-center" : "gap-2.5 px-2.5",
                 isActivePath(pathname, SETTINGS_ITEM.href)
                   ? "bg-white/[0.09] text-white"
                   : "text-white/55 hover:bg-white/[0.05] hover:text-white",
               )}
             >
               <Icon name="settings" className="h-4 w-4" />
-              <span className="flex-1">Pengaturan</span>
+              <span className={sidebarCollapsed ? "sr-only" : "flex-1"}>Pengaturan</span>
             </Link>
           </div>
         </div>
@@ -250,7 +362,7 @@ function Shell({ children }: { children: ReactNode }) {
       {/* ------------------------------------------------------ Main content */}
       <div
         className={cx(
-          "md:pl-[264px]",
+          sidebarCollapsed ? "md:pl-16" : "md:pl-[264px]",
           // Closed: reserve the 44px collapsed rail. Open at xl (≥1280): dock
           // the 380px panel beside the content instead of covering it.
           railVisible && !assistantOpen && "md:pr-11",
