@@ -147,6 +147,12 @@ export function intentLabel(intent: string): string {
       return "Pajak";
     case "summary":
       return "Ringkasan";
+    case "pending":
+      return "Antrean persetujuan";
+    case "guard_action":
+      return "Hanya baca";
+    case "guard_scope":
+      return "Di luar buku besar";
     default:
       return intent;
   }
