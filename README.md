@@ -79,7 +79,7 @@ kepatuhan → tanya & audit.**
 | Screen | Route | What you can actually do |
 |---|---|---|
 | **Ringkasan** | `/` | Morning headline written from the numbers (“Laba tetap naik, meski margin kotor menipis.”), cash hero with sparkline, **SAK EP compliance strip** (period readiness, pending notes, checks, `Lihat laporan` / `Tinjau kepatuhan`), revenue & margin trend cards, pending-approval callout, interactive 6-month revenue-vs-cost chart (hover for details), compact P&L for the last two closed months, pending drafts, latest activity, **Panduan** next-step card (flat deterministic onboarding, see Global UX) and quick-ask chips. |
-| **AI Box** | `/box` | Drag-and-drop or pick a CSV/TXT/JSON file, or paste text. Three built-in samples (bank statement, vendor bill, sales invoice *with PPN*). Real parsing happens in the browser; rows land in “Baris terbaca”. “Jalankan agen” animates four stages, then reports journals drafted / auto-posted / pending / matched. Click any document to open a drawer with the exact rows that were read. |
+| **AI Box** | `/box` | Drag-and-drop or pick a CSV/TXT/JSON file, or paste text. Three built-in samples (bank statement, vendor bill, sales invoice *with PPN*). Real parsing happens in the browser; rows land in “Baris terbaca”. “Jalankan agen” animates four stages, then reports journals drafted / auto-posted / pending / matched. **Dokumen di AI Box** is a production-grade paginated library: search (filename / ID / Indonesian kind label, multi-token, clear button, Esc), kind filter with counts, newest/oldest/name sort, 6 / 12 / 24 per page, range + `Prev / 1…N / Next` pagination, filtered-empty state, and URL state (`docQ`, `docKind`, `docSort`, `docPer`, `docPage`, `doc=DOC-…`) that restores the exact view and open document drawer on reload. Click any document to open that drawer with the exact rows that were read. |
 | **Persetujuan** | `/review` | Draft cards with line-by-line debit/credit, quoted source documents, “Kenapa begini?” reasoning, confidence ring, and two explicit rule checks (amount vs approval limit, confidence vs threshold). **Setujui & posting**, **Tolak** with reason chips, or edit the rule in a modal (limit presets, slider, live example preview). Tabs for Menunggu / Diposting / Dibatalkan / Ditolak. Posted rows can be **Batalkan** within 24 hours (countdown; creates a reversal journal on the same date). Any row opens a full detail drawer. |
 | **Buku besar** | `/ledger` | Four tabs: **Laba rugi** (chart, expense-composition donut from ledger lines, six-month table with totals), **Neraca saldo** (grouped by account type, balanced banner, debit/credit/saldo), **Buku besar** (searchable posting rows, journal detail drawer, **Ekspor CSV**), **PPN** (PPN Keluaran, PPN Masukan, position, source journals — empty state explains how to populate it). The running month shows a `berjalan` badge while closed months drive comparisons. |
 | **Tanya** | `/ask` | Chat UI with a greeting, quick prompts, free-form input, animated answers and an intent badge. Answers are computed from posted journals only, always cite `JR-…` journals (chips open the journal drawer), show the scope line (`Dihitung dari N jurnal posted · …`) and deep-link actions (`Buka PPN`, `Tinjau 3 draf`), and mention pending drafts. The same thread is available on any page through the collapsible **Tanya buku panel** (sidebar Tanya, `⌘J`/Ctrl+J, mobile top-bar chat icon, ⌘K quick questions); page context tunes its suggestions and chips. Write requests (“tolong setujui draf…”, “buatkan jurnal…”) and unrelated topics are refused read-only. Deep linkable: `/ask?q=Kenapa%20margin%20November%20turun%3F`. Empty-data cases answer “belum ada”, never guess. |
@@ -407,8 +407,8 @@ What the mock engine really does:
   disclaimer Marker. Direct route probe: `POST /llm/chat` returned 200 in 5.95s (standard model) with the model
   JSON answer; guard/error paths fall back to `res.answer`. Production build lists `ƒ /llm/chat` and `next start`
   returned 200 in 1.40s for a cash question (fast model) and 400 `question_and_official_required` for a malformed
-  probe; `user_24…` is absent from `.next/static` and `.next/server` (env is read at runtime only). 21 node tests
-  pass across the assistant, Mermaid/system and guide suites.
+  probe; `user_24…` is absent from `.next/static` and `.next/server` (env is read at runtime only). 26 node tests
+  pass across the assistant, Mermaid/system, guide and document-library suites.
 - **React Bits tactile flows exercised in the browser** (production build): rupiah balances render the exact
   figures immediately (no transient Rp0 while data loads); `CountStat` counts AI Box counters and settles on the
   exact integer; `RubberSegment` toggles AI Box to paste mode; `StatusMark` exposes localized "Menunggu/Berjalan/
@@ -427,8 +427,8 @@ What the mock engine really does:
   one row (“Buka halaman”) and Enter navigates to `/cara-kerja`; 390px: docOverflow 0, cards 358px, both diagrams
   ready inside `overflow-x-auto` containers (scrollWidth 720 vs clientWidth 322), the mobile **Lainnya** sheet lists
   Cara kerja active; accessibility scan at 1440 and 390: one `h1`, zero unnamed visible controls (17 / 13 controls),
-  both source disclosures open and scroll internally (294px). 21 node tests pass (incl. LR direction, source content
-  and honest limits).
+  both source disclosures open and scroll internally (294px). 26 node tests pass (incl. LR direction, source
+  content and honest limits).
 - **Guided Panduan (onboarding) exercised in-browser (1280 / 1440 / 390)** — with `kenshi.guide.v1` + mock state
   cleared, `/` creates the guide store with audit baseline `173`, `auto_opened:false`, then auto-opens the docked
   380px panel after 600ms (`padding-right:380px`, main 636px at 1280) on the **Panduan** tab: `Panduan · langkah 1
@@ -449,7 +449,7 @@ What the mock engine really does:
   **Reset data demo** cleared the guide store (fresh store `auto_opened:false`) and returning to `/` auto-opened
   the 0/5 guide again. Scan at 1440/390 with the panel open: one `h1`, zero unnamed controls (41 / 39 controls),
   docOverflow 0; active Panduan tab computes `rgb(241,243,242)` / `rgb(13,33,57)`. Guide never calls the LLM or
-  mutates the ledger. 21 node tests (7 new `guide.test.mts` tests: baseline exclusion, event/visit completion,
+  mutates the ledger. 26 node tests total (7 guide tests: baseline exclusion, event/visit completion,
   reject/approved actions, restart, dismiss, parse validation).
 - **Sidebar refresh flash fixed (1280, clean browser session)** — a tiny inline script in `app/layout.tsx` runs
   during HTML parse before the app markup and sets `data-sidebar-collapsed` + `data-sidebar-booting` on `<html>`
@@ -463,6 +463,32 @@ What the mock engine really does:
   Mobile 390 with collapsed storage: sidebar `display:none`, docOverflow 0, top bar and bottom nav intact. Dev SSR
   HTML places the inline script at index 2897 before `#app-sidebar` at 3109; the production prerender
   (`.next/server/app/index.html` and `cara-kerja.html`) places it at 1967 before 2179.
+- **Document library pagination (AI Box, 1280 / 1440 / 390 / 1920)** — seed 25 documents, default 6
+  per page. Default: 6 rows, badge `25 dokumen`, range `Menampilkan 1–6 dari 25 dokumen`, page buttons
+  `1..5` (active `1`, 28×32, `aria-current="page"`), `prev` disabled / `next` enabled, search 312×36, selects
+  152×36 (kind/sort) and 124×32 (`6 per halaman`). Pages: page 2 → `7–12` + `/box?docPage=2`; page 3 →
+  `13–18`; page 5 → `25–25` + 1 row + next disabled; page 4 → `19–24` + prev enabled. Search `faktur` → 6 rows
+  matching the kind label, badge `6 dari 25 dokumen`, range `1–6 dari 6 dokumen`, pages hidden, URL `?docQ=faktur`;
+  clear button → back to 25 rows and refocuses `#doc-search`; `zzz-tidak-ada` → filtered-empty state
+  `Tidak ada dokumen yang cocok` with `Hapus filter` → clears query/kind → default. Kind select `Mutasi bank (6)`
+  → `?docKind=bank_statement`, 6 rows; sort `Terlama` → oldest first (`mutasi-bca-jun-2026.csv`), URL adds
+  `docSort=oldest`; page size `12 per halaman` → 3 pages (`1–12`, `13–24`, `25`), URL adds `docPer=12`; kind back
+  to `Semua jenis` keeps sort/size. Deep reload of `/box?docSort=oldest&docPer=12&docPage=2` restores 12 rows,
+  range `13–24`, active page 2 and all three selects after the skeleton (the list stays on skeletons until the URL
+  state is restored, so the wrong default page never renders). Row click opens the
+  document drawer (`mutasi-bca-sep-2026.csv`, 13 rows, `DOC-0013 · Mutasi bank`), adds `doc=DOC-0013`, reload of a
+  `?doc=…` link opens the same drawer, closing removes `doc`, stale `?doc=DOC-9999` cleans itself and falls back
+  to the default 6-row view. Row metadata is single-line (`Kind · n baris · short date`, full date in `title`),
+  rows 57px; card heights align with “Baris terbaca” (1280: 362×644 each; 1440: 429×620; 1920: 629×620). Ingesting
+  the *Mutasi bank* sample while filtered by `faktur` clears search/kind, resets sort to Terbaru and page 1,
+  shows toast `Dokumen masuk ke AI Box` and puts `mutasi-bca-des-2026.csv` first (badge `26 dokumen`, range
+  `1–6 dari 26`, URL clean); Escape in the search field clears the query. 390 scan: docOverflow 0, one `h1`,
+  112 controls, zero unnamed (search named by `<label for="doc-search">`), selects 154×36, nav 316 wide with no
+  overflow; 1440/1920 scans: docOverflow 0, one `h1`, 112 controls, zero unnamed; zero console errors. Production
+  `next start` smoke at 1280 (fresh session): `/box` 6 rows + `1–6 dari 25` + pages `1..5`, page 2 → `7–12` +
+  `?docPage=2`, deep reload of `?docSort=oldest&docPer=12&docPage=2` → 12 rows + `13–24` + selects
+  `Semua jenis / Terlama / 12 per halaman`, zero errors, docOverflow 0. 5 new node tests in `documents.test.mts`
+  cover kinds, token search, sorts, slice ranges/clamping and ellipsis tokens.
 - **Main-content layout transitions (1280, frame-sampled every 12ms)** — `.app-shell-content` now transitions
   `padding-left`/`padding-right` 240ms `cubic-bezier(0.22,1,0.36,1)`, `#app-sidebar` transitions `width` on the
   same curve, and the docked `#assistant-panel` slides/fades via `assistant-panel-docked`. **Sidebar collapse:**
@@ -490,10 +516,11 @@ What the mock engine really does:
   landing the Mermaid page): zero unnamed visible interactive controls, every page has exactly one `h1`, zero
   horizontal page overflow. Earlier contrast fixes landed on the confidence-ring numerals, sidebar microcopy
   (white/45→60) and the hero eyebrow; the compliance screens reuse the same AA-checked token set.
-- **Assistant tests:** `npm test` runs the deterministic `node --test` suite (21 tests, zero dependencies) over the
+- **Assistant tests:** `npm test` runs the deterministic `node --test` suite (26 tests, zero dependencies) over the
   mock engine, read-only/out-of-scope guards, context chips, intent actions, scope labels, ask-audit metadata, chat
-  snapshot, Mermaid/system copy and the Panduan guide resolver (baseline audit ids, visit step, restart/dismiss,
-  store parsing).
+  snapshot, Mermaid/system copy, the Panduan guide resolver (baseline audit ids, visit step, restart/dismiss,
+  store parsing) and the document library (multi-token search, kind/sort, slice ranges, page clamping, ellipsis
+  tokens).
   The docked Tanya buku panel was verified in-browser by DOM: at 1280/1440/1600 it is 380px wide, reserved via
   `padding-right: 380px`, with no backdrop and no document overflow (the ledger trial-balance table scrolls only
   inside its own wrapper at 1280); it stays open across page navigation, updates the context line, and content
@@ -521,20 +548,22 @@ frontend/
                            + not-found.tsx, error.tsx, icon.svg, globals.css design tokens, llm/chat route
   components.json          shadcn config (aliases.ui → @/components/shadcn, Tailwind v4 CSS vars)
   src/components/          AppShell, CommandPalette (shadcn Command), AssistantPanel, AssistantAvatar, AskThread
-                           (shadcn chat primitives), GuidePanel, GuideSummaryCard (Panduan onboarding), ui.tsx (app
-                           wrappers + custom primitives), shadcn/ (Button, Card, Dialog, Sheet, Tabs, Input, Select,
-                           RadioGroup, Slider, Command, Message, MessageScroller, Bubble, Marker, Attachment,
-                           InputGroup, Spinner, …), charts.tsx (CSS/SVG), JournalDetail, ApprovalRulesForm,
+                           (shadcn chat primitives), GuidePanel, GuideSummaryCard (Panduan onboarding),
+                           Pagination (accessible prev/pages/next with ellipsis), ui.tsx (app wrappers + custom
+                           primitives), shadcn/ (Button, Card, Dialog, Sheet, Tabs, Input, Select, RadioGroup,
+                           Slider, Command, Message, MessageScroller, Bubble, Marker, Attachment, InputGroup,
+                           Spinner, …), charts.tsx (CSS/SVG), JournalDetail, ApprovalRulesForm,
                            ComplianceProfileForm, ReportAssistantDrawer, toast.tsx, icons.tsx
   src/components/compliance/  DisclosureRegister.tsx · PolicyRegister.tsx · MappingTable.tsx
   src/components/system/   MermaidDiagram.tsx (client-only Mermaid LR renderer for /cara-kerja)
   src/components/reactbits/  vendored React Bits tactile components + license/usage notes
   src/lib/                 api.ts adapter + types, hooks.ts, format.ts, labels.ts, nav.ts, assistant.ts, llm.ts,
-                           guide.ts (deterministic Panduan resolver + local store), system-diagram.ts (Mermaid
-                           sources + limits copy), utils.ts (re-exports cn)
+                           guide.ts (deterministic Panduan resolver + local store), documents.ts (document library
+                           search/kind/sort/slice), pagination.ts (clamp + ellipsis tokens), system-diagram.ts
+                           (Mermaid sources + limits copy), utils.ts (re-exports cn)
   src/lib/mock/            engine.ts · compliance.ts · seed.ts · pipeline.ts · catalog.ts   (the in-browser backend)
   test/                    register.mjs (TS import loader) + assistant.test.mts + system-diagram.test.mts +
-                           guide.test.mts (node --test, zero deps)
+                           guide.test.mts + documents.test.mts (node --test, zero deps)
   next.config.ts           /api/* rewrite (for API mode) + Cache Components
 backend/                   optional Go 1.27 API + SQLite (agents, ledger, store, HTTP API) — see docs/FULLSTACK.md
 docs/DESIGN.md             design system, tokens, layout & interaction notes
