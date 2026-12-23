@@ -17,8 +17,6 @@ Built as proof-of-work for the **Software Engineer (6-month contract)** role at 
 (the team behind [Keibi](https://www.keibi.id/)). It is an independent demo — not affiliated with Keibi, and every
 number in the demo dataset is fictional.
 
-![Kenshi — Ringkasan dashboard](docs/screenshots/dashboard.png)
-
 ---
 
 ## Quick start
@@ -81,19 +79,6 @@ command palette** jumps to any page (including reporting pages and `Tutup period
 Toast notifications, modals, right-side drawers, skeletons, empty states, error states, a custom 404 (“Halaman ini
 tidak ada di buku besar.”), an error boundary, a favicon, visible focus rings and `prefers-reduced-motion` support
 are all part of the build.
-
-### Screens
-
-> The images below show the original eight screens. The SAK EP additions (`/laporan`, `/kepatuhan`,
-> `/kepatuhan/tutup`, `/transisi`, the dashboard strip) were added after these captures and verified from code and
-> DOM-level browser checks — no new screenshots were taken.
-
-| | |
-|---|---|
-| ![AI Box](docs/screenshots/box.png) **AI Box** — intake on the left, agent on the right, documents + parsed rows below | ![Persetujuan](docs/screenshots/review.png) **Persetujuan** — sources, confidence, rule checks, approve / reject |
-| ![Buku besar](docs/screenshots/ledger.png) **Buku besar** — P&L chart, expense composition bar, monthly table, trial balance, ledger search | ![Tanya](docs/screenshots/ask.png) **Tanya** — grounded answer with clickable journal citations and a FoldSend composer |
-| ![Jejak audit](docs/screenshots/audit.png) **Jejak audit** — day-grouped log tables, filter by actor, JSON detail | ![Pengaturan](docs/screenshots/settings.png) **Pengaturan** — profile, approval rules, chart of accounts, slide-to-reset demo data |
-| ![Peta jalan](docs/screenshots/roadmap.png) **Peta jalan** — what is live, what is next | ![Mobile](docs/screenshots/dashboard-mobile.png) **Mobile** — bottom tabs, stacked cards, 390 px |
 
 ---
 
@@ -336,7 +321,6 @@ frontend/
   src/lib/mock/            engine.ts · compliance.ts · seed.ts · pipeline.ts · catalog.ts   (the in-browser backend)
   next.config.ts           /api/* rewrite (for API mode) + Cache Components
 backend/                   optional Go 1.27 API + SQLite (agents, ledger, store, HTTP API) — see docs/FULLSTACK.md
-docs/screenshots/          the images used above (captured from the production build; pre-SAK EP)
 docs/DESIGN.md             design system, tokens, layout & interaction notes
 docs/SAKEP.md              SAK EP architecture, screen spec, function flows, implementation map
 docs/FULLSTACK.md          full-stack notes: Go API, agent internals, API reference, legacy walkthrough
