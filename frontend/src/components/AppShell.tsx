@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 import { cx } from "./ui";
 import CommandPalette from "./CommandPalette";
 import { useApi } from "@/lib/hooks";
@@ -18,7 +18,17 @@ const MOBILE_SHORT: Record<string, string> = {
   "/ledger": "Buku",
   "/ask": "Tanya",
   "/audit": "Audit",
+  "/laporan": "Laporan",
+  "/kepatuhan": "Kepatuhan",
 };
+
+const MOBILE_PRIMARY_HREFS = ["/", "/box", "/review", "/laporan", "/kepatuhan"];
+
+const MORE_WORK_ITEMS: Array<{ href: string; label: string; icon: IconName }> = [
+  ...NAV_ITEMS.filter((item) => ["/ledger", "/ask", "/audit"].includes(item.href)),
+  { href: "/roadmap", label: "Peta jalan", icon: "trending-up" },
+];
+const MORE_PATHS = [...MORE_WORK_ITEMS.map((i) => i.href), "/transisi", SETTINGS_ITEM.href];
 
 export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -270,9 +280,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
         aria-label="Navigasi bawah"
       >
         <div className="grid grid-cols-6">
-          {NAV_ITEMS.filter((item) => item.href !== "/audit").map((item) => {
-            const active = isActivePath(pathname, item.href);
-            const badge = item.href === "/review" && pending > 0 ? pending : null;
+          {[...NAV_ITEMS, ...REPORTING_ITEMS]
+            .filter((item) => MOBILE_PRIMARY_HREFS.includes(item.href))
+            .map((item) => {
+              const active = isActivePath(pathname, item.href);
+              const badge =
+                item.href === "/review" && pending > 0
+                  ? pending
+                  : item.href === "/kepatuhan" && complianceBlockers > 0
+                    ? complianceBlockers
+                    : null;
             return (
               <Link
                 key={item.href}
@@ -298,9 +315,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             );
           })}
           {(() => {
-            const moreActive = ["/audit", ...REPORTING_ITEMS.map((i) => i.href), SETTINGS_ITEM.href].some((href) =>
-              isActivePath(pathname, href),
-            );
+            const moreActive = MORE_PATHS.some((href) => isActivePath(pathname, href));
             return (
               <button
                 type="button"
@@ -349,34 +364,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
             <p className="mb-1.5 px-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted">Kerja</p>
             <div className="space-y-1">
-              {[NAV_ITEMS.find((i) => i.href === "/audit"), SETTINGS_ITEM]
-                .filter((i): i is (typeof NAV_ITEMS)[number] => Boolean(i))
-                .map((item) => {
-                  const active = isActivePath(pathname, item.href);
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setMoreOpen(false)}
-                      aria-current={active ? "page" : undefined}
-                      className={cx(
-                        "flex h-11 items-center gap-3 rounded-lg border px-3 text-[13px] font-medium transition-colors active:translate-y-px",
-                        active ? "border-forest/30 bg-lime-soft text-ink" : "border-line bg-card text-ink-soft hover:bg-paper",
-                      )}
-                    >
-                      <Icon name={item.icon} className="h-4 w-4 text-forest" />
-                      <span className="flex-1">{item.label}</span>
-                      <Icon name="chevron-right" className="h-3.5 w-3.5 text-muted" />
-                    </Link>
-                  );
-                })}
-            </div>
-
-            <p className="mb-1.5 mt-4 px-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted">
-              Pelaporan SAK EP
-            </p>
-            <div className="space-y-1">
-              {REPORTING_ITEMS.map((item) => {
+              {[...MORE_WORK_ITEMS, SETTINGS_ITEM].map((item) => {
                 const active = isActivePath(pathname, item.href);
                 return (
                   <Link
@@ -391,14 +379,31 @@ export default function AppShell({ children }: { children: ReactNode }) {
                   >
                     <Icon name={item.icon} className="h-4 w-4 text-forest" />
                     <span className="flex-1">{item.label}</span>
-                    {item.href === "/kepatuhan" && complianceBlockers > 0 ? (
-                      <span
-                        aria-label={`${complianceBlockers} hambatan`}
-                        className="flex h-5 min-w-5 items-center justify-center rounded-[5px] bg-amber-soft px-1.5 font-mono text-[10px] font-semibold text-amber-ink"
-                      >
-                        {complianceBlockers}
-                      </span>
-                    ) : null}
+                    <Icon name="chevron-right" className="h-3.5 w-3.5 text-muted" />
+                  </Link>
+                );
+              })}
+            </div>
+
+            <p className="mb-1.5 mt-4 px-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted">
+              Pelaporan SAK EP
+            </p>
+            <div className="space-y-1">
+              {REPORTING_ITEMS.filter((item) => item.href === "/transisi").map((item) => {
+                const active = isActivePath(pathname, item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMoreOpen(false)}
+                    aria-current={active ? "page" : undefined}
+                    className={cx(
+                      "flex h-11 items-center gap-3 rounded-lg border px-3 text-[13px] font-medium transition-colors active:translate-y-px",
+                      active ? "border-forest/30 bg-lime-soft text-ink" : "border-line bg-card text-ink-soft hover:bg-paper",
+                    )}
+                  >
+                    <Icon name={item.icon} className="h-4 w-4 text-forest" />
+                    <span className="flex-1">{item.label}</span>
                     <Icon name="chevron-right" className="h-3.5 w-3.5 text-muted" />
                   </Link>
                 );
