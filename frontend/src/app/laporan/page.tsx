@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
 import { JournalDrawer } from "@/components/JournalDetail";
+import ReportAssistantDrawer from "@/components/ReportAssistantDrawer";
 import {
   Badge,
   Button,
@@ -42,6 +44,7 @@ function sourceCountLabel(n: number): string {
 }
 
 export default function LaporanPage() {
+  const router = useRouter();
   const statementsApi = useApi<FinancialStatements>("/api/compliance/statements");
   const overviewApi = useApi<ComplianceOverview>("/api/compliance/overview");
   const taxApi = useApi<TaxReconciliation>("/api/compliance/tax");
@@ -61,6 +64,7 @@ export default function LaporanPage() {
 
   const [lineDetail, setLineDetail] = useState<{ statement: Statement; line: StatementLine } | null>(null);
   const [journalId, setJournalId] = useState<string | null>(null);
+  const [askOpen, setAskOpen] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -97,6 +101,9 @@ export default function LaporanPage() {
         }
         actions={
           <>
+            <Button variant="secondary" icon="chat" onClick={() => setAskOpen(true)}>
+              Tanya laporan ini
+            </Button>
             <Link
               href="/kepatuhan"
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-card px-3.5 text-[13px] font-medium text-ink shadow-[0_1px_2px_rgba(13,33,55,0.06)] transition-colors hover:bg-paper active:translate-y-px"
@@ -302,6 +309,25 @@ export default function LaporanPage() {
           setJournalId(id);
         }}
       />
+      {data ? (
+        <ReportAssistantDrawer
+          open={askOpen}
+          onClose={() => setAskOpen(false)}
+          statements={data}
+          onSelectTab={(id) => {
+            setAskOpen(false);
+            changeTab(id);
+          }}
+          onOpenJournal={(id) => {
+            setAskOpen(false);
+            setJournalId(id);
+          }}
+          onNavigate={(href) => {
+            setAskOpen(false);
+            router.push(href);
+          }}
+        />
+      ) : null}
       <JournalDrawer journalId={journalId} onClose={() => setJournalId(null)} />
     </div>
   );
