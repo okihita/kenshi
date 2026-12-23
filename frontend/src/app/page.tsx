@@ -566,8 +566,6 @@ function ComplianceStrip({ data }: { data: ComplianceOverview }) {
               aria-hidden="true"
             />
             <span className="font-semibold">{statusLine}</span>
-            <span className="text-muted">·</span>
-            <span className="text-muted">{data.framework_label}</span>
           </p>
           <p className="mt-0.5 text-[11.5px] leading-snug text-muted">{detailLine}</p>
         </div>
