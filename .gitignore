@@ -16,8 +16,16 @@ backend/bin/
 *.exe
 *.test
 
+# SQLite (demo database — recreate with `make seed`)
+*.db
+*.db-shm
+*.db-wal
+
 # Node
 node_modules/
 
 # Tooling
 .commandcode/
+PROGRESS.md
+docs/APPLICATION.md
+docs/application/

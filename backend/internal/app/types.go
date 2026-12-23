@@ -1,0 +1,215 @@
+package app
+
+import (
+	"encoding/json"
+
+	"kenshi/internal/ledger"
+)
+
+// Company is the single tenant profile and its agent settings.
+type Company struct {
+	Name               string  `json:"name"`
+	Currency           string  `json:"currency"`
+	ApprovalLimit      int64   `json:"approval_limit"`
+	AutoPostConfidence float64 `json:"auto_post_confidence"`
+	CreatedAt          string  `json:"created_at,omitempty"`
+}
+
+// Document is a file that entered the AI Box.
+type Document struct {
+	ID         string `json:"id"`
+	Kind       string `json:"kind"`
+	Filename   string `json:"filename"`
+	UploadedAt string `json:"uploaded_at"`
+	ItemCount  int    `json:"item_count"`
+}
+
+// SourceItem is one parsed row from a document (a bank line or a supporting
+// invoice/receipt).
+type SourceItem struct {
+	ID           int64  `json:"id"`
+	DocumentID   string `json:"document_id"`
+	Filename     string `json:"filename,omitempty"`
+	DocumentKind string `json:"document_kind,omitempty"`
+	Kind         string `json:"kind"` // bank | doc
+	Date         string `json:"date"`
+	Description  string `json:"description"`
+	Counterparty string `json:"counterparty,omitempty"`
+	Reference    string `json:"reference,omitempty"`
+	Amount       int64  `json:"amount"`
+	TaxAmount    int64  `json:"tax_amount,omitempty"`
+	Direction    string `json:"direction"` // in (money in) | out (money out)
+	Raw          string `json:"raw"`
+	Processed    bool   `json:"processed"`
+	MatchStatus  string `json:"match_status,omitempty"`
+	JournalID    string `json:"journal_id,omitempty"`
+}
+
+// IngestResult is returned by IngestDocument.
+type IngestResult struct {
+	Document Document     `json:"document"`
+	Items    []SourceItem `json:"items"`
+}
+
+// RunResult summarises one agent run.
+type RunResult struct {
+	Processed       int      `json:"processed_items"`
+	DraftsCreated   int      `json:"drafts_created"`
+	AutoPosted      int      `json:"auto_posted"`
+	PendingApproval int      `json:"pending_approval"`
+	Matched         int      `json:"matched"`
+	JournalIDs      []string `json:"journal_ids"`
+}
+
+// JournalSource cites the document a journal was derived from.
+type JournalSource struct {
+	DocumentID string `json:"document_id"`
+	Filename   string `json:"filename,omitempty"`
+	Quote      string `json:"quote"`
+}
+
+// Journal is a double-entry entry with its provenance and audit metadata.
+type Journal struct {
+	ID             string          `json:"id"`
+	Seq            int             `json:"seq"`
+	Date           string          `json:"date"`
+	Description    string          `json:"description"`
+	Status         string          `json:"status"` // draft | posted | rejected | reversed
+	Confidence     float64         `json:"confidence"`
+	Reasoning      string          `json:"reasoning,omitempty"`
+	AutoPosted     bool            `json:"auto_posted"`
+	SourceItemID   *int64          `json:"source_item_id,omitempty"`
+	CreatedAt      string          `json:"created_at"`
+	PostedAt       *string         `json:"posted_at,omitempty"`
+	RejectedAt     *string         `json:"rejected_at,omitempty"`
+	RejectReason   string          `json:"reject_reason,omitempty"`
+	ReverseOf      *string         `json:"reverse_of,omitempty"`
+	ReversedBy     *string         `json:"reversed_by,omitempty"`
+	CanReverse     bool            `json:"can_reverse"`
+	ReversibleTill *string         `json:"reversible_until,omitempty"`
+	Amount         int64           `json:"amount"`
+	Lines          []ledger.Line   `json:"lines"`
+	Sources        []JournalSource `json:"sources"`
+}
+
+// AuditEvent is one entry of the immutable audit trail.
+type AuditEvent struct {
+	ID       int64  `json:"id"`
+	At       string `json:"at"`
+	Actor    string `json:"actor"`
+	Action   string `json:"action"`
+	Entity   string `json:"entity"`
+	EntityID string `json:"entity_id"`
+	Summary  string `json:"summary"`
+	Detail   any    `json:"detail,omitempty"`
+}
+
+// MonthPL is one month of the income statement, computed from posted ledger
+// lines (reversal entries net out automatically).
+type MonthPL struct {
+	Month       string  `json:"month"` // YYYY-MM
+	Label       string  `json:"label"` // Okt 2026
+	Revenue     int64   `json:"revenue"`
+	COGS        int64   `json:"cogs"`
+	Opex        int64   `json:"opex"`
+	GrossProfit int64   `json:"gross_profit"`
+	NetProfit   int64   `json:"net_profit"`
+	GrossMargin float64 `json:"gross_margin"`
+	NetMargin   float64 `json:"net_margin"`
+}
+
+// TrialBalanceRow is one account's movement across the posted ledger.
+type TrialBalanceRow struct {
+	Code    string `json:"code"`
+	Name    string `json:"name"`
+	Type    string `json:"type"`
+	Debit   int64  `json:"debit"`
+	Credit  int64  `json:"credit"`
+	Balance int64  `json:"balance"` // debit - credit (signed)
+}
+
+// TrialBalance is the full trial balance.
+type TrialBalance struct {
+	Rows        []TrialBalanceRow `json:"rows"`
+	TotalDebit  int64             `json:"total_debit"`
+	TotalCredit int64             `json:"total_credit"`
+	Balanced    bool              `json:"balanced"`
+}
+
+// LedgerRow is one posted ledger line with its journal context.
+type LedgerRow struct {
+	ID          int64  `json:"id"`
+	JournalID   string `json:"journal_id"`
+	Date        string `json:"date"`
+	Description string `json:"description"`
+	AccountCode string `json:"account_code"`
+	AccountName string `json:"account_name"`
+	Debit       int64  `json:"debit"`
+	Credit      int64  `json:"credit"`
+	PostedAt    string `json:"posted_at"`
+}
+
+// AnswerSource is a journal citation in an Ask answer.
+type AnswerSource struct {
+	JournalID string `json:"journal_id"`
+	Label     string `json:"label"`
+	Amount    int64  `json:"amount"`
+}
+
+// AskResult is the agent's grounded answer to a business question.
+type AskResult struct {
+	Question string         `json:"question"`
+	Intent   string         `json:"intent"`
+	Answer   string         `json:"answer"`
+	Sources  []AnswerSource `json:"sources"`
+}
+
+// Metrics are the headline numbers on the overview page.
+type Metrics struct {
+	BankBalance       int64   `json:"bank_balance"`
+	CashBalance       int64   `json:"cash_balance"`
+	LatestMonth       string  `json:"latest_month"`
+	LatestLabel       string  `json:"latest_label"`
+	RevenueLatest     int64   `json:"revenue_latest"`
+	RevenuePrevious   int64   `json:"revenue_previous"`
+	RevenueChangePct  float64 `json:"revenue_change_pct"`
+	NetProfitLatest   int64   `json:"net_profit_latest"`
+	GrossMarginLatest float64 `json:"gross_margin_latest"`
+	GrossMarginPrior  float64 `json:"gross_margin_prior"`
+	MarginDeltaPts    float64 `json:"margin_delta_pts"`
+}
+
+// Overview is the dashboard payload.
+type Overview struct {
+	Company          Company      `json:"company"`
+	Metrics          Metrics      `json:"metrics"`
+	Months           []MonthPL    `json:"months"`
+	Pending          []Journal    `json:"pending"`
+	RecentAudit      []AuditEvent `json:"recent_audit"`
+	Documents        int          `json:"documents"`
+	Journals         int          `json:"journals"`
+	Posted           int          `json:"posted"`
+	Reversed         int          `json:"reversed"`
+	PendingCount     int          `json:"pending_count"`
+	UnprocessedItems int          `json:"unprocessed_items"`
+}
+
+// SeedSummary describes what SeedDemo produced.
+type SeedSummary struct {
+	Documents int `json:"documents"`
+	Journals  int `json:"journals"`
+	Pending   int `json:"pending"`
+	Posted    int `json:"posted"`
+	Reversed  int `json:"reversed"`
+}
+
+func detailJSON(s string) any {
+	if s == "" || s == "{}" {
+		return nil
+	}
+	var v any
+	if err := json.Unmarshal([]byte(s), &v); err != nil {
+		return s
+	}
+	return v
+}

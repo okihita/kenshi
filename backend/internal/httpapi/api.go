@@ -1,0 +1,420 @@
+// Package httpapi exposes the Kenshi service over JSON/HTTP.
+package httpapi
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"kenshi/internal/app"
+)
+
+type api struct {
+	app *app.App
+}
+
+// New builds the HTTP handler with all routes and middleware.
+func New(a *app.App) http.Handler {
+	h := &api{app: a}
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /api/health", h.health)
+	mux.HandleFunc("GET /api/overview", h.overview)
+	mux.HandleFunc("GET /api/company", h.company)
+	mux.HandleFunc("PATCH /api/company", h.updateCompany)
+	mux.HandleFunc("GET /api/accounts", h.accounts)
+
+	mux.HandleFunc("POST /api/documents", h.ingest)
+	mux.HandleFunc("GET /api/documents", h.documents)
+	mux.HandleFunc("GET /api/source-items", h.sourceItems)
+	mux.HandleFunc("POST /api/agent/run", h.runAgent)
+
+	mux.HandleFunc("GET /api/journals", h.journals)
+	mux.HandleFunc("GET /api/journals/{id}", h.journal)
+	mux.HandleFunc("POST /api/journals/{id}/approve", h.approve)
+	mux.HandleFunc("POST /api/journals/{id}/reject", h.reject)
+	mux.HandleFunc("POST /api/journals/{id}/reverse", h.reverse)
+
+	mux.HandleFunc("GET /api/ledger", h.ledger)
+	mux.HandleFunc("GET /api/reports/trial-balance", h.trialBalance)
+	mux.HandleFunc("GET /api/reports/income-statement", h.incomeStatement)
+	mux.HandleFunc("GET /api/reports/tax", h.taxReport)
+	mux.HandleFunc("GET /api/audit", h.audit)
+	mux.HandleFunc("POST /api/ask", h.ask)
+	mux.HandleFunc("POST /api/demo/seed", h.seed)
+
+	return withCORS(withRecovery(withLogging(mux)))
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+func (h *api) fail(w http.ResponseWriter, err error) {
+	status := http.StatusInternalServerError
+	switch {
+	case errors.Is(err, app.ErrNotFound):
+		status = http.StatusNotFound
+	case errors.Is(err, app.ErrInvalid):
+		status = http.StatusBadRequest
+	case errors.Is(err, app.ErrConflict), errors.Is(err, app.ErrUndoExpired), errors.Is(err, app.ErrAlreadySeeded):
+		status = http.StatusConflict
+	}
+	if status == http.StatusInternalServerError {
+		log.Printf("api internal error: %v", err)
+	}
+	writeError(w, status, err.Error())
+}
+
+func badRequest(w http.ResponseWriter, err error) {
+	writeError(w, http.StatusBadRequest, err.Error())
+}
+
+func decodeJSON(r *http.Request, dst any) error {
+	dec := json.NewDecoder(io.LimitReader(r.Body, 4<<20))
+	if err := dec.Decode(dst); err != nil {
+		return fmt.Errorf("body JSON tidak valid: %v", err)
+	}
+	return nil
+}
+
+func queryInt(r *http.Request, key string, def int) int {
+	v := strings.TrimSpace(r.URL.Query().Get(key))
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return def
+	}
+	return n
+}
+
+// ---------------------------------------------------------------------------
+// Middleware
+// ---------------------------------------------------------------------------
+
+func withCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusRecorder) WriteHeader(code int) {
+	s.status = code
+	s.ResponseWriter.WriteHeader(code)
+}
+
+func withLogging(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			log.Printf("%s %s → %d (%s)", r.Method, r.URL.Path, rec.status, time.Since(start).Round(time.Millisecond))
+		}
+	})
+}
+
+func withRecovery(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("panic: %v", rec)
+				writeError(w, http.StatusInternalServerError, "terjadi kesalahan internal")
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// ---------------------------------------------------------------------------
+// Handlers
+// ---------------------------------------------------------------------------
+
+func (h *api) health(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "kenshi-api"})
+}
+
+func (h *api) overview(w http.ResponseWriter, r *http.Request) {
+	ov, err := h.app.Overview(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ov)
+}
+
+func (h *api) company(w http.ResponseWriter, r *http.Request) {
+	c, err := h.app.GetCompany(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
+}
+
+func (h *api) updateCompany(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ApprovalLimit      *int64   `json:"approval_limit"`
+		AutoPostConfidence *float64 `json:"auto_post_confidence"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		badRequest(w, err)
+		return
+	}
+	cur, err := h.app.GetCompany(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	limit, conf := cur.ApprovalLimit, cur.AutoPostConfidence
+	if body.ApprovalLimit != nil {
+		limit = *body.ApprovalLimit
+	}
+	if body.AutoPostConfidence != nil {
+		conf = *body.AutoPostConfidence
+	}
+	c, err := h.app.UpdateSettings(r.Context(), limit, conf)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
+}
+
+func (h *api) accounts(w http.ResponseWriter, r *http.Request) {
+	accs, err := h.app.Accounts(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"accounts": accs})
+}
+
+const maxUploadBytes = 8 << 20
+
+func (h *api) ingest(w http.ResponseWriter, r *http.Request) {
+	ct := r.Header.Get("Content-Type")
+	var filename, content string
+	if strings.HasPrefix(ct, "multipart/form-data") {
+		if err := r.ParseMultipartForm(maxUploadBytes); err != nil {
+			badRequest(w, fmt.Errorf("gagal membaca form unggahan: %v", err))
+			return
+		}
+		file, header, err := r.FormFile("file")
+		if err != nil {
+			badRequest(w, fmt.Errorf("field 'file' wajib diisi"))
+			return
+		}
+		defer file.Close()
+		data, err := io.ReadAll(io.LimitReader(file, maxUploadBytes+1))
+		if err != nil {
+			badRequest(w, fmt.Errorf("gagal membaca file: %v", err))
+			return
+		}
+		if len(data) > maxUploadBytes {
+			badRequest(w, fmt.Errorf("ukuran file melebihi 8 MB"))
+			return
+		}
+		filename, content = header.Filename, string(data)
+	} else {
+		var body struct {
+			Filename string `json:"filename"`
+			Content  string `json:"content"`
+		}
+		if err := decodeJSON(r, &body); err != nil {
+			badRequest(w, err)
+			return
+		}
+		filename, content = body.Filename, body.Content
+	}
+	res, err := h.app.IngestDocument(r.Context(), filename, content)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, res)
+}
+
+func (h *api) documents(w http.ResponseWriter, r *http.Request) {
+	docs, err := h.app.ListDocuments(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"documents": docs})
+}
+
+func (h *api) sourceItems(w http.ResponseWriter, r *http.Request) {
+	items, err := h.app.ListSourceItems(r.Context(), queryInt(r, "limit", 200))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *api) runAgent(w http.ResponseWriter, r *http.Request) {
+	res, err := h.app.RunAgent(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *api) journals(w http.ResponseWriter, r *http.Request) {
+	status := strings.TrimSpace(r.URL.Query().Get("status"))
+	js, err := h.app.ListJournals(r.Context(), status)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	if js == nil {
+		js = []app.Journal{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"journals": js, "count": len(js)})
+}
+
+func (h *api) journal(w http.ResponseWriter, r *http.Request) {
+	j, err := h.app.GetJournal(r.Context(), r.PathValue("id"))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, j)
+}
+
+func (h *api) approve(w http.ResponseWriter, r *http.Request) {
+	j, err := h.app.ApproveJournal(r.Context(), r.PathValue("id"))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, j)
+}
+
+func (h *api) reject(w http.ResponseWriter, r *http.Request) {
+	reason := ""
+	if r.Body != nil {
+		var body struct {
+			Reason string `json:"reason"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err == nil {
+			reason = body.Reason
+		}
+	}
+	j, err := h.app.RejectJournal(r.Context(), r.PathValue("id"), reason)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, j)
+}
+
+func (h *api) reverse(w http.ResponseWriter, r *http.Request) {
+	j, err := h.app.ReverseJournal(r.Context(), r.PathValue("id"))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, j)
+}
+
+func (h *api) ledger(w http.ResponseWriter, r *http.Request) {
+	rows, err := h.app.Ledger(r.Context(), queryInt(r, "limit", 300))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"lines": rows})
+}
+
+func (h *api) trialBalance(w http.ResponseWriter, r *http.Request) {
+	tb, err := h.app.TrialBalance(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, tb)
+}
+
+func (h *api) incomeStatement(w http.ResponseWriter, r *http.Request) {
+	months, err := h.app.MonthlyPL(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	if months == nil {
+		months = []app.MonthPL{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"months": months})
+}
+
+func (h *api) taxReport(w http.ResponseWriter, r *http.Request) {
+	rep, err := h.app.TaxReport(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rep)
+}
+
+func (h *api) audit(w http.ResponseWriter, r *http.Request) {
+	events, err := h.app.AuditEvents(r.Context(), queryInt(r, "limit", 100))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"events": events})
+}
+
+func (h *api) ask(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Question string `json:"question"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		badRequest(w, err)
+		return
+	}
+	res, err := h.app.Ask(r.Context(), body.Question)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *api) seed(w http.ResponseWriter, r *http.Request) {
+	s, err := h.app.SeedDemo(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, s)
+}
