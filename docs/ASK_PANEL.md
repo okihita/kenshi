@@ -251,6 +251,9 @@ Computed for every answer including guards:
   timeout, invalid JSON) or a network error returns null and the caller keeps `res.answer`. The API key is read
   only in the server route, never exposed via `NEXT_PUBLIC_*`; `.env.local` is gitignored. The route is outside
   `/api/*` so it does not collide with the Go API rewrite in `next.config.ts`.
+- The same server-only key/model also powers AI Box vision OCR (`POST /llm/ocr`); see the root README Quick start
+  and `frontend/test/fixtures/README.md` for limits, retry and fixture provenance. OCR never participates in chat
+  answers, citations, actions or ledger writes.
 
 ### 6.10 Panduan mode (onboarding guide)
 - The right panel header becomes a shadcn `Tabs` switch: **Tanya** (grounded chat, default when opening from the

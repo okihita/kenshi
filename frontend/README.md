@@ -13,6 +13,10 @@ compliance layer's architecture, screen spec and flows live in [`../docs/SAKEP.m
 Optionally, a **Command Code** API key in `.env.local` (gitignored, server-only — never `NEXT_PUBLIC_`) lets the
 chat phrase its deterministic answer through the server route `src/app/llm/chat/route.ts`; guard refusals stay
 verbatim, figures/citations/actions stay deterministic, and any missing key or upstream error falls back silently.
+The same key enables **vision OCR** for images, scanned/image-only PDFs and PDFs whose text layer fails to parse
+through `src/app/llm/ocr/route.ts` (`POST /llm/ocr`, session header, one retry on empty/5xx, images never stored).
+The configured `deepseek/deepseek-v4.1-flash-fast` model was verified with vision on a crumpled Typst receipt scan.
+CSV, TXT, JSON, PDF with text, DOC/DOCX and XLS/XLSX extraction is fully browser-side and needs no key.
 
 ```bash
 npm install
@@ -29,15 +33,19 @@ KENSHI_LLM_BASE_URL=https://api.commandcode.ai/provider/v1
 KENSHI_LLM_API_KEY=...
 KENSHI_LLM_MODEL=deepseek/deepseek-v4.1-flash-fast
 # KENSHI_LLM_TIMEOUT_MS=20000
+# KENSHI_OCR_MODEL=deepseek/deepseek-v4.1-flash-fast   # default: KENSHI_LLM_MODEL
+# KENSHI_OCR_TIMEOUT_MS=45000                          # per OCR attempt (5–45 s)
 ```
 
-The route reads `KENSHI_LLM_*` at runtime and calls Command Code's OpenAI-compatible `/provider/v1/chat/completions`.
-See [`../docs/ASK_PANEL.md`](../docs/ASK_PANEL.md) §6.9 for the prompt contract, snapshot fields and fallback rules.
+The routes read `KENSHI_LLM_*` / `KENSHI_OCR_*` at runtime and call Command Code's OpenAI-compatible
+`/provider/v1/chat/completions`. See [`../docs/ASK_PANEL.md`](../docs/ASK_PANEL.md) §6.9 for the prompt contract,
+snapshot fields and fallback rules; OCR limits and fixture provenance are in
+[`test/fixtures/README.md`](test/fixtures/README.md).
 
 | Pages | Path |
 |---|---|
 | Ringkasan (dashboard; includes Panduan “Langkah berikutnya” card + first-run auto-open guide) | `/` |
-| AI Box (ingest + agent run + paginated/filterable document library + rows) | `/box` |
+| AI Box (multi-format ingest incl. PDF/DOC/DOCX/XLS/XLSX/images + OCR fallback + 3 sample PDF chips, agent run, paginated/filterable document library, paginated/filterable Baris terbaca) | `/box` |
 | Persetujuan (drafts, rules, posted history, 24h undo) | `/review` |
 | Buku besar (Laba rugi, Neraca saldo, Buku besar, PPN) | `/ledger` |
 | Tanya (grounded Q&A with journal citations) | `/ask` |
@@ -61,7 +69,8 @@ a mobile bottom bar (Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya sheet)
 
 ```
 app/            pages, layout (IBM Plex Sans + Mono), globals.css (bank-ledger design tokens + shadcn mapping),
-                llm/chat/route.ts (server-only Command Code phrasing bridge)
+                llm/chat/route.ts (server-only Command Code phrasing bridge),
+                llm/ocr/route.ts (server-only Command Code vision OCR bridge, retry + no-store)
 components/     AppShell, CommandPalette, AssistantPanel, AssistantAvatar, AskThread, GuidePanel,
                 GuideSummaryCard, Pagination, ui.tsx wrappers, shadcn/ (shadcn/ui radix-nova components incl.
                 chat primitives), charts.tsx (CSS/SVG, no chart libs), JournalDetail (lines/sources/drawer),
@@ -72,13 +81,16 @@ components/reactbits/  CountUp/CountMoney, RubberSegment, StatusMark, HoldButton
 lib/            api.ts (typed adapter: mock default ↔ NEXT_PUBLIC_USE_API=1 real API), hooks.ts, format.ts,
                 labels.ts (semantic tones), nav.ts (primary + SAK EP reporting items), llm.ts (optional
                 Command Code refinement client), guide.ts (deterministic Panduan steps + local store),
-                documents.ts (AI Box document search/kind/sort/slice + page sizes), pagination.ts (clamp +
+                documents.ts (AI Box document search/kind/sort/slice + page sizes), rows.ts (Baris terbaca
+                status filter + page slice), document-intake.ts (PDF/DOCX/DOC/XLS/XLSX/image extraction +
+                OCR client), pdf-layout.ts (pdf.js text-item row/tab rebuilder), pagination.ts (clamp +
                 ellipsis tokens), system-diagram.ts (Mermaid LR sources + limits copy)
 lib/mock/       engine.ts (in-browser backend + API router), compliance.ts (SAK EP statements/tax/disclosures/
                 mapping/transition/close/ask), seed.ts (Jun–Nov 2026 dataset + seed v4 compliance state),
                 pipeline.ts (parse → classify → reconcile → draft), catalog.ts (accounts, defaults)
 test/           register.mjs (TS loader) + assistant.test.mts + system-diagram.test.mts + guide.test.mts +
-                documents.test.mts
+                documents.test.mts + intake.test.mts + rows.test.mts + fixtures/ (Typst/DOCX/DOC/XLS/XLSX
+                hard-parse files; reproduction + expected results in fixtures/README.md)
 ```
 
 - **Design system:** [`../docs/DESIGN.md`](../docs/DESIGN.md) — tokens, typography, layout rules, components,

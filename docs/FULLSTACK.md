@@ -41,7 +41,7 @@ number in the demo dataset is fictional.
 
 | Stage | What happens | Where |
 |---|---|---|
-| **AI Box** | Upload or paste bank statements (CSV), vendor bills / receipts (key-value text or JSON), sales invoices. Indonesian date and rupiah formats are parsed (`9.360.000`, `Rp 9.360.000,00`, `12 Okt 2026`, `12/10/2026`, debit/credit columns or signed `Mutasi`). | `POST /api/documents`, `/box` |
+| **AI Box** | Upload or paste bank statements (CSV), vendor bills / receipts (key-value text or JSON), sales invoices. Indonesian date and rupiah formats are parsed (`9.360.000`, `Rp 9.360.000,00`, `12 Okt 2026`, `12/10/2026`, debit/credit columns or signed `Mutasi`). The Next.js frontend additionally accepts PDF, DOC/DOCX, XLS/XLSX and images by extracting text in the browser and posting `{filename, content}` (see the note below the environment table). | `POST /api/documents`, `/box` |
 | **Agent** | Classifies each line into the chart of accounts, reconciles bank lines against invoices (same direction + exact amount + ≤ 7 days + shared tokens or invoice number), drafts a balanced journal with quoted sources, confidence and reasoning (optional stated PPN is split into PPN Masukan/Keluaran). Optional LLM only for items the rules are unsure about. | `POST /api/agent/run`, `/box` |
 | **Gate** | Auto-posts only when **amount ≤ approval limit AND confidence ≥ confidence threshold**. Everything else waits as a draft for a human. | `/review`, `PATCH /api/company` |
 | **Ledger** | Posted journals become append-only ledger lines. Every journal is re-validated (≥ 2 lines, known accounts, one-sided lines, total debit = total credit) before posting. | `internal/ledger`, `/ledger` |
@@ -84,12 +84,23 @@ when the keyword rules have low confidence.
 | `KENSHI_LLM_API_KEY` | *(empty)* | backend + frontend | enables the optional LLM; backend classifier and/or frontend chat phrasing (Next loads `frontend/.env.local`) |
 | `KENSHI_LLM_MODEL` | `gpt-4o-mini` (backend) · `deepseek/deepseek-v4.1-flash-fast` (frontend) | backend + frontend | model name |
 | `KENSHI_LLM_TIMEOUT_MS` | `20000` | frontend `/llm/chat` | upstream timeout (3–45 s clamp) |
+| `KENSHI_OCR_MODEL` | *(falls back to `KENSHI_LLM_MODEL`)* | frontend `/llm/ocr` | vision model override for OCR |
+| `KENSHI_OCR_TIMEOUT_MS` | `45000` | frontend `/llm/ocr` | per-attempt OCR timeout (5–45 s clamp; route retries once) |
 | `KENSHI_API_URL` | `http://127.0.0.1:8080` | frontend | rewrite target for `/api/*` |
 
 The frontend chat refinement lives outside `/api/*` (`frontend/src/app/llm/chat/route.ts`) so it does not collide
 with the Go rewrite; it reads `KENSHI_LLM_*` from `frontend/.env.local` (server-only, gitignored). With no key the
 route returns 503 and the UI falls back to the deterministic answer without any network calls. See
 `docs/ASK_PANEL.md` §6.9 for the prompt contract, snapshot fields and badge/fallback behaviour.
+
+The frontend **document intake** is also browser-side and works with either backend: `frontend/src/lib/document-intake.ts`
+decodes PDF text (`pdfjs-dist`), DOCX (`mammoth`), DOC (`@file-viewer/doc`), XLS/XLSX (SheetJS) and CSV/TXT/JSON,
+then POSTs `{filename, content}` with the extracted text to `/api/documents`. Images, image-only PDFs and PDFs whose
+text layer cannot be parsed are rasterised and transcribed through the server-only `frontend/src/app/llm/ocr/route.ts`
+(`POST /llm/ocr`, Command Code vision model via the same `KENSHI_LLM_API_KEY`, one retry, no image persistence,
+503 + localized error without a key); the OCR text is then sent as `content`. The Go API itself still stores text
+and parses `.json` / `.csv` / key-value text — it does not decode binary files server-side or parse arbitrary PDF
+table layouts. The committed hard-parse fixtures and regeneration commands are in `frontend/test/fixtures/README.md`.
 
 ---
 
@@ -317,11 +328,14 @@ tests against real SQLite temp files, and end-to-end `httptest` API tests). The 
 
 ## Not built (deliberate scope)
 
-PDF/scan OCR, PPN/PPh rate calculation and e-Faktur export (documents may state a `ppn:` amount, which is posted to
-PPN Masukan/Keluaran and recapped), payroll/BPJS and inventory modules, multi-user roles and authentication,
-bank/accounting integrations, multi-tenant data isolation, scheduled auto-reconciliation, production hardening. The
-roadmap on [keibi.id](https://www.keibi.id/) (accounting → payroll → inventory) is the natural extension; the ledger,
-approval gate, reversal, audit and VAT-account design already leave room for it.
+- **Server-side binary ingestion for the Go backend.** PDF/DOC/DOCX/XLS/XLSX/image decoding and OCR run in the
+  browser (`frontend/src/lib/document-intake.ts` + optional `/llm/ocr`), which sends extracted text to the API; the Go
+  API does not decode binary files itself. Also not built: PPN/PPh rate calculation and e-Faktur export (documents may
+  state a `ppn:` amount, which is posted to PPN Masukan/Keluaran and recapped), payroll/BPJS and inventory modules,
+  multi-user roles and authentication, bank/accounting integrations, multi-tenant data isolation, scheduled
+  auto-reconciliation, production hardening. The roadmap on [keibi.id](https://www.keibi.id/) (accounting → payroll
+  → inventory) is the natural extension; the ledger, approval gate, reversal, audit and VAT-account design already
+  leave room for it.
 
 ---
 

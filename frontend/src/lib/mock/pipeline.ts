@@ -95,7 +95,8 @@ export function parseAmount(input: string): number | null {
   const raw = input.trim();
   if (!raw) return null;
   let neg = false;
-  let t = raw;
+  // Typst/PDF and OCR often emit U+2212 / en-dash / em-dash instead of "-".
+  let t = raw.replace(/[\u2212\u2013\u2014]/g, "-");
   if (t.startsWith("(") && t.endsWith(")")) {
     neg = true;
     t = t.slice(1, -1);
@@ -220,6 +221,28 @@ function splitCSV(content: string, delim: string): string[][] {
   return rows;
 }
 
+/** Like parseDate but finds the first date inside a longer string (PDF/OCR lines). */
+export function findDateInText(input: string): string | null {
+  const raw = input.trim();
+  if (!raw) return null;
+  const direct = parseDate(raw);
+  if (direct) return direct;
+  const patterns = [
+    /\b(\d{4}[-/.]\d{1,2}[-/.]\d{1,2})\b/,
+    /\b(\d{1,2}[-/.]\d{1,2}[-/.]\d{4})\b/,
+    /\b(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})\b/,
+    /\b([A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})\b/,
+  ];
+  for (const pattern of patterns) {
+    const match = raw.match(pattern);
+    if (match) {
+      const date = parseDate(match[1]);
+      if (date) return date;
+    }
+  }
+  return null;
+}
+
 function cell(row: string[], i: number): string {
   return i >= 0 && i < row.length ? row[i].trim() : "";
 }
@@ -231,13 +254,71 @@ function parseDirectionText(s: string): Direction | "" {
   return "";
 }
 
+function parseBankRow(row: string[], cols: BankCols, rawLine?: string): ParsedItem | null {
+  const date = parseDate(cell(row, cols.date)) ?? findDateInText(cell(row, cols.date));
+  if (!date) return null;
+  const desc = cell(row, cols.desc);
+  const ref = cell(row, cols.reference);
+  let amount = 0;
+  let direction: Direction | "" = "";
+  if (cols.amount >= 0) {
+    const v = parseAmount(cell(row, cols.amount));
+    if (v !== null) {
+      if (v < 0) {
+        amount = -v;
+        direction = "out";
+      } else if (v > 0) {
+        amount = v;
+        direction = "in";
+      }
+    }
+  } else {
+    const dv = parseAmount(cell(row, cols.debit));
+    const cv = parseAmount(cell(row, cols.credit));
+    if (dv) {
+      amount = Math.abs(dv);
+      direction = "out";
+    } else if (cv) {
+      amount = Math.abs(cv);
+      direction = "in";
+    }
+  }
+  if (cols.direction >= 0) {
+    const d = parseDirectionText(cell(row, cols.direction));
+    if (d) direction = d;
+  }
+  if (!amount || !direction) return null;
+  const raw = rawLine?.trim() || row.map((c) => c.trim()).filter(Boolean).join(" | ");
+  return {
+    kind: "bank",
+    date,
+    description: desc || raw,
+    counterparty: "",
+    reference: ref,
+    amount,
+    taxAmount: 0,
+    direction,
+    raw,
+  };
+}
+
+function firstDataLine(content: string): string {
+  return (
+    content
+      .replace(/\r/g, "")
+      .split("\n")
+      .map((l) => l.trim())
+      .find((l) => l && !l.startsWith("#") && !l.startsWith("//")) ?? ""
+  );
+}
+
 function parseBankCSV(content: string): ParsedItem[] {
-  const first = content.split("\n")[0] ?? "";
+  const first = firstDataLine(content);
   const delim = (first.split(";").length - 1) > (first.split(",").length - 1) ? ";" : ",";
   const rows = splitCSV(content, delim);
   let headerIdx = -1;
   let cols: BankCols | null = null;
-  for (let i = 0; i < rows.length && i < 15; i++) {
+  for (let i = 0; i < rows.length && i < 40; i++) {
     const c = matchHeader(rows[i]);
     if (c) {
       headerIdx = i;
@@ -250,47 +331,88 @@ function parseBankCSV(content: string): ParsedItem[] {
   }
   const items: ParsedItem[] = [];
   for (const row of rows.slice(headerIdx + 1)) {
-    const date = parseDate(cell(row, cols.date));
-    if (!date) continue;
-    const desc = cell(row, cols.desc);
-    const ref = cell(row, cols.reference);
-    let amount = 0;
-    let direction: Direction | "" = "";
-    if (cols.amount >= 0) {
-      const v = parseAmount(cell(row, cols.amount));
-      if (v !== null) {
-        if (v < 0) {
-          amount = -v;
-          direction = "out";
-        } else if (v > 0) {
-          amount = v;
-          direction = "in";
-        }
-      }
-    } else {
-      const dv = parseAmount(cell(row, cols.debit));
-      const cv = parseAmount(cell(row, cols.credit));
-      if (dv) {
-        amount = Math.abs(dv);
-        direction = "out";
-      } else if (cv) {
-        amount = Math.abs(cv);
-        direction = "in";
-      }
-    }
-    if (cols.direction >= 0) {
-      const d = parseDirectionText(cell(row, cols.direction));
-      if (d) direction = d;
-    }
-    if (!amount || !direction) continue;
-    const raw = row.map((c) => c.trim()).filter(Boolean).join(" | ");
-    items.push({
-      kind: "bank", date, description: desc || raw, counterparty: "", reference: ref,
-      amount, taxAmount: 0, direction, raw,
-    });
+    if (matchHeader(row)) continue;
+    const it = parseBankRow(
+      row,
+      cols,
+      row
+        .map((c) => c.trim())
+        .filter(Boolean)
+        .join(" | "),
+    );
+    if (it) items.push(it);
   }
   if (items.length === 0) throw new Error("Tidak ada baris mutasi yang valid di dokumen.");
   return items;
+}
+
+/** Split a loose text table row (tabs, markdown pipes, semicolons or 2+ spaces). */
+function tableCells(line: string): string[] | null {
+  const t = line.trim();
+  if (!t || t.startsWith("#") || t.startsWith("//")) return null;
+  if (t.includes("\t")) {
+    const cells = t.split(/\t+/).map((c) => c.trim());
+    if (cells.some(Boolean) && cells.length >= 2) return cells;
+  }
+  if ((t.match(/\|/g) ?? []).length >= 2) {
+    const cells = t
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
+      .split("|")
+      .map((c) => c.trim());
+    if (cells.length >= 2) return cells;
+  }
+  if (t.includes(";")) {
+    const cells = splitCSV(t, ";")[0]?.map((c) => c.trim()) ?? [];
+    if (cells.length >= 2) return cells;
+  }
+  if (/\s{2,}/.test(t)) {
+    const cells = t.split(/\s{2,}/).map((c) => c.trim()).filter(Boolean);
+    if (cells.length >= 2) return cells;
+  }
+  return null;
+}
+
+/**
+ * Find the richest bank table inside extracted PDF/DOCX/XLSX/OCR text,
+ * independent of how the columns were rendered. Multiple sheets/sections are
+ * considered; the table with the most valid transaction rows wins.
+ */
+function parseBankTableText(content: string): ParsedItem[] {
+  const entries = content
+    .replace(/\r/g, "")
+    .split("\n")
+    .map((line): { raw: string; cells: string[] | null; section: boolean } => {
+      const t = line.trim();
+      if (!t) return { raw: "", cells: null, section: false };
+      if (t.startsWith("#") || t.startsWith("//")) return { raw: t, cells: null, section: true };
+      return { raw: t, cells: tableCells(t), section: false };
+    });
+
+  let best: ParsedItem[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    const header = entries[i];
+    if (!header.cells) continue;
+    const cols = matchHeader(header.cells);
+    if (!cols) continue;
+    const items: ParsedItem[] = [];
+    for (let j = i + 1; j < entries.length; j++) {
+      const next = entries[j];
+      if (next.section) break;
+      if (!next.cells) continue;
+      const nextHeader = matchHeader(next.cells);
+      if (nextHeader) {
+        // A repeated header (multi-page statement) continues the same table;
+        // a different header starts a new table.
+        if (JSON.stringify(nextHeader) === JSON.stringify(cols)) continue;
+        break;
+      }
+      const item = parseBankRow(next.cells, cols, next.raw);
+      if (item) items.push(item);
+    }
+    if (items.length > best.length) best = items;
+  }
+  return best;
 }
 
 function parseTax(raw: string, total: number): number {
@@ -309,7 +431,7 @@ const KV = {
   vendor: ["vendor", "merchant", "supplier", "penjual", "toko", "namavendor", "namasupplier", "dari"],
   customer: ["customer", "pelanggan", "pembeli", "kepada", "buyer", "client", "namapelanggan"],
   desc: ["description", "deskripsi", "keterangan", "memo", "uraian", "rincian", "item", "produk"],
-  ref: ["invoice", "invoiceno", "invoicenumber", "nofaktur", "nomorinvoice", "ref", "referensi", "noreferensi"],
+  ref: ["invoice", "invoiceno", "invoicenumber", "nofaktur", "nomorinvoice", "ref", "referensi", "noreferensi", "nonota", "nomortnota", "nomornota", "nota", "receiptno", "noreceipt"],
   type: ["type", "tipe", "jenis", "doctype", "jenisdokumen"],
   direction: ["direction", "arah"],
 };
@@ -333,14 +455,28 @@ function docKindFromText(v: string): "" | "invoice" | "sales_invoice" | "receipt
 
 function parseKeyValue(filename: string, content: string): ParsedDocument {
   const fields: Record<string, string> = {};
-  for (const line of content.split("\n")) {
-    const l = line.trim();
+  const rawLines = content.replace(/\r/g, "").split("\n");
+  for (let i = 0; i < rawLines.length; i++) {
+    const l = rawLines[i].trim();
     if (!l || l.startsWith("#") || l.startsWith("//")) continue;
-    const m = l.match(/^([^:=]+)[:=](.*)$/);
+    const m = l.match(/^([^:=;]+)[:=;](.*)$/);
     if (!m) continue;
     const key = norm(m[1]);
-    const val = m[2].trim();
+    let val = m[2].trim();
+    if (!val) {
+      // OCR/PDF often puts the value on the line below a label ("Kepada:").
+      for (let j = i + 1; j < rawLines.length; j++) {
+        const next = rawLines[j].trim();
+        if (!next) continue;
+        if (/^[^:=;]+[:=;]/.test(next)) break;
+        val = next;
+        break;
+      }
+    }
     if (key && val) fields[key] = val;
+    // "PPN 11%: Rp 3.025.025" (common in OCR) should feed the same "ppn" field.
+    const withoutPercent = norm(m[1].replace(/\d+(?:[.,]\d+)?\s*%/g, ""));
+    if (withoutPercent && val && !(withoutPercent in fields)) fields[withoutPercent] = val;
   }
   if (Object.keys(fields).length === 0) {
     throw new Error("Format dokumen tidak dikenali. Gunakan CSV mutasi bank atau dokumen 'kunci: nilai'.");
@@ -357,18 +493,319 @@ function parseKeyValue(filename: string, content: string): ParsedDocument {
   const vendor = pick(fields, KV.vendor);
   const customer = pick(fields, KV.customer);
   let docKind = docKindFromText(pick(fields, KV.type));
+  if (!docKind) {
+    const head = content.split(/\r?\n/).slice(0, 12).join(" ").toLowerCase();
+    if (/kwitansi|struk|receipt/.test(head)) docKind = "receipt";
+    else if (/faktur\s+penjualan|sales\s+invoice/.test(head)) docKind = "sales_invoice";
+  }
   if (!docKind) docKind = customer && !vendor ? "sales_invoice" : "invoice";
   let direction: Direction = docKind === "sales_invoice" ? "in" : "out";
   const dir = parseDirectionText(pick(fields, KV.direction));
   if (dir) direction = dir;
   const counterparty = docKind === "sales_invoice" ? customer || vendor : vendor || customer;
-  const description = pick(fields, KV.desc) || (docKind === "sales_invoice" ? `Penjualan kepada ${counterparty || filename}` : `Pembelian dari ${counterparty || filename}`);
+  let description = pick(fields, KV.desc);
+  if (!description) {
+    const productLine = content
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find(
+        (line) =>
+          /(?:pembelian|penjualan|paket|jasa|sewa|bahan|barang|produk|\d+\s*(?:kg|pcs|unit|liter|botol|buah))/i.test(line) &&
+          !/(?:total|subtotal|ppn|tanggal|tgl|invoice|faktur|tagihan|vendor|customer|kepada|npwp|rekening|kasir|shift|meja|toko|^struk\b|^nota\b|^kwitansi\b)/i.test(
+            line,
+          ),
+      );
+    if (productLine) description = stripTrailingAmount(productLine);
+  }
+  if (!description) {
+    description =
+      docKind === "sales_invoice"
+        ? `Penjualan kepada ${counterparty || filename}`
+        : `Pembelian dari ${counterparty || filename}`;
+  }
   const reference = pick(fields, KV.ref);
   return {
     docKind,
     items: [{
       kind: "doc", date, description, counterparty, reference, amount, taxAmount, direction, raw: content.trim(),
     }],
+  };
+}
+
+// ----------------------------------------------------- freeform text fields
+// PDF/DOCX/OCR text often omits the strict "key: value" shape: labels have no
+// separator, values sit beside or below them, and dates/amounts are embedded in
+// sentences. These helpers stay deterministic and conservative: when a date or
+// total cannot be found the document is rejected instead of guessing a number.
+
+const RE_TOTAL_PRIMARY =
+  /\b(?:grand\s*total|total\s*(?:tagihan|bayar|harga|amount)?)\b/i;
+const RE_TOTAL_FALLBACK = /\b(?:jumlah\s*(?:tagihan|bayar)?|amount|nominal|nilai)\b/i;
+const RE_DUE_LINE = /jatuh\s*tempo|\bdue\b|\btempo\b/i;
+const RE_TOTAL_EXCLUDE = /^(?:ppn|pajak|tax|vat)\b|^total\s+(?:ppn|pajak|tax|vat)\b/i;
+const LABEL_ONLY_CELL =
+  /^(?:tanggal(?:\s+invoice)?|tgl\.?|date|invoice(?:\s*no\.?)?|no\.?\s*(?:invoice|faktur|nota|rekening|dokumen)|faktur(?:\s*no\.?)?|vendor|supplier|penjual|dari|kepada|customer|pelanggan|pembeli|deskripsi|keterangan|uraian|rincian|item|produk|total(?:\s+(?:tagihan|bayar|harga))?|jumlah(?:\s+(?:tagihan|bayar))?|subtotal|dpp|ppn|pajak|tax|vat|jatuh\s+tempo|tempo|kasir|shift|meja|toko|type|tipe|jenis(?:\s+dokumen)?|ref(?:erensi)?|no\.?\s*nota)(?:\s*[:=;])?$/i;
+
+function freeformLines(content: string): string[] {
+  const rows = content
+    .replace(/\r/g, "")
+    .split("\n")
+    .map((raw) => raw.trim())
+    .filter(Boolean)
+    .map((raw) =>
+      raw.includes("\t")
+        ? raw
+            .split(/\t+/)
+            .map((cell) => cell.trim().replace(/\s+/g, " "))
+            .filter(Boolean)
+        : [raw.replace(/\s+/g, " ")],
+    );
+
+  const lines: string[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const cells = rows[i];
+    const next = rows[i + 1];
+    // A row of label-only cells followed by a same-width row of values is a
+    // two-column invoice layout ("Kepada\tDari" / "PT …\tUD …"); pair columns
+    // back into "Label: value" logical lines.
+    if (
+      cells.length > 1 &&
+      next &&
+      next.length === cells.length &&
+      cells.every((cell) => LABEL_ONLY_CELL.test(cell)) &&
+      next.every(Boolean)
+    ) {
+      for (let j = 0; j < cells.length; j++) {
+        lines.push(`${cells[j].replace(/\s*[:=;]\s*$/, "")}: ${next[j]}`);
+      }
+      i++;
+      continue;
+    }
+    for (const cell of cells) {
+      if (cell.startsWith("#") || cell.startsWith("//")) continue;
+      lines.push(cell);
+    }
+  }
+  return lines;
+}
+
+function looksLikeFieldLabel(line: string): boolean {
+  return (
+    /^[A-Za-z][A-Za-z0-9 .()/_-]{0,32}\s*[:=;]/.test(line) ||
+    /^(?:total|subtotal|dpp|ppn|pajak|tanggal|tgl|invoice|faktur|vendor|customer|kepada|dari|deskripsi|keterangan|jumlah|amount|nominal|type|tipe|jenis|ref|referensi)\b/i.test(
+      line,
+    ) ||
+    /^no\.?\s+(?:invoice|faktur|nota|ref(?:erensi)?|dokumen)\b/i.test(line)
+  );
+}
+
+/** Remove a trailing "Rp 9.900.000" (and stray ":" / punctuation) OCR/table rows append to product cells. */
+function stripTrailingAmount(line: string): string {
+  return line
+    .replace(/\s+(?:Rp\.?\s*)?\(?-?\d[\d.,]*(?:\s*,-)?\)?\s*$/i, "")
+    .replace(/[\s:;–—|]+$/, "")
+    .trim();
+}
+
+/** Text after a field label at the start of a logical line (same line or next line). */
+function fieldValue(lines: string[], label: RegExp, exclude: RegExp[] = []): string {
+  const re = new RegExp(`^[^A-Za-z0-9]*(?:${label.source})`, label.flags.replace("g", ""));
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (exclude.some((ex) => ex.test(line))) continue;
+    const match = line.match(re);
+    if (!match) continue;
+    let rest = line.slice((match.index ?? 0) + match[0].length);
+    rest = rest.replace(/^[\s:;=.\-–—|]+/, "").trim();
+    if (rest) return rest;
+    const next = lines[i + 1];
+    if (next && !looksLikeFieldLabel(next)) return next;
+  }
+  return "";
+}
+
+/** First plausible money amount inside a longer line (skips percentages/years). */
+function findAmountIn(text: string): number | null {
+  const s = text.trim();
+  if (!s) return null;
+  const direct = parseAmount(s);
+  if (direct !== null) return direct;
+  const re = /(?:Rp\.?\s*)?\(?-?\d[\d.,]*(?:\s*,-)?\)?/gi;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(s))) {
+    const raw = match[0].replace(/[.,]+$/, "");
+    if (!/\d/.test(raw)) continue;
+    const after = s.slice(match.index + match[0].length, match.index + match[0].length + 2);
+    if (/^\s*%/.test(after)) continue;
+    const hasCurrency = /rp/i.test(raw);
+    const digits = raw.replace(/[^0-9]/g, "");
+    if (!hasCurrency && !raw.includes(",") && !raw.includes(".") && /^(19|20)\d{2}$/.test(digits)) continue;
+    const value = parseAmount(raw);
+    if (value !== null) return value;
+  }
+  return null;
+}
+
+function labeledAmount(lines: string[], label: RegExp, exclude: RegExp[] = []): number | null {
+  const re = new RegExp(`^[^A-Za-z0-9]*(?:${label.source})`, label.flags.replace("g", ""));
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (exclude.some((ex) => ex.test(line))) continue;
+    if (!re.test(line)) continue;
+    const sameLine = findAmountIn(line);
+    if (sameLine !== null) return sameLine;
+    // PDF tables often split "Total tagihan  Rp  10.050.000" over adjacent
+    // rows; scan a few non-label lines ahead until the amount appears.
+    for (let j = i + 1; j < Math.min(lines.length, i + 5); j++) {
+      const next = lines[j];
+      if (looksLikeFieldLabel(next)) break;
+      const nextLine = findAmountIn(next);
+      if (nextLine !== null) return nextLine;
+    }
+  }
+  return null;
+}
+
+function pickInvoiceReference(lines: string[], content: string): string {
+  const prefixed = content.match(
+    /\b((?:INV|FAK|FKT|BILL|NOTA|TRX|PO|SO)[-_/]?[A-Z0-9][A-Z0-9._/-]*\d[A-Z0-9._/-]*)\b/i,
+  );
+  if (prefixed) return prefixed[1].replace(/[.,;:]+$/, "");
+  for (const line of lines) {
+    if (!/\b(?:invoice|faktur|nota|receipt|ref(?:erensi)?|nomor|no\.?)\b/i.test(line)) continue;
+    if (/\b(?:total|tanggal|tgl|jumlah|ppn|pajak)\b/i.test(line)) continue;
+    const rest = line
+      .replace(/^.*?\b(?:invoice|faktur|nota|receipt|ref(?:erensi)?|nomor|no\.?)\b\s*(?:no\.?|number|#)?/i, "")
+      .replace(/^[\s:;=.\-–—|]+/, "")
+      .trim();
+    for (const token of rest.split(/[\s·•|,;]+/)) {
+      const clean = token.replace(/[.:;)]+$/, "");
+      if (clean.length < 3 || !/[A-Za-z0-9]/.test(clean)) continue;
+      if (!/\d/.test(clean)) continue;
+      if (/^(19|20)\d{2}$/.test(clean)) continue;
+      return clean;
+    }
+  }
+  return "";
+}
+
+function orgFromLines(lines: string[]): string {
+  for (const line of lines.slice(0, 18)) {
+    if (/(?:total|ppn|tanggal|tgl|invoice|faktur|tagihan|lunas|tempo|rekening|npwp)/i.test(line)) continue;
+    const match = line.match(/\b(?:PT|CV|UD|Toko|Koperasi|Perusahaan)\b[\w&.,' -]{2,60}/i);
+    if (match) return match[0].trim().replace(/[,;:]+$/, "");
+  }
+  return "";
+}
+
+function parseFreeformDocument(filename: string, content: string): ParsedDocument | null {
+  const lines = freeformLines(content);
+  if (lines.length === 0) return null;
+
+  const dateText = fieldValue(
+    lines,
+    /\b(?:tanggal|tgl|date)\b\.?(?:\s*(?:invoice|faktur|transaksi))?/i,
+    [RE_DUE_LINE],
+  );
+  let date = dateText ? findDateInText(dateText) : null;
+  if (!date) {
+    for (const line of lines) {
+      if (RE_DUE_LINE.test(line)) continue;
+      date = findDateInText(line);
+      if (date) break;
+    }
+  }
+
+  const totalSigned =
+    labeledAmount(lines, RE_TOTAL_PRIMARY, [RE_TOTAL_EXCLUDE]) ??
+    labeledAmount(lines, RE_TOTAL_FALLBACK, [RE_TOTAL_EXCLUDE]);
+  if (!date || totalSigned === null || totalSigned === 0) return null;
+  const amount = Math.abs(totalSigned);
+
+  let taxAmount = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!/\b(?:ppn|pajak|tax|vat)\b/i.test(line)) continue;
+    if (/termasuk\s+ppn|incl(?:uding)?\s+(?:ppn|tax)|sudah\s+termasuk/i.test(line)) continue;
+    if (/\btotal\b/i.test(line) && /\b(?:ppn|pajak|tax|vat)\b/i.test(line)) continue;
+    let candidate = findAmountIn(line);
+    if (candidate === null) {
+      const next = lines[i + 1];
+      if (next && !looksLikeFieldLabel(next)) candidate = findAmountIn(next);
+    }
+    if (candidate === null) continue;
+    const tax = Math.abs(candidate);
+    if (tax === 0 || tax === amount) continue;
+    taxAmount = parseTax(String(tax), amount);
+    break;
+  }
+
+  const explicitType = fieldValue(lines, /\b(?:type|tipe|jenis(?:\s+dokumen)?|dokumen)\b/i);
+  let docKind = docKindFromText(explicitType);
+  if (!docKind) {
+    const head = lines.slice(0, 14).join("\n");
+    if (/faktur\s+penjualan|sales\s+invoice|invoice\s+penjualan/i.test(head)) docKind = "sales_invoice";
+    else if (/kwitansi|struk|receipt/i.test(head)) docKind = "receipt";
+    else if (/faktur|invoice|tagihan|bill/i.test(head)) docKind = "invoice";
+  }
+
+  const vendor = fieldValue(
+    lines,
+    /\b(?:vendor|supplier|penjual|merchant|toko|diterbitkan\s+oleh|dari)\b/i,
+    [/\btotal\b/i, /\btanggal\b/i, /\binvoice\b/i],
+  );
+  const customer = fieldValue(
+    lines,
+    /\b(?:customer|pelanggan|pembeli|kepada|buyer|client|ditagihkan\s+kepada)\b/i,
+    [/\btotal\b/i, /\btanggal\b/i, /\binvoice\b/i],
+  );
+  if (!docKind) docKind = customer && !vendor ? "sales_invoice" : "invoice";
+  const fallbackOrg = !vendor && !customer ? orgFromLines(lines) : "";
+  const effectiveCustomer = customer || (docKind === "sales_invoice" ? fallbackOrg : "");
+  const effectiveVendor = vendor || (docKind !== "sales_invoice" ? fallbackOrg : "");
+
+  let direction: Direction = docKind === "sales_invoice" ? "in" : "out";
+  const explicitDir = parseDirectionText(fieldValue(lines, /\b(?:direction|arah)\b/i));
+  if (explicitDir) direction = explicitDir;
+
+  const counterparty =
+    docKind === "sales_invoice"
+      ? effectiveCustomer || effectiveVendor
+      : effectiveVendor || effectiveCustomer;
+  const fallbackDescription =
+    docKind === "sales_invoice"
+      ? `Penjualan kepada ${counterparty || filename}`
+      : `Pembelian dari ${counterparty || filename}`;
+  let description = fieldValue(
+    lines,
+    /\b(?:deskripsi|keterangan|uraian|rincian|item|produk|untuk(?:\s+pembayaran)?)\b/i,
+    [/\btotal\b/i, /\btanggal\b/i, /\bppn\b/i],
+  );
+  if (!description) {
+    const productLine = lines.find(
+      (line) =>
+        /(?:pembelian|penjualan|paket|jasa|sewa|bahan|barang|produk|\d+\s*(?:kg|pcs|unit|liter|botol|buah))/i.test(line) &&
+        !/(?:total|ppn|tanggal|tgl|invoice|faktur|tagihan|vendor|customer|kepada|npwp|rekening|^struk\b|^nota\b|^kwitansi\b)/i.test(line),
+    );
+    if (productLine) description = stripTrailingAmount(productLine);
+  }
+  const reference = pickInvoiceReference(lines, content);
+
+  return {
+    docKind,
+    items: [
+      {
+        kind: "doc",
+        date,
+        description: description || fallbackDescription,
+        counterparty,
+        reference,
+        amount,
+        taxAmount,
+        direction,
+        raw: content.trim(),
+      },
+    ],
   };
 }
 
@@ -424,27 +861,44 @@ function parseJSONDoc(content: string): ParsedDocument {
   return { docKind, items };
 }
 
-/** Parse a pasted/uploaded document. Throws Error with a friendly message. */
+/** Parse a pasted/uploaded document (or extracted PDF/DOCX/XLSX/OCR text). Throws Error with a friendly message. */
 export function parseDocument(filename: string, contentInput: string): ParsedDocument {
-  const content = contentInput.replace(/^\uFEFF/, "");
+  // Legacy .doc parsers emit CR-only paragraph breaks; normalize all line
+  // endings before any parser sees the text.
+  const content = contentInput.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const trimmed = content.trim();
   if (!trimmed) throw new Error("Dokumen kosong.");
   const ext = filename.toLowerCase().split(".").pop() ?? "";
   if (ext === "json" || trimmed.startsWith("{") || trimmed.startsWith("[")) {
     return parseJSONDoc(trimmed);
   }
-  const first = trimmed.split("\n")[0] ?? "";
+  const first = firstDataLine(trimmed);
   const before = trimmed.split("\n").filter((l) => l.trim() !== "");
-  if (ext === "csv" || (first.includes(",") || first.includes(";")) && before.length > 1) {
+  if (ext === "csv") {
+    return { docKind: "bank_statement", items: parseBankCSV(trimmed) };
+  }
+  if ((first.includes(",") || first.includes(";")) && before.length > 1) {
     const delim = (first.split(";").length - 1) > (first.split(",").length - 1) ? ";" : ",";
     if (matchHeader(splitCSV(first, delim)[0])) {
       return { docKind: "bank_statement", items: parseBankCSV(trimmed) };
     }
   }
-  if (ext === "csv") {
-    throw new Error("Header mutasi bank tidak dikenali (butuh kolom tanggal dan nominal/debit/kredit).");
+  // Loose tables from PDF/DOCX/XLSX/OCR text (tabs, markdown pipes, semicolons
+  // under sheet headings, or gap-aligned columns).
+  const looseBank = parseBankTableText(trimmed);
+  if (looseBank.length > 0) {
+    return { docKind: "bank_statement", items: looseBank };
   }
-  return parseKeyValue(filename, content);
+  let kvError: unknown = null;
+  try {
+    return parseKeyValue(filename, content);
+  } catch (e) {
+    kvError = e;
+  }
+  const freeform = parseFreeformDocument(filename, content);
+  if (freeform) return freeform;
+  if (kvError instanceof Error) throw kvError;
+  throw new Error("Format dokumen tidak dikenali. Gunakan CSV mutasi bank atau dokumen dengan tanggal dan total.");
 }
 
 // --------------------------------------------------------------- classify

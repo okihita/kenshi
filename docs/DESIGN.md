@@ -194,6 +194,12 @@ shadcn's `InputGroup` send button (see §5).
   never call the LLM. Refined replies show a violet **Command Code** `Badge` in `MessageHeader` (tooltip names
   the model). Any 503/502/timeout/parse failure returns null and the UI keeps `res.answer`; 503 disables the
   refinement for the page session. `/ask`, the docked Tanya panel and `ReportAssistantDrawer` all share the helper.
+- **Optional vision OCR** (`src/lib/document-intake.ts` + `src/app/llm/ocr/route.ts`) — images, image-only PDFs
+  and PDFs whose text layer fails deterministic parsing are rasterised in the browser (JPEG, ≤1600px) and posted
+  to the server-only `POST /llm/ocr` route; the Command Code vision model transcribes text only (no analysis), the
+  route retries once on empty/5xx, and neither images nor OCR text are persisted. The key never reaches the
+  browser; a missing key returns 503 and the AI Box shows a localized error while text PDF/DOC/DOCX/XLS/XLSX/CSV
+  intake still works offline. Unparseable OCR output falls through to the same deterministic parser and error paths.
 - **App-only primitives (still in `ui.tsx`)** — **Kicker** (small mono label, sentence case), **SectionTitle** (`h2`,
   15px semibold, optional aside), **ConfidenceTag** (≥90% mint, ≥75% amber, else rust), **ConfidenceRing** (SVG arc
   with darker AA-safe numerals), **IconTile**, **PageHeader** (`h1` + plain description; optional right-aligned
@@ -238,14 +244,29 @@ shadcn's `InputGroup` send button (see §5).
   activity log, plus quick questions. Closed-month logic compares against the last closed month; the running month
   is flagged `berjalan`.
 - **AI Box:** two columns — intake (file dropzone or paste editor with three sample chips) and agent (two stat
-  tiles, four step rows with `StatusMark`, run button, mint result panel). Documents sit in a paginated library
+  tiles, four step rows with `StatusMark`, run button, mint result panel). Intake accepts **PDF, DOC/DOCX**,
+  **XLS/XLSX**, **PNG/JPG/WebP images**, CSV, TXT and JSON; extraction is browser-side (`pdfjs-dist` text layer via
+  `pdf-layout.ts` + `mammoth` + SheetJS `xlsx` + `@file-viewer/doc`), and images, image-only PDFs or a PDF whose
+  text layer cannot be parsed fall back to **Command Code vision OCR** through the server-only `POST /llm/ocr`
+  route (scanned pages rasterised as JPEG ≤1600px, OCR prompt asks for faithful text only, one retry on empty/5xx;
+  the API key stays in server env). The dropzone overlay shows the live stage (`Mengambil teks PDF…`,
+  `Menyiapkan halaman 1/1 untuk OCR…`, `Menjalankan OCR…`, `Menyusun baris jurnal…`) and import toasts state the
+  extraction format (`PDF`, `PDF (OCR)`, `Word (DOC)`, `Word (DOCX)`, `Excel`, `Gambar (OCR)`, `Teks`). Footer copy
+  is explicit that scans/images go to `/llm/ocr` for OCR and are not stored. Under the dropzone, three compact
+  **Coba contoh** chips (`Invoice PDF`, `Mutasi PDF`, `Struk pindai (OCR)`) fetch `/samples/*.pdf` as a `File` and
+  run the same ingest path (the OCR chip shows the scanned sample end to end); they are disabled while an ingest is
+  in flight and stay visually separate from the drag-and-drop target. Documents sit in a paginated library
   (6 / 12 / 24 per page, default 6) with a search field (`Cari nama, ID, atau jenis…`, multi-token, clear button
   + Esc), kind filter with counts, newest/oldest/name sort, a range line (`Menampilkan 1–6 dari 25 dokumen`) with
   `aria-live`, accessible `Prev / 1…N / Next` pagination (ellipsis beyond 7 pages) and a distinct filtered-empty
   state with `Hapus filter`. Rows are 57px single-line metadata (`Kind · n baris · short date`, full date in
   `title`; mono ID appears only at 2xl); the open document drawer is deep-linkable via `?doc=DOC-…` and the
   library view is mirrored in `docQ / docKind / docSort / docPer / docPage`. Documents open a drawer with parsed
-  rows and `raw` quotes. Table headers are numbered columns; statuses: Belum diproses / Cocok / Dokumen / Bank.
+  rows and `raw` quotes. **Baris terbaca** is paginated too (8 / 16 / 32 per page, default 8) with a status
+  filter (Semua status / Belum diproses / Sudah diproses), range line, accessible `Paginasi baris terbaca`
+  nav, URL state `rowStatus / rowPer / rowPage` and clamping on stale page links; new uploads reset the row view
+  to page 1 / Semua status / 8 per page. Table headers are numbered columns; statuses: Belum diproses / Cocok /
+  Dokumen / Bank. Fixtures and parser shapes live in `frontend/test/fixtures/README.md`.
 - **Persetujuan:** header "Persetujuan" with one factual sentence explaining the approval + 24h reversal rule, a
   compact rules bar ("Otomatis jika nominal ≤ Rp… dan keyakinan ≥ 90%", "Ubah aturan", pending count & total,
   reversible count), underline tabs, then draft cards in two panes: evidence (ID chip, date, reasoning box labelled
