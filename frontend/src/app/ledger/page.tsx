@@ -102,12 +102,6 @@ export default function LedgerPage() {
       <PageHeader
         title="Buku besar"
         description="Semua laporan dihitung ulang dari jurnal yang sudah diposting. Tidak ada saldo yang diisi manual dan tidak ada baris yang dihapus — pembatalan selalu lewat jurnal balik."
-        actions={
-          <Link href="/audit" className={buttonStyles("secondary", "md")}>
-            <Icon name="history" className="h-4 w-4" />
-            Jejak audit
-          </Link>
-        }
       />
 
       <div className="mb-4">
