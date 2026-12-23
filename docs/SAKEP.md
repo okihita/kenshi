@@ -148,8 +148,9 @@ laporan final", primary `Lihat laporan`; `Tinjau kepatuhan` is hidden.
 
 ### 2.3 Tanya laporan ini — AI drawer (level 3, on demand)
 Opened from `/laporan`. `Drawer` title "Tanya laporan ini", subtitle framework + period + "belum diaudit"; context
-badges `Konteks: laporan Jun–Nov 2026` and `Hanya data posted`. Three suggested chips, chat history with assistant
-bubbles, and a textarea + `FoldSend` composer (Enter sends, Shift+Enter newline). Answers are short, cite
+badges `Konteks: laporan Jun–Nov 2026` and `Hanya data posted`. Three suggested chips, chat history on the shadcn
+chat primitives (MessageScroller/Message/Bubble) with citation `Attachment` cards, and a shadcn `InputGroup`
+composer (`InputGroupTextarea` + navy send button; Enter sends, Shift+Enter newline). Answers are short, cite
 statement lines and journal IDs; citation buttons either open `JournalDrawer`, switch the statement tab, or
 navigate to a compliance page — the drawer closes as the target opens. Footer disclaimer "Dihitung dari laporan
 periode ini. Bukan nasihat pajak, audit, atau hukum." Mock questions: "Kenapa laba November turun?", "Bagaimana

@@ -43,12 +43,13 @@ a mobile bottom bar (Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya sheet)
 ## Inside `src/`
 
 ```
-app/            pages, layout (Geist + Geist Mono), globals.css (bank-ledger design tokens)
-components/     AppShell, CommandPalette, ui.tsx primitives, charts.tsx (CSS/SVG, no chart libs),
+app/            pages, layout (IBM Plex Sans + Mono), globals.css (bank-ledger design tokens + shadcn mapping)
+components/     AppShell, CommandPalette, AssistantPanel, AssistantAvatar, AskThread, ui.tsx wrappers,
+                shadcn/ (shadcn/ui radix-nova components incl. chat primitives), charts.tsx (CSS/SVG, no chart libs),
                 JournalDetail (lines/sources/drawer), ApprovalRulesForm, ComplianceProfileForm,
                 ReportAssistantDrawer, toast.tsx, icons.tsx
 components/compliance/  DisclosureRegister (AI draft/edit/confirm), PolicyRegister, MappingTable
-components/reactbits/  CountUp/CountMoney, RubberSegment, StatusMark, HoldButton, SlideCommit, FoldSend (+ README)
+components/reactbits/  CountUp/CountMoney, RubberSegment, StatusMark, HoldButton, SlideCommit (+ README)
 lib/            api.ts (typed adapter: mock default ↔ NEXT_PUBLIC_USE_API=1 real API), hooks.ts, format.ts,
                 labels.ts (semantic tones), nav.ts (primary + SAK EP reporting items)
 lib/mock/       engine.ts (in-browser backend + API router), compliance.ts (SAK EP statements/tax/disclosures/

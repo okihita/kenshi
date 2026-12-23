@@ -158,22 +158,37 @@ no pill-shaped controls or emoji.
   intermediate amount; `RubberSegment` switches the AI Box intake
   mode; `StatusMark` drives the four agent steps; `HoldButton` is the press-and-hold confirmation for a 24-hour
   journal reversal **and for locking the accounting period**; `SlideCommit` is the slide-to-confirm control for
-  resetting demo data; `FoldSend` is the paper-plane composer button in Tanya buku **and “Tanya laporan ini”**.
+  resetting demo data. The chat composer has moved to shadcn's `InputGroup` send button (no more `FoldSend`).
   Buttons share a 1px press travel and pressed-in shadow; inputs use an inset shadow.
 - **SAK EP extensions** — `ComplianceProfileForm` (framework radio cards + shadcn `Select`/`Input` profile fields), `ReportAssistantDrawer`
-  (grounded report Q&A with citation buttons and FoldSend), `compliance/PolicyRegister` (collapsible policies with
+  (grounded report Q&A on the shadcn chat primitives — `MessageScroller`/`Message`/`Bubble`/`Marker`/`Attachment`/`InputGroup`, citation attachments), `compliance/PolicyRegister` (collapsible policies with
   shadcn `RadioGroup` options), `compliance/DisclosureRegister` (AI draft block, editable shadcn `Textarea`,
   confirm / not-applicable flows), `compliance/MappingTable` (search input + table) — all built from the shared
   `ui.tsx` / shadcn primitives, so the
   compliance layer looks and feels like the same bank back-office rather than a separate product.
 - **Components — shadcn/ui on the Kenshi theme** — `src/components/shadcn/` holds shadcn (radix-nova preset: Radix
-  primitives via `radix-ui`, CVA, `cn`, `lucide-react`, `cmdk`) components: Button, Card, Badge, Dialog, Sheet,
-  Tabs, Input, Textarea, Select, RadioGroup, Slider, Label, Separator, Skeleton and Command. `components.json`
-  points `aliases.ui` at `@/components/shadcn` so they sit beside `ui.tsx`; add more with
-  `npx shadcn@latest add <name>`. `src/components/ui.tsx` keeps the app API and wraps them — Button (6 variants ×
-  3 sizes), Card, Badge, Skeleton, Segmented → shadcn `Tabs`, Modal → shadcn `Dialog`, Drawer → shadcn `Sheet`,
-  Divider → `Separator` — while Input, Textarea, Select, RadioGroup and Slider are re-exported and used directly.
-  `globals.css` maps the shadcn CSS variables onto the ledger palette and keeps the 6–12px radius scale.
+  primitives via `radix-ui`, CVA, `cn`, `lucide-react`, `cmdk`, `@shadcn/react` message scroller) components: Button,
+  Card, Badge, Dialog, Sheet, Tabs, Input, Textarea, Select, RadioGroup, Slider, Label, Separator, Skeleton,
+  Command, and the chat primitives — Message/MessageAvatar/MessageContent/MessageHeader, MessageScroller
+  (Provider/Root/Viewport/Content/Item/Button), Bubble/BubbleContent/BubbleGroup, Marker, Attachment, InputGroup
+  and Spinner. `components.json` points `aliases.ui` at `@/components/shadcn` so they sit beside `ui.tsx`; add
+  more with `npx shadcn@latest add <name>`. `src/components/ui.tsx` keeps the app API and wraps them — Button
+  (6 variants × 3 sizes), Card, Badge, Skeleton, Segmented → shadcn `Tabs`, Modal → shadcn `Dialog`, Drawer →
+  shadcn `Sheet`, Divider → `Separator` — while Input, Textarea, Select, RadioGroup and Slider are re-exported
+  and used directly. `globals.css` maps the shadcn CSS variables onto the ledger palette and keeps the 6–12px
+  radius scale.
+- **Chat — shadcn chat primitives** — `AskThread` (shared by `/ask` and the Tanya panel), `AssistantPanel`,
+  `AssistantAvatar` and `ReportAssistantDrawer` are built from the shadcn chat set: `MessageScrollerProvider
+  autoScroll` / `MessageScroller` / `Viewport` (`role=region`, tabbable) / `Content` / `Item` with
+  `MessageScrollerButton` (scroll-to-latest, Indonesian sr-only label); `Message` (`align="end|start"`) +
+  `MessageAvatar` (forest book tile) + `MessageContent` + `MessageHeader` with intent `Badge`; `Bubble` /
+  `BubbleContent` (user default primary `#0f2c46`; assistant `outline` paper/60 with line border; errors
+  `destructive` rust-soft/rust-ink; 8px + 4.8px corner radii); `Marker` for scope line, disclaimer, context strip
+  and the `Spinner` "Menghitung…" status; `Attachment` cards for journal sources (28px) and report citations
+  (media + title + description, 40px); `Button` (`asChild` nav actions) for action links; `Bubble` outline
+  buttons for suggestion quick replies; and an `InputGroup` composer (`InputGroupTextarea` +
+  `InputGroupAddon`/`InputGroupButton` navy upward-arrow send with `Spinner` while sending, Enter/Shift+Enter).
+  Panel header actions are shadcn `Button`s; `FoldSend` was removed from the vendored React Bits set.
   App-only pieces stay custom in `ui.tsx`: ConfidenceTag, ConfidenceRing, IconTile, PageHeader (plain title +
   factual description), Kicker, SectionTitle, EmptyState, ErrorBox, LoadingBlock — plus a 38-icon inline SVG set
   and a context-based toast system (Sonner not adopted; the existing tone-aware toast stays). Layouts lean on
@@ -318,12 +333,25 @@ What the mock engine really does:
   label "Ambang keyakinan") and arrows update to 92% + the percentage readout; `RadioGroup` renders
   `role=radiogroup` with two `role=radio` items, flips `data-state`/`aria-checked` on click and enables
   `Terapkan kebijakan`; 390px keeps zero horizontal overflow, wrapped tabs (62px tablist) and the bottom nav.
+- **Chat UI on shadcn chat primitives (1280 / 390)** — `/ask` renders `MessageScroller` (`data-slot=message-scroller`,
+  viewport `role=region` + tabindex 0 + Indonesian label, content, item), `Message` (`data-align` start/end),
+  `BubbleContent` (user `rgb(15,44,70)` forest, assistant paper/60 with line border, 8px/4.8px radii), 32px
+  forest `MessageAvatar`, `MessageHeader` with intent `Badge`, `Marker` for scope/status, 28px `Attachment`
+  journal source cards and an `InputGroup` composer (44px textarea, 36px send button disabled until text;
+  InputGroup 46px). A suggestion `Bubble` button asks immediately → Spinner + status Marker
+  "Menghitung dari buku besar…", user bubble end-aligned, reply auto-scrolled to bottom (scrollTop 120 =
+  scrollHeight−clientHeight), source Attachment opens the 540px JournalDrawer, action `Button asChild`
+  (`/ledger?tab=tb`) is a 32px link, reset restores greeting + 4 suggestion bubbles. Docked Tanya panel (380px):
+  3 header shadcn `Button`s 36×36, context `Marker`, scroller 695px, composer 46px, reply auto-scrolled
+  116/116, 3 source Attachments, full-page link closes panel and lands on `/ask`. Report drawer (540px):
+  same chat primitives inside `Sheet` — 3 suggestion bubbles, reply auto-scrolled 112/112, citation
+  `Attachment` cards with title+description, disclaimer `Marker`, drawer overflow 0. At 390px `/ask`: card
+  358×574, viewport 400, composer 332×46, zero horizontal overflow.
 - **React Bits tactile flows exercised in the browser** (production build): rupiah balances render the exact
   figures immediately (no transient Rp0 while data loads); `CountStat` counts AI Box counters and settles on the
   exact integer; `RubberSegment` toggles AI Box to paste mode; `StatusMark` exposes localized "Menunggu/Berjalan/
   Selesai" status text; `HoldButton` went idle → holding → done, cancelled for real (count dropped 12 → 11
-  reversible journals, reversal row + toast appeared); `FoldSend` went ready → fold → fly → done, labelled
-  "Menghitung" then "Terjawab", and reset to "Kirim"; `SlideCommit` rendered inside the reset modal at 1440 and
+  reversible journals, reversal row + toast appeared); `SlideCommit` rendered inside the reset modal at 1440 and
   390 px with no clipping, and its End-key confirm reset the demo and reloaded to baseline (3 pending again).
 - **Responsive audit** at 1440 / 390 across all twelve routes: no horizontal page overflow, one `h1` per route and
   zero unnamed visible interactive controls; at 1920 px the main column is 1656 px wide beside the sidebar (the
@@ -365,10 +393,12 @@ frontend/
                            · /laporan · /kepatuhan · /kepatuhan/tutup · /transisi
                            + not-found.tsx, error.tsx, icon.svg, globals.css design tokens
   components.json          shadcn config (aliases.ui → @/components/shadcn, Tailwind v4 CSS vars)
-  src/components/          AppShell, CommandPalette (shadcn Command), AskThread, AssistantProvider, AssistantPanel,
-                           ui.tsx (app wrappers + custom primitives), shadcn/ (Button, Card, Dialog, Sheet, Tabs,
-                           Input, Select, RadioGroup, Slider, Command, …), charts.tsx (CSS/SVG), JournalDetail,
-                           ApprovalRulesForm, ComplianceProfileForm, ReportAssistantDrawer, toast.tsx, icons.tsx
+  src/components/          AppShell, CommandPalette (shadcn Command), AssistantPanel, AssistantAvatar, AskThread
+                           (shadcn chat primitives), ui.tsx (app wrappers + custom primitives), shadcn/ (Button,
+                           Card, Dialog, Sheet, Tabs, Input, Select, RadioGroup, Slider, Command, Message,
+                           MessageScroller, Bubble, Marker, Attachment, InputGroup, Spinner, …), charts.tsx
+                           (CSS/SVG), JournalDetail, ApprovalRulesForm, ComplianceProfileForm,
+                           ReportAssistantDrawer, toast.tsx, icons.tsx
   src/components/compliance/  DisclosureRegister.tsx · PolicyRegister.tsx · MappingTable.tsx
   src/components/reactbits/  vendored React Bits tactile components + license/usage notes
   src/lib/                 api.ts adapter + types, hooks.ts, format.ts, labels.ts, nav.ts, assistant.ts,

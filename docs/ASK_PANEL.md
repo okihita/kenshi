@@ -77,8 +77,9 @@ engine, and every answer cites journals or says "belum ada".
    (`padding-right: 380px`) instead of laying the panel on top of it — no backdrop, the page stays
    clickable, and the panel remains open across navigation. Below 1280px (where 380px would leave the
    content under ~320px wide) it falls back to an overlay drawer/sheet.
-5. **Calm chrome.** Same forest/paper tokens, compact answer cards (not floating chat bubbles), no
-   glow, no sparkle icons; motion is fade/press as elsewhere.
+5. **Calm chrome on shadcn chat primitives.** Same forest/paper tokens; answers are compact shadcn
+   `Bubble` surfaces (user navy right, assistant paper-tint outline left) inside a `MessageScroller` —
+   not oversized floating chat bubbles — with no glow, no sparkle icons; motion is fade/press as elsewhere.
 
 ## 6. Experience specification
 
@@ -132,8 +133,14 @@ is also hidden on `/ask`.
 - `ask(question)` appends the user turn immediately, posts `{ question, context }` to `/api/ask`,
   appends the assistant turn with `answer`, `intent`, `sources`, `actions`, `scope_label`. Errors render
   as an error bubble ("Maaf, pertanyaan belum bisa dijawab. …") and never claim success.
-- `reset()` ("Percakapan baru", ghost refresh button in page header and panel header, shown only once a
-  user turn exists) clears back to the greeting.
+- `reset()` ("Percakapan baru", ghost refresh button in page header and shadcn outline button in panel
+  header, shown only once a user turn exists) clears back to the greeting.
+- The thread is built on the shadcn chat components: `MessageScroller` (auto-scroll + scroll-to-latest
+  button, `role="region"` viewport), `Message`/`MessageAvatar`/`MessageContent`/`MessageHeader` with intent
+  `Badge`, `Bubble`/`BubbleContent` (user primary navy, assistant outline, error destructive),
+  `Marker` for the scope line/status, `Attachment` cards for journal sources (opening `JournalDrawer`),
+  `Bubble` outline suggestion buttons, and an `InputGroup` composer (`InputGroupTextarea` + navy send
+  `InputGroupButton` with `Spinner` while sending).
 - State survives client-side route changes (AppShell persists); reload starts fresh in memory.
 
 ### 6.4 Context and suggestions

@@ -84,11 +84,11 @@ there) provide physical-feeling micro-interactions while staying inside the ledg
 | `StatusMark` | AI Box agent steps | Animated pending/run/done/fail marks with localized screen-reader text |
 | `HoldButton` | Persetujuan reverse modal | Press and hold ~1.1s to confirm a journal reversal; releasing or blurring cancels |
 | `SlideCommit` | Pengaturan reset modal | Slide handle to the end to confirm resetting the demo; shows success state before reload |
-| `FoldSend` | Tanya composer | Paper-plane send button folds, takes off on success, offers retry on failure |
 
-Colours, radii and sizes are passed at the call site to match the banking tokens. Only three additive props were
-added for Indonesian accessibility copy (`HoldButton.hint`, `StatusMark.texts`, `FoldSend.failedLabel`); vendored
-files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
+Colours, radii and sizes are passed at the call site to match the banking tokens. Only two additive props were
+added for Indonesian accessibility copy (`HoldButton.hint`, `StatusMark.texts`); vendored files are excluded
+from the React Compiler lint rule in `eslint.config.mjs`. `FoldSend` was retired when the chat composer moved to
+shadcn's `InputGroup` send button (see §5).
 
 ## 4. Layout and responsive behaviour
 
@@ -133,8 +133,10 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
 ## 5. Components — shadcn/ui foundation + `src/components/ui.tsx` wrappers
 
 - **shadcn/ui foundation** (`src/components/shadcn/`, `components.json`) — radix-nova preset components built on
-  `radix-ui`, CVA, `cn`, `lucide-react` and `tw-animate-css`: Button, Card, Badge, Dialog, Sheet, Tabs, Input,
-  Textarea, Select, RadioGroup, Slider, Label, Separator, Skeleton and Command (`cmdk`). `components.json` maps
+  `radix-ui`, CVA, `cn`, `lucide-react`, `cmdk`, `@shadcn/react` and `tw-animate-css`: Button, Card, Badge, Dialog,
+  Sheet, Tabs, Input, Textarea, Select, RadioGroup, Slider, Label, Separator, Skeleton, Command, and the chat set
+  Message/MessageAvatar/MessageContent/MessageHeader, MessageScroller (Provider/Root/Viewport/Content/Item/Button),
+  Bubble/BubbleContent/BubbleGroup, Marker, Attachment, InputGroup and Spinner. `components.json` maps
   `aliases.ui` to `@/components/shadcn` so generated files sit beside — not inside — `ui.tsx`; add more with
   `npx shadcn@latest add <name>`. `globals.css` maps shadcn's CSS variables onto the ledger palette (`--primary`
   `#0f2c46`, `--background` `#f1f3f2`, `--card` `#fff`, `--foreground` `#0d2137`, `--muted-foreground` `#56677a`,
@@ -156,22 +158,36 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
   confidence threshold, assistant composer). **CommandPalette** is shadcn `Command`/`CommandInput`/`CommandList`/
   `CommandGroup`/`CommandItem` (cmdk) keeping the existing substring filter, quick-ask Enter flow (opens the Tanya
   panel and asks), `persetujuan` navigation, ESC/backdrop close and body-scroll lock.
+- **Chat surfaces on shadcn chat primitives** — `AskThread` (shared `/ask` + panel), `AssistantPanel`,
+  `AssistantAvatar` and `ReportAssistantDrawer` compose the shadcn chat set: `MessageScrollerProvider autoScroll` +
+  `MessageScroller`/`Viewport` (`role="region"`, tabindex 0)/`Content`/`Item` and `MessageScrollerButton`
+  ("Gulir ke pesan terbaru"), `Message` (`align` start/end) with `MessageAvatar` (forest book tile, 28/32px),
+  `MessageContent`, `MessageHeader` (Asisten + intent `Badge`), `Bubble`/`BubbleContent` (user default primary
+  navy; assistant `outline` paper/60 + line border; error `destructive` rust-soft/rust-ink; 8px dialog corner +
+  4.8px grouped corner), `Marker` (scope line, report disclaimer, panel context strip, "Menghitung…" status with
+  `Spinner`), `Attachment` cards (journal sources with ID/label/amount; report citations with media + title +
+  description), `Button asChild` action links, `Bubble` outline buttons for suggestion quick replies, and the
+  `InputGroup` composer (`InputGroupTextarea` + right `InputGroupAddon` with 36×36 navy `InputGroupButton` send:
+  `ArrowUpIcon`, `Spinner` while sending, disabled until text; Enter sends / Shift+Enter newline). Panel header
+  actions are shadcn `Button`s (36×36 white outline). `FoldSend` is retired from `reactbits/`.
 - **App-only primitives (still in `ui.tsx`)** — **Kicker** (small mono label, sentence case), **SectionTitle** (`h2`,
   15px semibold, optional aside), **ConfidenceTag** (≥90% mint, ≥75% amber, else rust), **ConfidenceRing** (SVG arc
   with darker AA-safe numerals), **IconTile**, **PageHeader** (`h1` + plain description; optional right-aligned
   `meta` line above actions for date/context, as on Ringkasan; the deprecated `kicker` prop is ignored),
   **EmptyState**, **ErrorBox**, **LoadingBlock**, **Toast** (role status, auto-dismiss 4.6s — Sonner not adopted;
   the tone-aware context provider stays). These have no shadcn counterpart or are layout-specific.
-- **Assistant components** — `AskThread` (messages, citation chips, action links, suggestion chips and composer;
-  `page` | `panel` variants), `AssistantProvider` (shared thread state, open/docked viewport state, ⌘J, page ask
-  context via `usePageAskContext`), `AssistantPanel` (collapsed 44px rail, docked/overlay panel, header collapse,
-  context strip, JournalDrawer). `/ask` renders the same thread in the page layout; `ReportAssistantDrawer` keeps
-  its statement-scoped conversation.
+- **Assistant components** — `AskThread` (shadcn MessageScroller/Message/Bubble/Marker/Attachment/InputGroup
+  thread: messages, citation attachments, action links, suggestion bubbles and composer; `page` | `panel`
+  variants), `AssistantProvider` (shared thread state, open/docked viewport state, ⌘J, page ask
+  context via `usePageAskContext`), `AssistantAvatar` (shadcn `MessageAvatar`), `AssistantPanel` (collapsed 44px
+  rail, docked/overlay panel, shadcn header buttons, Marker context strip, JournalDrawer). `/ask` renders the same
+  thread in the page layout; `ReportAssistantDrawer` keeps its statement-scoped conversation on the same chat
+  primitives.
 - **SAK EP compliance components** (`src/components/compliance/`) — `PolicyRegister` (collapsible cards, shadcn
   `RadioGroup` options, apply button), `DisclosureRegister` (cards with facts, AI draft block, shadcn `Textarea`,
   confirm / not-applicable), `MappingTable` (search + table). `ComplianceProfileForm` (in `src/components/`) uses
   role-radio cards with arrow-key support plus shadcn `Select`/`Input` fields. `ReportAssistantDrawer` reuses
-  `Drawer` + `Textarea` + `FoldSend`. `HoldButton`
+  `Drawer` + the shadcn chat primitives (MessageScroller/Message/Bubble/Attachment/InputGroup). `HoldButton`
   (React Bits) is reused for press-and-hold **Tutup periode**. The dashboard compliance strip is a server-safe
   section in `app/page.tsx`; it renders only after the mock overview resolves.
 - **Charts** (`src/components/charts.tsx`) — `Sparkline`, `MonthlyBarsChart` (pure CSS/SVG columns, zero measuring
@@ -205,10 +221,13 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
   six expense rows with amount & percent) + monthly table (columns, latest row highlighted, running month badge).
   Trial balance: balanced banner + grouped sticky-thead table. Ledger: search box, account filter, export CSV,
   row drawer. PPN: three metric cards (Keluaran / Masukan / Posisi) or an explanatory empty state with steps.
-- **Tanya buku:** chat card with a book icon header ("Asisten buku besar", unbranded) and status dot, message
-  bubbles (user navy, assistant white with intent badge, book icon avatar, label "Asisten"), scope line
-  (`Dihitung dari … jurnal posted · Jun 2026–Nov 2026`), source chips opening the journal drawer, action links
-  (`Buka PPN`, `Tinjau 3 draf`, …), composer with `FoldSend` paper-plane button and Enter/Shift+Enter behaviour.
+- **Tanya buku:** chat card with a book icon header (`AssistantAvatar` + "Asisten buku besar", unbranded) and
+  status dot, shadcn message thread: user bubbles navy right-aligned, assistant bubbles paper-tint outline with
+  intent badge, book avatar and "Asisten" header, scope Marker (`Dihitung dari … jurnal posted · Jun 2026–Nov
+  2026`), source `Attachment` cards opening the journal drawer, `Button asChild` action links (`Buka PPN`,
+  `Tinjau 3 draf`, …), suggestion `Bubble` buttons, and an `InputGroup` composer (`InputGroupTextarea` + navy
+  upward-arrow send button, Spinner while calculating, Enter/Shift+Enter behaviour). `MessageScroller` handles
+  auto-scroll and offers a scroll-to-latest button when reading back.
   Right rail: **Cakupan data** (documents / posted journals / pending drafts plus three "what counts" rules) and
   **Cara menjawab** (numbered, cited, no invented numbers). Deep link `?q=` asks immediately. The same thread
   powers the global **Tanya buku panel** (§4) with page-context chips, read-only guard refusals
@@ -264,8 +283,10 @@ files are excluded from the React Compiler lint rule in `eslint.config.mjs`.
   and React Bits status regions use `role="status"`.
 - Keyboard: ESC closes modal/drawer/palette and the mobile `Lainnya` sheet; palette supports ↑↓/Enter/ESC; dropzone
   responds to Enter/Space; `HoldButton` also supports Space/Enter hold (keyup confirms after the hold threshold),
-  reused for closing the period; `SlideCommit` is a slider with arrow-key control; `FoldSend` is a native button
-  with `aria-busy` while working (used in both Ask and the report drawer); the Kepatuhan attention rows intercept
+  reused for closing the period; `SlideCommit` is a slider with arrow-key control; the chat send button is an
+  `InputGroupButton` with `aria-label="Kirim pertanyaan"` (disabled until text, `Spinner` while sending);
+  `MessageScrollerViewport` is a tabbable `role="region"` with an Indonesian label and the scroll-to-latest
+  button carries sr-only "Gulir ke pesan terbaru"; the Kepatuhan attention rows intercept
   internal deep links when already on the page so the tab state updates without a reload.
 - Formatting: `formatIDR` → `Rp46.555.000` (`−Rp…`), `formatPct(0.808)` → `80,8%`, dates → `30 Nov 2026`,
   timestamps → `23 Des 2026, 02.37 WIB` (Asia/Jakarta); IDs are mono (`JR-0071`, `DOC-0022`, `INV-BBG-1142`).
