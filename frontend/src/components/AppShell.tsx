@@ -7,7 +7,6 @@ import { Icon, type IconName } from "./icons";
 import { cx } from "./ui";
 import CommandPalette from "./CommandPalette";
 import { useApi } from "@/lib/hooks";
-import { formatIDR } from "@/lib/format";
 import { NAV_ITEMS, REPORTING_ITEMS, SETTINGS_ITEM, isActivePath } from "@/lib/nav";
 import type { ComplianceOverview, Overview } from "@/lib/api";
 
@@ -70,18 +69,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
       {/* ------------------------------------------------- Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[264px] flex-col overflow-y-auto border-r border-white/[0.07] bg-forest-deep text-paper md:flex">
         <div className="flex min-h-full flex-col px-3 pb-4 pt-5">
-          <Link href="/" className="group flex items-center gap-2.5 px-2">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-lime text-[17px] font-semibold leading-none text-[#1c1506] shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_1px_2px_rgba(0,0,0,0.35)] transition-colors group-hover:bg-[#d3ad5b]">
-              K
-            </span>
-            <span className="flex flex-col">
-              <span className="text-[17px] font-semibold leading-tight tracking-[-0.01em] text-white">Kenshi</span>
-              <span className="mt-0.5 text-[11px] leading-none text-white/60">Buku besar AI</span>
-            </span>
-          </Link>
-
           {/* Workspace */}
-          <div className="mt-5 border-y border-white/10 px-2 py-3">
+          <div className="border-y border-white/10 px-2 py-3">
             <p className="text-[10.5px] font-medium text-white/55">Ruang kerja</p>
             <p className="mt-1 truncate text-[12.5px] font-medium text-white">
               {company?.name ?? "CV Kopi Lereng Merbabu"}
@@ -166,43 +155,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             })}
           </nav>
 
-          {/* Coming soon */}
-          <p className="mb-1.5 mt-6 px-2.5 text-[10.5px] font-medium text-white/65">Segera hadir</p>
-          <Link
-            href="/roadmap"
-            className="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[12.5px] text-white/65 transition-colors hover:bg-white/[0.05] hover:text-white/80 active:translate-y-px"
-          >
-            <Icon name="wallet" className="h-4 w-4" />
-            <span className="flex-1">Penggajian</span>
-            <span className="rounded-[4px] border border-white/10 px-1 py-px font-mono text-[9px] uppercase tracking-wide text-white/55">
-              Soon
-            </span>
-          </Link>
-          <Link
-            href="/roadmap"
-            className="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[12.5px] text-white/65 transition-colors hover:bg-white/[0.05] hover:text-white/80 active:translate-y-px"
-          >
-            <Icon name="layers" className="h-4 w-4" />
-            <span className="flex-1">Persediaan</span>
-            <span className="rounded-[4px] border border-white/10 px-1 py-px font-mono text-[9px] uppercase tracking-wide text-white/55">
-              Soon
-            </span>
-          </Link>
-
           <div className="flex-1" />
-
-          {/* Agent status */}
-          <div className="mt-6 border-t border-white/10 px-2.5 pt-3">
-            <div className="flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#6fd0a8]" />
-              <span className="text-[12px] font-medium text-white">Agen siap</span>
-              <span className="ml-auto font-mono text-[10px] text-white/65">mode aturan</span>
-            </div>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-white/60">
-              Otomatis ≤ {company ? formatIDR(company.approval_limit) : "Rp1.000.000"} · keyakinan ≥{" "}
-              {company ? Math.round(company.auto_post_confidence * 100) : 90}%. Keputusan tetap di Anda.
-            </p>
-          </div>
 
           {/* Settings + profile */}
           <div className="mt-4 border-t border-white/10 pt-2">
@@ -234,12 +187,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
       {/* --------------------------------------------------- Mobile top bar */}
       <div className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-card px-4 md:hidden">
-        <Link href="/" className="flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-forest text-[15px] font-semibold leading-none text-lime">
-            K
+        <Link href="/" className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="truncate text-[14px] font-semibold tracking-[-0.01em] text-ink">
+            {company?.name ?? "CV Kopi Lereng Merbabu"}
           </span>
-          <span className="text-[16px] font-semibold tracking-[-0.01em] text-ink">Kenshi</span>
-          <span className="rounded-[4px] border border-line bg-paper px-1.5 py-px font-mono text-[9px] font-medium uppercase tracking-wide text-muted">
+          <span className="shrink-0 rounded-[4px] border border-line bg-paper px-1.5 py-px font-mono text-[9px] font-medium uppercase tracking-wide text-muted">
             Demo
           </span>
         </Link>
