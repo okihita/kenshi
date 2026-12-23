@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Vendored React Bits components are copied unmodified from upstream; the
+    // React Compiler lint rules flag their imperative pointer/ref animations.
+    "src/components/reactbits/**",
   ]),
 ]);
 

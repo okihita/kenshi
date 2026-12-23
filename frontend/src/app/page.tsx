@@ -1,69 +1,535 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import Link from "next/link";
+import { Icon } from "@/components/icons";
+import {
+  Card,
+  ConfidenceTag,
+  ErrorBox,
+  PageHeader,
+  SectionTitle,
+  Skeleton,
+  buttonStyles,
+} from "@/components/ui";
+import CountMoney from "@/components/reactbits/CountMoney";
+import { MonthlyBarsChart, Sparkline } from "@/components/charts";
+import { useApi, useJakartaMonth, useTodayLabel } from "@/lib/hooks";
+import { formatDate, formatIDR, formatPct, formatSigned, formatTime } from "@/lib/format";
+import { actionMeta, actorLabel } from "@/lib/labels";
+import type { Overview } from "@/lib/api";
+
+const QUICK_ASKS = [
+  "Kenapa margin November turun?",
+  "Ke mana uang pergi bulan ini?",
+  "Berapa laba bersih November?",
+  "Berapa saldo kas dan bank?",
+];
+
+export default function DashboardPage() {
+  const { data, error, loading, reload } = useApi<Overview>("/api/overview");
+  const today = useTodayLabel();
+  const monthFromClock = useJakartaMonth();
+
+  if (loading && !data) return <DashboardSkeleton />;
+  if (error && !data) return <ErrorBox message={error} onRetry={reload} />;
+  if (!data) return null;
+
+  const { company, metrics, months, pending, recent_audit } = data;
+  // Comparisons use the last closed month; a running month (e.g. December
+  // docs being processed now) still shows up in the chart.
+  const currentMonth = monthFromClock ?? "9999-12";
+  const closedMonths = months.filter((m) => m.month < currentMonth);
+  const basis = closedMonths.length > 0 ? closedMonths : months;
+  const hasOpenMonth = months.some((m) => m.month >= currentMonth);
+  const latest = basis[basis.length - 1];
+  const prev = basis[basis.length - 2];
+  const latestShort = latest?.label.split(" ")[0] ?? "";
+  const prevShort = prev?.label.split(" ")[0] ?? "bulan lalu";
+
+  const netDelta = latest && prev ? latest.net_profit - prev.net_profit : 0;
+  const netPct = latest && prev && prev.net_profit !== 0 ? (netDelta / prev.net_profit) * 100 : 0;
+  const cogsDelta = latest && prev ? latest.cogs - prev.cogs : 0;
+  const cogsPct = latest && prev && prev.cogs !== 0 ? (cogsDelta / prev.cogs) * 100 : 0;
+  const revPositive = metrics.revenue_change_pct >= 0;
+  const marginPositive = metrics.margin_delta_pts >= 0;
+
+  // Running bank balance, month by month (opening Rp45.000.000 + cumulative profit).
+  const cumulativeProfit = (upto: number) => months.slice(0, upto + 1).reduce((sum, m) => sum + m.net_profit, 0);
+  const bankSeries =
+    months.length > 0
+      ? [45_000_000, ...months.map((_, i) => 45_000_000 + cumulativeProfit(i))]
+      : [45_000_000, metrics.bank_balance || 45_000_000];
+
+  const pendingTotal = pending.reduce((sum, j) => sum + j.amount, 0);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+    <div>
+      <PageHeader
+        title="Ringkasan"
+        description={
+          <>
+            <span className="font-medium text-ink-soft">{company.name}</span> · per {metrics.latest_label}
+            {today ? ` · ${today}` : ""}. Angka dihitung dari jurnal yang sudah diposting.
+          </>
+        }
+        actions={
+          <>
+            <Link href="/box" className={buttonStyles("primary", "md")}>
+              <Icon name="plus" className="h-4 w-4" />
+              Masukkan dokumen
+            </Link>
+            <Link href="/ask" className={buttonStyles("secondary", "md")}>
+              <Icon name="chat" className="h-4 w-4" />
+              Tanya buku
+            </Link>
+          </>
+        }
+      />
+
+      {/* Pending queue alert */}
+      {data.pending_count > 0 ? (
+        <div className="mb-4 flex flex-col gap-2.5 rounded-lg border border-amber-line bg-amber-soft px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5 sm:items-center">
+            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-amber-line bg-card/70 text-amber-ink sm:mt-0">
+              <Icon name="clock" className="h-3.5 w-3.5" />
+            </span>
+            <p className="text-[13px] leading-snug text-amber-ink">
+              <span className="font-semibold">{data.pending_count} draf menunggu persetujuan</span>{" "}
+              <span className="tnum">· {formatIDR(pendingTotal)}</span>{" "}
+              <span className="text-amber-ink/80">— belum masuk buku besar sampai Anda setujui.</span>
+            </p>
+          </div>
+          <Link
+            href="/review"
+            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 self-start rounded-lg border border-amber-line bg-card px-3 text-[12.5px] font-medium text-amber-ink shadow-[0_1px_2px_rgba(116,73,13,0.08)] transition-colors hover:bg-amber-soft active:translate-y-px sm:self-auto"
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            Tinjau draf
+            <Icon name="arrow-right" className="h-3.5 w-3.5" />
+          </Link>
         </div>
-      </main>
+      ) : (
+        <div className="mb-4 flex items-center gap-2 rounded-lg border border-mint-line bg-mint px-4 py-2.5 text-[12.5px] text-mint-ink">
+          <Icon name="check-circle" className="h-4 w-4" />
+          Semua draf sudah diputuskan — antrean persetujuan bersih.
+        </div>
+      )}
+
+      <div className="grid grid-cols-12 gap-4">
+        {/* Account card */}
+        <section className="relative col-span-12 overflow-hidden rounded-lg border border-white/10 bg-forest-deep p-5 text-paper shadow-[0_1px_2px_rgba(8,28,47,0.25)] sm:p-6 xl:col-span-5">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-medium text-white/55">Rekening operasional</p>
+              <p className="mt-1 flex items-center gap-1.5 text-[13px] text-white/90">
+                <Icon name="bank" className="h-4 w-4 text-lime" />
+                Bank BCA
+                <span className="font-mono text-[11px] text-white/40">•••• 4821</span>
+              </p>
+            </div>
+            <span className="rounded-[4px] border border-white/15 px-1.5 py-0.5 font-mono text-[10px] text-white/60">
+              IDR
+            </span>
+          </div>
+
+          <div className="mt-5">
+            <p className="text-[11px] text-white/55">Saldo kas &amp; bank</p>
+            <p className="tnum mt-1.5 text-[36px] font-semibold leading-none tracking-[-0.02em] sm:text-[40px]">
+              <CountMoney key={metrics.bank_balance + metrics.cash_balance} value={metrics.bank_balance + metrics.cash_balance} />
+            </p>
+            <p className="tnum mt-2 font-mono text-[11px] text-white/55">
+              Kas {formatIDR(metrics.cash_balance)} · Bank {formatIDR(metrics.bank_balance)}
+            </p>
+          </div>
+
+          <div className="-mx-1.5 mt-3">
+            <Sparkline values={bankSeries} stroke="#c9a44c" fill="#c9a44c" height={54} />
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-[11.5px]">
+            <span className="flex items-center gap-1.5 text-white/80">
+              <Icon name="trending-up" className="h-3.5 w-3.5 text-[#6fd0a8]" />
+              Laba {latestShort} <span className="tnum font-medium text-white">+{formatIDR(latest?.net_profit ?? 0)}</span>
+            </span>
+            <Link
+              href="/ledger"
+              className="inline-flex items-center gap-1 text-white/60 transition-colors hover:text-white"
+            >
+              Buku besar
+              <Icon name="arrow-right" className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </section>
+
+        {/* Period summary */}
+        <Card className="col-span-12 overflow-hidden p-0 xl:col-span-7">
+          <div className="flex flex-wrap items-start justify-between gap-3 px-5 pb-4 pt-5">
+            <div>
+              <SectionTitle>Ringkasan {latest?.label ?? "periode"}</SectionTitle>
+              <p className="mt-1 text-[12px] text-muted">
+                Periode tertutup terakhir{prev ? ` · dibanding ${prev.label}` : ""}
+              </p>
+            </div>
+            <Link
+              href="/ledger"
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-forest hover:underline"
+            >
+              Laba rugi lengkap
+              <Icon name="arrow-right" className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-2 gap-px border-y border-line bg-line sm:grid-cols-4">
+            <div className="bg-card px-4 py-4">
+              <p className="text-[11px] font-medium text-muted">Penjualan</p>
+              <p className="tnum mt-2 text-[20px] font-semibold leading-none tracking-[-0.01em] text-ink">
+                <CountMoney key={metrics.revenue_latest} value={metrics.revenue_latest} />
+              </p>
+              <p className="mt-2 flex items-center gap-1 text-[11.5px] text-muted">
+                <Icon
+                  name={revPositive ? "trending-up" : "trending-down"}
+                  className={`h-3.5 w-3.5 ${revPositive ? "text-mint-ink" : "text-rust-ink"}`}
+                />
+                <span className="tnum font-medium text-ink-soft">
+                  {formatSigned(metrics.revenue_change_pct * 100, 1)}%
+                </span>
+                vs {prevShort}
+              </p>
+            </div>
+
+            <div className="bg-card px-4 py-4">
+              <p className="text-[11px] font-medium text-muted">HPP</p>
+              <p className="tnum mt-2 text-[20px] font-semibold leading-none tracking-[-0.01em] text-ink">
+                <CountMoney key={latest?.cogs ?? 0} value={latest?.cogs ?? 0} />
+              </p>
+              <p className="mt-2 flex items-center gap-1 text-[11.5px] text-muted">
+                <Icon
+                  name={cogsDelta <= 0 ? "trending-down" : "trending-up"}
+                  className={`h-3.5 w-3.5 ${cogsDelta <= 0 ? "text-mint-ink" : "text-rust-ink"}`}
+                />
+                <span className="tnum font-medium text-ink-soft">
+                  {formatSigned(cogsPct, 1)}%
+                </span>
+                vs {prevShort}
+              </p>
+            </div>
+
+            <div className="bg-card px-4 py-4">
+              <p className="text-[11px] font-medium text-muted">Laba bersih</p>
+              <p className="tnum mt-2 text-[20px] font-semibold leading-none tracking-[-0.01em] text-forest">
+                <CountMoney key={latest?.net_profit ?? 0} value={latest?.net_profit ?? 0} />
+              </p>
+              <p className="mt-2 flex items-center gap-1 text-[11.5px] text-muted">
+                <Icon
+                  name={netDelta >= 0 ? "trending-up" : "trending-down"}
+                  className={`h-3.5 w-3.5 ${netDelta >= 0 ? "text-mint-ink" : "text-rust-ink"}`}
+                />
+                <span className="tnum font-medium text-ink-soft">
+                  {formatSigned(netPct, 1)}%
+                </span>
+                vs {prevShort}
+              </p>
+            </div>
+
+            <div className="bg-card px-4 py-4">
+              <p className="text-[11px] font-medium text-muted">Margin kotor</p>
+              <p className="tnum mt-2 text-[20px] font-semibold leading-none tracking-[-0.01em] text-ink">
+                {formatPct(metrics.gross_margin_latest)}
+              </p>
+              <p className="mt-2 flex items-center gap-1 text-[11.5px] text-muted">
+                <Icon
+                  name={marginPositive ? "trending-up" : "trending-down"}
+                  className={`h-3.5 w-3.5 ${marginPositive ? "text-mint-ink" : "text-amber-ink"}`}
+                />
+                <span className="tnum font-medium text-ink-soft">
+                  {formatSigned(metrics.margin_delta_pts, 1)} poin
+                </span>
+                vs {prevShort}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-[11.5px] text-muted">
+            <span>
+              <span className="tnum font-medium text-ink-soft">{data.journals}</span> jurnal
+            </span>
+            <span>
+              <span className="tnum font-medium text-ink-soft">{data.posted}</span> diposting
+            </span>
+            {data.pending_count > 0 ? (
+              <span>
+                <span className="tnum font-medium text-ink-soft">{data.pending_count}</span> menunggu
+              </span>
+            ) : null}
+            <span>
+              <span className="tnum font-medium text-ink-soft">{data.reversed}</span> dibatalkan
+            </span>
+            <span className="ml-auto">
+              <span className="tnum font-medium text-ink-soft">{data.documents}</span> dokumen ·{" "}
+              <span className="tnum font-medium text-ink-soft">{data.unprocessed_items}</span> baris belum diproses
+            </span>
+          </div>
+        </Card>
+
+        {/* Chart */}
+        <Card className="col-span-12 p-5 sm:p-6 xl:col-span-7">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <SectionTitle>Penjualan vs biaya</SectionTitle>
+              <p className="mt-1 text-[12px] text-muted">
+                {months.length} bulan terakhir{hasOpenMonth ? " (termasuk bulan berjalan)" : ""} · arahkan kursor untuk
+                rincian
+              </p>
+            </div>
+            <div className="flex items-center gap-4 text-[11.5px] text-muted">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-[2px] bg-forest" /> Penjualan
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-[2px] bg-[#c9b48c]" /> HPP + operasional
+              </span>
+            </div>
+          </div>
+          <div className="mt-4">
+            <MonthlyBarsChart data={months} height={274} />
+          </div>
+          {latest ? (
+            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line pt-3 text-[12px] text-muted">
+              <span>
+                Laba bersih {latest.label}:{" "}
+                <span className="font-medium text-ink">{formatIDR(latest.net_profit)}</span>
+              </span>
+              <span>
+                Margin bersih <span className="font-medium text-ink">{formatPct(latest.net_margin)}</span>
+              </span>
+              <span className="ml-auto inline-flex items-center gap-1 font-medium text-forest">
+                {months.length} bulan terposting
+                <Icon name="check" className="h-3.5 w-3.5" />
+              </span>
+            </div>
+          ) : null}
+        </Card>
+
+        {/* Compact P&L */}
+        <Card className="col-span-12 flex flex-col p-5 sm:p-6 xl:col-span-5">
+          <SectionTitle
+            aside={
+              <Link
+                href="/ledger"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-forest hover:underline"
+              >
+                Semua laporan
+                <Icon name="arrow-right" className="h-3.5 w-3.5" />
+              </Link>
+            }
+          >
+            Laba rugi ringkas
+          </SectionTitle>
+
+          {latest ? (
+            <>
+              <div className="mt-4 overflow-x-auto rounded-lg border border-line">
+                <table className="w-full min-w-[260px] text-[12px]">
+                  <thead>
+                    <tr className="border-b border-line bg-paper/60">
+                      <th className="px-3 py-2 text-left font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">
+                        Pos
+                      </th>
+                      <th className="px-2.5 py-2 text-right font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">
+                        {prev ? prev.label.split(" ")[0] : "—"}
+                      </th>
+                      <th className="px-3 py-2 text-right font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-forest">
+                        {latest.label.split(" ")[0]}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="tnum divide-y divide-line/70">
+                    <tr>
+                      <td className="px-3 py-2 text-ink-soft">Penjualan</td>
+                      <td className="px-2.5 py-2 text-right text-muted">{prev ? formatIDR(prev.revenue) : "—"}</td>
+                      <td className="px-3 py-2 text-right font-medium text-ink">{formatIDR(latest.revenue)}</td>
+                    </tr>
+                    <tr>
+                      <td className="px-3 py-2 text-ink-soft">HPP</td>
+                      <td className="px-2.5 py-2 text-right text-muted">{prev ? formatIDR(prev.cogs) : "—"}</td>
+                      <td className="px-3 py-2 text-right text-ink">{formatIDR(latest.cogs)}</td>
+                    </tr>
+                    <tr>
+                      <td className="px-3 py-2 font-medium text-ink">Laba kotor</td>
+                      <td className="px-2.5 py-2 text-right text-muted">{prev ? formatIDR(prev.gross_profit) : "—"}</td>
+                      <td className="px-3 py-2 text-right font-medium text-ink">{formatIDR(latest.gross_profit)}</td>
+                    </tr>
+                    <tr>
+                      <td className="px-3 py-2 text-ink-soft">Biaya operasional</td>
+                      <td className="px-2.5 py-2 text-right text-muted">{prev ? formatIDR(prev.opex) : "—"}</td>
+                      <td className="px-3 py-2 text-right text-ink">{formatIDR(latest.opex)}</td>
+                    </tr>
+                    <tr className="border-t border-forest/30">
+                      <td className="px-3 py-2.5 font-semibold text-forest">Laba bersih</td>
+                      <td className="px-2.5 py-2.5 text-right font-medium text-forest/75">
+                        {prev ? formatIDR(prev.net_profit) : "—"}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-semibold text-forest">{formatIDR(latest.net_profit)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-3 text-[11.5px] text-muted">
+                <span>
+                  Margin kotor <span className="font-medium text-ink">{formatPct(latest.gross_margin)}</span>
+                </span>
+                <span>
+                  Margin bersih <span className="font-medium text-ink">{formatPct(latest.net_margin)}</span>
+                </span>
+                <Link href="/ledger" className="ml-auto inline-flex items-center gap-1 font-medium text-forest hover:underline">
+                  Rincian
+                  <Icon name="arrow-right" className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            </>
+          ) : (
+            <p className="mt-4 text-[13px] text-muted">Belum ada laporan yang diposting.</p>
+          )}
+        </Card>
+
+        {/* Pending preview */}
+        <Card className="col-span-12 flex flex-col p-5 sm:p-6 xl:col-span-7">
+          <SectionTitle
+            aside={
+              <Link
+                href="/review"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-forest hover:underline"
+              >
+                Tinjau semua
+                <Icon name="arrow-right" className="h-3.5 w-3.5" />
+              </Link>
+            }
+          >
+            Menanti keputusan Anda
+          </SectionTitle>
+
+          {pending.length === 0 ? (
+            <div className="mt-4 flex items-center gap-2.5 rounded-lg border border-line bg-paper/50 px-3.5 py-4 text-[13px] text-muted">
+              <Icon name="check-circle" className="h-4 w-4 text-mint-ink" />
+              Tidak ada draf menunggu. Semua sudah diposting.
+            </div>
+          ) : (
+            <ul className="mt-1.5 flex-1 divide-y divide-line">
+              {pending.slice(0, 4).map((j) => (
+                <li key={j.id}>
+                  <Link
+                    href="/review"
+                    className="-mx-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-3 transition-colors hover:bg-paper/70 active:translate-y-px sm:flex-nowrap"
+                  >
+                    <ConfidenceTag value={j.confidence} className="hidden sm:inline-flex" />
+                    <div className="min-w-0 basis-full sm:flex-1">
+                      <p className="truncate text-[13px] font-medium text-ink">{j.description}</p>
+                      <p className="mt-0.5 font-mono text-[11px] text-muted">
+                        {j.id} · {formatDate(j.date)} · keyakinan {Math.round(j.confidence * 100)}%
+                      </p>
+                    </div>
+                    <p className="tnum text-[13px] font-semibold text-ink sm:ml-auto">{formatIDR(j.amount)}</p>
+                    <Icon name="chevron-right" className="h-4 w-4 shrink-0 text-muted/60" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          {pending.length > 0 ? (
+            <div className="mt-auto pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-line bg-paper/50 px-3.5 py-2.5 text-[11.5px] text-muted">
+                <span>
+                  Total menunggu <span className="tnum font-semibold text-ink">{formatIDR(pendingTotal)}</span>
+                </span>
+                <span>{pending.length} draf · belum menyentuh buku besar</span>
+              </div>
+            </div>
+          ) : null}
+        </Card>
+
+        {/* Recent activity */}
+        <Card className="col-span-12 p-5 sm:p-6 xl:col-span-5">
+          <SectionTitle
+            aside={
+              <Link
+                href="/audit"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-forest hover:underline"
+              >
+                Jejak audit
+                <Icon name="arrow-right" className="h-3.5 w-3.5" />
+              </Link>
+            }
+          >
+            Aktivitas terbaru
+          </SectionTitle>
+          <ul className="mt-2 divide-y divide-line/80">
+            {recent_audit.slice(0, 5).map((e) => {
+              const meta = actionMeta(e.action);
+              return (
+                <li key={e.id} className="flex items-start gap-3 py-2.5">
+                  <span className="tnum mt-0.5 w-9 shrink-0 font-mono text-[10.5px] leading-4 text-muted">
+                    {formatTime(e.at)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="line-clamp-2 text-[12.5px] leading-snug text-ink-soft">{e.summary}</p>
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      {actorLabel(e.actor)} · <span className="font-mono">{meta.label}</span>
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+
+        {/* Quick ask */}
+        <Card className="col-span-12 p-5 sm:p-6">
+          <SectionTitle
+            aside={
+              <Link
+                href="/ask"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-forest hover:underline"
+              >
+                Buka Tanya
+                <Icon name="arrow-right" className="h-3.5 w-3.5" />
+              </Link>
+            }
+          >
+            Pertanyaan cepat untuk buku
+          </SectionTitle>
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            {QUICK_ASKS.map((q, i) => (
+              <Link
+                key={q}
+                href={`/ask?q=${encodeURIComponent(q)}`}
+                className="group flex items-center gap-3 rounded-lg border border-line bg-card px-3.5 py-2.5 text-left text-[12.5px] text-ink-soft shadow-[0_1px_2px_rgba(13,33,55,0.04)] transition-colors hover:border-forest/35 hover:bg-paper active:translate-y-px"
+              >
+                <span className="font-mono text-[10px] text-muted">0{i + 1}</span>
+                <span className="flex-1">{q}</span>
+                <Icon name="arrow-up-right" className="h-3.5 w-3.5 text-muted transition-colors group-hover:text-forest" />
+              </Link>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <div>
+      <Skeleton className="h-7 w-40" />
+      <Skeleton className="mt-2 h-4 w-[360px] max-w-full" />
+      <Skeleton className="mt-6 h-[54px] rounded-lg" />
+      <div className="mt-4 grid grid-cols-12 gap-4">
+        <Skeleton className="col-span-12 h-[286px] rounded-2xl xl:col-span-5" />
+        <Skeleton className="col-span-12 h-[286px] rounded-2xl xl:col-span-7" />
+        <Skeleton className="col-span-12 h-[390px] rounded-2xl xl:col-span-7" />
+        <Skeleton className="col-span-12 h-[390px] rounded-2xl xl:col-span-5" />
+        <Skeleton className="col-span-12 h-[250px] rounded-2xl xl:col-span-7" />
+        <Skeleton className="col-span-12 h-[250px] rounded-2xl xl:col-span-5" />
+        <Skeleton className="col-span-12 h-[150px] rounded-2xl" />
+      </div>
     </div>
   );
 }

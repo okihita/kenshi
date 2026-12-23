@@ -1,0 +1,343 @@
+"use client";
+
+import { useId, useState } from "react";
+
+export interface MonthDatum {
+  month: string;
+  label: string;
+  revenue: number;
+  cogs: number;
+  opex: number;
+  net_profit: number;
+  gross_margin: number;
+}
+
+const FOREST = "#0f2c46";
+const COST = "#c9b48c";
+const MINT = "#157a5e";
+
+function compactRp(n: number): string {
+  const a = Math.abs(n);
+  if (a >= 1_000_000_000) return `${(n / 1_000_000_000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} M`;
+  if (a >= 1_000_000) return `${Math.round(n / 1_000_000)} jt`;
+  if (a >= 1_000) return `${Math.round(n / 1_000)} rb`;
+  return String(n);
+}
+
+function niceMax(value: number): number {
+  if (value <= 0) return 1;
+  const mag = 10 ** Math.floor(Math.log10(value));
+  const norm = value / mag;
+  const nice = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
+  return nice * mag;
+}
+
+function smoothPath(points: Array<{ x: number; y: number }>): string {
+  if (points.length === 0) return "";
+  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+  let d = `M ${points[0].x} ${points[0].y}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i - 1] ?? points[i];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[i + 2] ?? p2;
+    const c1x = p1.x + (p2.x - p0.x) / 6;
+    const c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6;
+    const c2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C ${c1x} ${c1y}, ${c2x} ${c2y}, ${p2.x} ${p2.y}`;
+  }
+  return d;
+}
+
+function cn(...parts: Array<string | false | null | undefined>): string {
+  return parts.filter(Boolean).join(" ");
+}
+
+/** Tiny area sparkline that stretches to its container. */
+export function Sparkline({
+  values,
+  stroke = FOREST,
+  fill,
+  height = 40,
+  className,
+}: {
+  values: number[];
+  stroke?: string;
+  fill?: string;
+  height?: number;
+  className?: string;
+}) {
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
+  if (values.length < 2) return <div style={{ height }} />;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const pts = values.map((v, i) => ({
+    x: (i / (values.length - 1)) * 100,
+    y: 3 + (1 - (v - min) / span) * (height - 8),
+  }));
+  const line = smoothPath(pts);
+  const area = `${line} L 100 ${height} L 0 ${height} Z`;
+  return (
+    <svg
+      viewBox={`0 0 100 ${height}`}
+      preserveAspectRatio="none"
+      className={`w-full ${className ?? ""}`}
+      style={{ height }}
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={uid} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={fill ?? stroke} stopOpacity="0.28" />
+          <stop offset="100%" stopColor={fill ?? stroke} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={area} fill={`url(#${uid})`} />
+      <path d={line} fill="none" stroke={stroke} strokeWidth={1.7} vectorEffect="non-scaling-stroke" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Tiny column strip (e.g. margin by month). */
+export function MiniBars({
+  values,
+  highlightLast = true,
+  tone = "forest",
+  className,
+}: {
+  values: number[];
+  highlightLast?: boolean;
+  tone?: "forest" | "lime";
+  className?: string;
+}) {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  return (
+    <div className={`flex h-9 items-end gap-1 ${className ?? ""}`} aria-hidden="true">
+      {values.map((v, i) => {
+        const pct = 34 + ((v - min) / span) * 66;
+        const last = i === values.length - 1;
+        return (
+          <span
+            key={i}
+            className={`w-full flex-1 rounded-t-[3px] ${
+              last && highlightLast ? (tone === "lime" ? "bg-lime" : "bg-forest") : "bg-forest/20"
+            }`}
+            style={{ height: `${pct}%` }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Grouped monthly bars: revenue vs total cost. Pure CSS layout (flex columns
+ * with percentage heights) so it needs no DOM measuring and renders on the
+ * very first paint — including SSR, headless browsers and resized windows.
+ */
+export function MonthlyBarsChart({ data, height = 270 }: { data: MonthDatum[]; height?: number }) {
+  const [active, setActive] = useState<number | null>(null);
+
+  if (data.length === 0) {
+    return (
+      <div
+        className="flex items-center justify-center rounded-2xl border border-dashed border-line-strong text-sm text-muted"
+        style={{ height }}
+      >
+        Belum ada bulan yang diposting.
+      </div>
+    );
+  }
+
+  const values = data.flatMap((d) => [d.revenue, d.cogs + d.opex]);
+  const yMax = niceMax(Math.max(...values));
+  const plotH = height - 26;
+  const monthShort = (m: string) => m.split(" ")[0];
+  const tickValues = [0, 0.25, 0.5, 0.75, 1];
+
+  return (
+    <div
+      className="select-none"
+      role="img"
+      aria-label={`Grafik penjualan dan total biaya per bulan, ${data.length} bulan`}
+    >
+      <div className="flex gap-2.5 sm:gap-3">
+        {/* Y axis labels */}
+        <div className="relative w-10 shrink-0" style={{ height: plotH }}>
+          {tickValues.map((t) => (
+            <span
+              key={t}
+              className="tnum absolute right-0 translate-y-1/2 font-mono text-[10px] leading-none text-muted"
+              style={{ bottom: `${t * 100}%` }}
+            >
+              {t === 0 ? "0" : compactRp(yMax * t)}
+            </span>
+          ))}
+        </div>
+
+        {/* Plot */}
+        <div className="min-w-0 flex-1">
+          <div className="relative" style={{ height: plotH }}>
+            {[0.25, 0.5, 0.75].map((t) => (
+              <div
+                key={t}
+                className="absolute inset-x-0 border-t border-line/80"
+                style={{ bottom: `${t * 100}%` }}
+              />
+            ))}
+            <div className="absolute inset-x-0 bottom-0 border-t border-line-strong" />
+
+            <div className="absolute inset-0 flex items-end">
+              {data.map((d, i) => {
+                const cost = d.cogs + d.opex;
+                const isActive = active === i;
+                const dim = active !== null && active !== i;
+                const revH = Math.max(2, (d.revenue / yMax) * 100);
+                const costH = Math.max(2, (cost / yMax) * 100);
+                const tipPos =
+                  i === 0
+                    ? "left-0"
+                    : i === data.length - 1
+                      ? "right-0"
+                      : "left-1/2 -translate-x-1/2";
+                return (
+                  <div
+                    key={d.month}
+                    className="relative flex h-full flex-1 cursor-default items-end justify-center gap-[3px] sm:gap-1.5"
+                    onMouseEnter={() => setActive(i)}
+                    onMouseLeave={() => setActive(null)}
+                  >
+                    <div
+                      className={cn(
+                        "absolute inset-x-1 inset-y-0 rounded-md bg-ink/[0.045] transition-opacity duration-150",
+                        isActive ? "opacity-100" : "opacity-0",
+                      )}
+                    />
+                    {isActive ? (
+                      <div
+                        className={cn(
+                          "pointer-events-none absolute bottom-[calc(100%+8px)] z-20 hidden w-[196px] rounded-lg border border-line-strong bg-card px-3.5 py-3 text-left shadow-[0_8px_24px_-12px_rgba(8,28,47,0.35)] sm:block",
+                          tipPos,
+                        )}
+                      >
+                        <p className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">{d.label}</p>
+                        <div className="mt-2 space-y-1.5 text-[12px]">
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="flex items-center gap-1.5 text-ink-soft">
+                              <span className="h-2 w-2 rounded-[2px] bg-forest" />
+                              Penjualan
+                            </span>
+                            <span className="tnum font-medium">Rp{(d.revenue / 1_000_000).toLocaleString("id-ID")} jt</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="flex items-center gap-1.5 text-ink-soft">
+                              <span className="h-2 w-2 rounded-[2px] bg-[#c9b48c]" />
+                              Biaya
+                            </span>
+                            <span className="tnum font-medium">Rp{(cost / 1_000_000).toLocaleString("id-ID")} jt</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-3 border-t border-line pt-1.5">
+                            <span className="text-ink-soft">Laba bersih</span>
+                            <span className="tnum font-semibold text-forest">
+                              Rp{(d.net_profit / 1_000_000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} jt
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ) : null}
+                    <div
+                      className={cn(
+                        "relative z-[1] w-[22%] min-w-[6px] max-w-[26px] rounded-t-[2px] bg-forest transition-opacity duration-150",
+                        dim && "opacity-35",
+                      )}
+                      style={{ height: `${revH}%` }}
+                    />
+                    <div
+                      className={cn(
+                        "relative z-[1] w-[22%] min-w-[6px] max-w-[26px] rounded-t-[2px] bg-[#c9b48c] transition-opacity duration-150",
+                        dim && "opacity-45",
+                      )}
+                      style={{ height: `${costH}%` }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* X labels */}
+          <div className="mt-2 flex">
+            {data.map((d, i) => (
+              <span
+                key={d.month}
+                className={cn(
+                  "flex-1 text-center text-[11.5px] transition-colors",
+                  active === i ? "font-semibold text-forest" : "text-muted",
+                )}
+              >
+                {monthShort(d.label)}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Donut chart with stroke segments. */
+export function DonutChart({
+  data,
+  size = 176,
+  thickness = 22,
+  centerTop,
+  centerBottom,
+}: {
+  data: Array<{ label: string; value: number; color: string }>;
+  size?: number;
+  thickness?: number;
+  centerTop?: string;
+  centerBottom?: string;
+}) {
+  const total = data.reduce((s, d) => s + d.value, 0);
+  const r = (size - thickness) / 2;
+  const c = 2 * Math.PI * r;
+  let acc = 0;
+  return (
+    <div className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#e2e8ed" strokeWidth={thickness} />
+        {total > 0 &&
+          data.map((d) => {
+            const frac = d.value / total;
+            const dash = Math.max(0, frac * c - 3);
+            const el = (
+              <circle
+                key={d.label}
+                cx={size / 2}
+                cy={size / 2}
+                r={r}
+                fill="none"
+                stroke={d.color}
+                strokeWidth={thickness}
+                strokeDasharray={`${dash} ${c}`}
+                strokeDashoffset={-acc * c}
+              />
+            );
+            acc += frac;
+            return el;
+          })}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+        {centerTop ? <span className="font-display text-[24px] leading-none tracking-[-0.01em] text-ink">{centerTop}</span> : null}
+        {centerBottom ? <span className="mt-1 text-[11px] leading-tight text-muted">{centerBottom}</span> : null}
+      </div>
+    </div>
+  );
+}
+
+export const CHART_COLORS = [FOREST, "#b3701a", "#4d7c8a", "#a45a2b", "#5f7a99", "#6f8a6b", "#8b95a3"];
+export { FOREST as CHART_FOREST, COST as CHART_COST, MINT as CHART_FOREST_SOFT };

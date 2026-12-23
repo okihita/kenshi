@@ -1,0 +1,941 @@
+// Browser-only mock backend for the Kenshi UI prototype.
+// It keeps a full, deterministic state in localStorage and implements the same
+// endpoints the real Go API exposes, including a client-side version of the
+// agent pipeline (parse → classify → reconcile → draft → approve → ledger →
+// reverse → grounded Q&A). No network, no server, no LLM.
+import type {
+  AnswerSource,
+  AskResult,
+  AuditEvent,
+  Company,
+  Document,
+  IngestResult,
+  Journal,
+  LedgerRow,
+  MonthPL,
+  Overview,
+  RunResult,
+  SourceItem,
+  TaxReport,
+  TrialBalance,
+  TrialBalanceRow,
+} from "../api";
+import { formatIDR, formatPct, jakartaMonthKey } from "../format";
+import { ACCOUNTS, SEED_VERSION, UNDO_WINDOW_HOURS } from "./catalog";
+import {
+  buildBankDraft,
+  buildStandaloneDraft,
+  classify,
+  classifySalesInvoice,
+  matchInvoices,
+  matchNote,
+  parseDocument,
+  type Draft,
+  type MatchCandidate,
+  type ParsedItem,
+  type Suggestion,
+} from "./pipeline";
+import { buildSeedState, type SeedState } from "./seed";
+
+const STORAGE_KEY = `kenshi.mock.state.v${SEED_VERSION}`;
+const UNDO_MS = UNDO_WINDOW_HOURS * 3_600_000;
+
+let state: SeedState | null = null;
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const pad4 = (n: number) => String(n).padStart(4, "0");
+const round = (n: number, digits: number) => {
+  const f = 10 ** digits;
+  return Math.round(n * f) / f;
+};
+
+function isBrowser(): boolean {
+  return typeof window !== "undefined";
+}
+
+function load(): SeedState {
+  if (state) return state;
+  if (isBrowser()) {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SeedState;
+        if (parsed && parsed.version === SEED_VERSION && parsed.company && Array.isArray(parsed.journals)) {
+          state = parsed;
+          return state;
+        }
+      }
+    } catch {
+      // corrupt local state → reseed below
+    }
+  }
+  state = buildSeedState();
+  save();
+  return state;
+}
+
+function save(): void {
+  if (!state || !isBrowser()) return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // storage full / private mode: keep working in memory
+  }
+}
+
+/** Reset the demo to its freshly seeded state (settings page action). */
+export function resetMockState(): void {
+  state = buildSeedState();
+  save();
+}
+
+function pushAudit(
+  s: SeedState,
+  at: string,
+  actor: AuditEvent["actor"],
+  action: string,
+  entity: string,
+  entityId: string,
+  summary: string,
+  detail?: unknown,
+): void {
+  s.seq.audit += 1;
+  s.audit.push({ id: s.seq.audit, at, actor, action, entity, entity_id: entityId, summary, detail });
+}
+
+const kindLabel = (kind: string): string => {
+  switch (kind) {
+    case "bank_statement":
+      return "mutasi bank";
+    case "invoice":
+      return "tagihan vendor";
+    case "sales_invoice":
+      return "faktur penjualan";
+    case "receipt":
+      return "struk";
+    default:
+      return kind;
+  }
+};
+
+const truncate = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(0, n)}…`);
+
+function posted(s: SeedState): Journal[] {
+  return s.journals.filter((j) => j.status === "posted" || j.status === "reversed");
+}
+
+function decorate(s: SeedState, j: Journal): Journal {
+  const lines = j.lines ?? [];
+  const amount = lines.reduce((sum, l) => sum + l.debit, 0);
+  let canReverse = false;
+  let reversibleUntil: string | undefined;
+  if (j.status === "posted" && j.posted_at && !j.reverse_of && !j.reversed_by) {
+    const postedMs = new Date(j.posted_at).getTime();
+    const end = postedMs + UNDO_MS;
+    if (Date.now() >= postedMs && Date.now() < end) {
+      canReverse = true;
+      reversibleUntil = new Date(end).toISOString();
+    }
+  }
+  return { ...j, amount, can_reverse: canReverse, reversible_until: reversibleUntil };
+}
+
+function findJournal(s: SeedState, id: string): Journal {
+  const j = s.journals.find((x) => x.id === id);
+  if (!j) throw new Error(`data tidak ditemukan: jurnal ${id}`);
+  return j;
+}
+
+function parsedOf(it: SourceItem): ParsedItem {
+  return {
+    kind: it.kind === "bank" ? "bank" : "doc",
+    date: it.date,
+    description: it.description,
+    counterparty: it.counterparty ?? "",
+    reference: it.reference ?? "",
+    amount: it.amount,
+    taxAmount: it.tax_amount ?? 0,
+    direction: it.direction,
+    raw: it.raw,
+  };
+}
+
+function autoPost(company: Company, draft: Draft): boolean {
+  const amount = draft.lines.reduce((sum, l) => sum + l.debit, 0);
+  return amount <= company.approval_limit && draft.confidence >= company.auto_post_confidence;
+}
+
+// ------------------------------------------------------------- read models
+
+function ledgerBalances(s: SeedState): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const j of posted(s)) {
+    for (const l of j.lines) {
+      out.set(l.account_code, (out.get(l.account_code) ?? 0) + l.debit - l.credit);
+    }
+  }
+  return out;
+}
+
+export function monthLabel(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  const names = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  return `${names[m - 1]} ${y}`;
+}
+
+function monthlyPL(s: SeedState): MonthPL[] {
+  const byMonth = new Map<string, { revenue: number; cogs: number; opex: number }>();
+  for (const j of posted(s)) {
+    const month = j.date.slice(0, 7);
+    const agg = byMonth.get(month) ?? { revenue: 0, cogs: 0, opex: 0 };
+    for (const l of j.lines) {
+      const acc = ACCOUNTS.find((a) => a.code === l.account_code);
+      if (!acc) continue;
+      if (acc.type === "revenue") agg.revenue += l.credit - l.debit;
+      else if (acc.type === "expense") {
+        const v = l.debit - l.credit;
+        if (l.account_code.startsWith("5-")) agg.cogs += v;
+        else agg.opex += v;
+      }
+    }
+    byMonth.set(month, agg);
+  }
+  return [...byMonth.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([month, agg]) => {
+      const gross = agg.revenue - agg.cogs;
+      const net = gross - agg.opex;
+      return {
+        month,
+        label: monthLabel(month),
+        revenue: agg.revenue,
+        cogs: agg.cogs,
+        opex: agg.opex,
+        gross_profit: gross,
+        net_profit: net,
+        gross_margin: agg.revenue ? round(gross / agg.revenue, 4) : 0,
+        net_margin: agg.revenue ? round(net / agg.revenue, 4) : 0,
+      };
+    })
+    // Months whose activity nets to zero (e.g. a journal and its reversal)
+    // are not interesting as reporting periods.
+    .filter((m) => m.revenue !== 0 || m.cogs !== 0 || m.opex !== 0);
+}
+
+function trialBalance(s: SeedState): TrialBalance {
+  const totals = new Map<string, { debit: number; credit: number }>();
+  for (const j of posted(s)) {
+    for (const l of j.lines) {
+      const t = totals.get(l.account_code) ?? { debit: 0, credit: 0 };
+      t.debit += l.debit;
+      t.credit += l.credit;
+      totals.set(l.account_code, t);
+    }
+  }
+  const rows: TrialBalanceRow[] = ACCOUNTS.map((acc) => {
+    const t = totals.get(acc.code) ?? { debit: 0, credit: 0 };
+    return { code: acc.code, name: acc.name, type: acc.type, debit: t.debit, credit: t.credit, balance: t.debit - t.credit };
+  });
+  const totalDebit = rows.reduce((sum, r) => sum + r.debit, 0);
+  const totalCredit = rows.reduce((sum, r) => sum + r.credit, 0);
+  return { rows, total_debit: totalDebit, total_credit: totalCredit, balanced: totalDebit === totalCredit };
+}
+
+function ledgerRows(s: SeedState, limit: number): LedgerRow[] {
+  const all: Array<{ postedAt: string; seq: number; line: number; row: LedgerRow }> = [];
+  let id = 0;
+  for (const j of posted(s)) {
+    if (!j.posted_at) continue;
+    j.lines.forEach((l, li) => {
+      id += 1;
+      all.push({
+        postedAt: j.posted_at as string,
+        seq: j.seq,
+        line: li,
+        row: {
+          id,
+          journal_id: j.id,
+          date: j.date,
+          description: j.description,
+          account_code: l.account_code,
+          account_name: ACCOUNTS.find((a) => a.code === l.account_code)?.name ?? "",
+          debit: l.debit,
+          credit: l.credit,
+          posted_at: j.posted_at as string,
+        },
+      });
+    });
+  }
+  all.sort((a, b) => a.postedAt.localeCompare(b.postedAt) || a.seq - b.seq || a.line - b.line);
+  const rows = all.map((x) => x.row);
+  return rows.reverse().slice(0, limit);
+}
+
+// ------------------------------------------------------------------ Q&A
+
+interface CategoryTotal {
+  code: string;
+  name: string;
+  amount: number;
+}
+
+function categoryTotals(s: SeedState, month: string): CategoryTotal[] {
+  const sums = new Map<string, number>();
+  for (const j of posted(s)) {
+    if (j.date.slice(0, 7) !== month) continue;
+    for (const l of j.lines) {
+      const acc = ACCOUNTS.find((a) => a.code === l.account_code);
+      if (!acc || acc.type !== "expense") continue;
+      sums.set(l.account_code, (sums.get(l.account_code) ?? 0) + l.debit - l.credit);
+    }
+  }
+  return [...sums.entries()]
+    .filter(([, v]) => v > 0)
+    .map(([code, amount]) => ({ code, name: ACCOUNTS.find((a) => a.code === code)?.name ?? code, amount }))
+    .sort((a, b) => b.amount - a.amount);
+}
+
+function accountMonthJournals(s: SeedState, month: string, accountCode: string, limit: number): AnswerSource[] {
+  const sums = new Map<string, { label: string; amount: number }>();
+  for (const j of posted(s)) {
+    if (j.date.slice(0, 7) !== month) continue;
+    for (const l of j.lines) {
+      if (l.account_code !== accountCode) continue;
+      const prev = sums.get(j.id) ?? { label: j.description, amount: 0 };
+      prev.amount += l.debit - l.credit;
+      sums.set(j.id, prev);
+    }
+  }
+  return [...sums.entries()]
+    .filter(([, v]) => v.amount > 0)
+    .sort((a, b) => b[1].amount - a[1].amount)
+    .slice(0, limit)
+    .map(([id, v]) => ({ journal_id: id, label: v.label, amount: v.amount }));
+}
+
+function revenueMonthJournals(s: SeedState, month: string, limit: number): AnswerSource[] {
+  const sums = new Map<string, { label: string; amount: number }>();
+  for (const j of posted(s)) {
+    if (j.date.slice(0, 7) !== month) continue;
+    for (const l of j.lines) {
+      const acc = ACCOUNTS.find((a) => a.code === l.account_code);
+      if (!acc || acc.type !== "revenue") continue;
+      const prev = sums.get(j.id) ?? { label: j.description, amount: 0 };
+      prev.amount += l.credit - l.debit;
+      sums.set(j.id, prev);
+    }
+  }
+  return [...sums.entries()]
+    .filter(([, v]) => v.amount > 0)
+    .sort((a, b) => b[1].amount - a[1].amount)
+    .slice(0, limit)
+    .map(([id, v]) => ({ journal_id: id, label: v.label, amount: v.amount }));
+}
+
+function journalsOnAccounts(s: SeedState, accounts: string[], limit: number): AnswerSource[] {
+  const sums = new Map<string, { label: string; date: string; balance: number }>();
+  for (const j of posted(s)) {
+    for (const l of j.lines) {
+      if (!accounts.includes(l.account_code)) continue;
+      const prev = sums.get(j.id) ?? { label: j.description, date: j.date, balance: 0 };
+      prev.balance += l.debit - l.credit;
+      sums.set(j.id, prev);
+    }
+  }
+  return [...sums.entries()]
+    .filter(([, v]) => v.balance !== 0)
+    .sort((a, b) => b[1].date.localeCompare(a[1].date))
+    .slice(0, limit)
+    .map(([id, v]) => ({ journal_id: id, label: v.label, amount: Math.abs(v.balance) }));
+}
+
+function pendingInfo(s: SeedState): { count: number; total: number } {
+  const drafts = s.journals.filter((j) => j.status === "draft");
+  return { count: drafts.length, total: drafts.reduce((sum, j) => sum + j.lines.reduce((a, l) => a + l.debit, 0), 0) };
+}
+
+function pendingNote(s: SeedState): string {
+  const p = pendingInfo(s);
+  if (p.count === 0) return "";
+  return ` Catatan: ${p.count} draf senilai ${formatIDR(p.total)} masih menunggu persetujuan dan belum masuk buku besar.`;
+}
+
+function taxReport(s: SeedState): TaxReport {
+  const b = ledgerBalances(s);
+  const output = -(b.get("2-2000") ?? 0);
+  const input = b.get("1-1400") ?? 0;
+  return {
+    output_vat: output,
+    input_vat: input,
+    payable: output - input,
+    output_sources: journalsOnAccounts(s, ["2-2000"], 5),
+    input_sources: journalsOnAccounts(s, ["1-1400"], 5),
+  };
+}
+
+const containsAny = (hay: string, subs: string[]): boolean => subs.some((x) => hay.includes(x));
+const containsWord = (hay: string, word: string): boolean =>
+  hay.split(/[^a-z0-9]+/).some((w) => w === word);
+
+function noDataAnswer(): string {
+  return "Belum ada data yang diposting ke buku besar. Masukkan dokumen ke AI Box dan jalankan agen terlebih dahulu.";
+}
+
+function buildAnswer(s: SeedState, question: string): AskResult {
+  const q = question.toLowerCase();
+  const currentMonth = jakartaMonthKey();
+  const allMonths = monthlyPL(s);
+  // Comparisons use closed months; the running month is mentioned as a note.
+  const closedMonths = allMonths.filter((m) => m.month < currentMonth);
+  const months = closedMonths.length > 0 ? closedMonths : allMonths;
+  const openMonth = allMonths.filter((m) => m.month >= currentMonth).at(-1);
+  const note =
+    pendingNote(s) +
+    (openMonth ? ` Catatan: ${openMonth.label} masih berjalan; angkanya bisa berubah sampai bulan ditutup.` : "");
+  const res: AskResult = { question, intent: "summary", answer: "", sources: [] };
+  const finish = (intent: string, answer: string, sources: AnswerSource[] = []): AskResult => ({
+    ...res,
+    intent,
+    answer,
+    sources,
+  });
+
+  if (containsAny(q, ["ringkas", "ringkasan", "kondisi bisnis", "overview", "summary", "gambaran umum"])) {
+    if (months.length === 0) return finish("summary", noDataAnswer());
+    const latest = months[months.length - 1];
+    const prev = months.length > 1 ? months[months.length - 2] : null;
+    let text = `Ringkasan ${latest.label}: penjualan ${formatIDR(latest.revenue)}; laba kotor ${formatIDR(latest.gross_profit)} (margin kotor ${formatPct(latest.gross_margin)}); laba bersih ${formatIDR(latest.net_profit)}.`;
+    if (prev) {
+      const delta = latest.revenue - prev.revenue;
+      text += ` Penjualan ${delta < 0 ? "turun" : "naik"} ${formatIDR(Math.abs(delta))} dibanding ${prev.label}.`;
+    }
+    text += `${note} Anda bisa bertanya misalnya: "Kenapa margin turun?", "Ke mana uang pergi bulan ini?", atau "Berapa laba bersih November?"`;
+    return finish("summary", text, revenueMonthJournals(s, latest.month, 2));
+  }
+
+  if (containsAny(q, ["margin", "laba kotor"])) {
+    if (months.length < 2) {
+      return finish("margin", "Belum cukup data bulanan untuk membandingkan margin — dibutuhkan minimal dua bulan yang sudah diposting di buku besar.");
+    }
+    const latest = months[months.length - 1];
+    const prev = months[months.length - 2];
+    const word = latest.gross_margin < prev.gross_margin ? "turun" : latest.gross_margin > prev.gross_margin ? "naik" : "stabil";
+    let text = `Margin kotor ${latest.label} ${word} dari ${formatPct(prev.gross_margin)} (${prev.label}) menjadi ${formatPct(latest.gross_margin)} (${latest.label}).`;
+    const catsL = categoryTotals(s, latest.month);
+    const catsP = categoryTotals(s, prev.month);
+    const prevMap = new Map(catsP.map((c) => [c.code, c.amount]));
+    const latestMap = new Map(catsL.map((c) => [c.code, c.amount]));
+    const deltas = catsL
+      .map((c) => ({ ...c, delta: c.amount - (prevMap.get(c.code) ?? 0) }))
+      .filter((c) => c.delta > 0)
+      .sort((a, b) => b.delta - a.delta);
+    const reasons: string[] = [];
+    for (const d of deltas) {
+      if (reasons.length === 2) break;
+      const p = prevMap.get(d.code) ?? 0;
+      const chg = p > 0 ? ` (+${formatPct(d.delta / p)})` : "";
+      reasons.push(`${d.name} naik ${formatIDR(d.delta)}${chg} menjadi ${formatIDR(latestMap.get(d.code) ?? d.amount)}`);
+    }
+    if (reasons.length > 0) text += ` Penyebab utama: ${reasons.join("; ")}.`;
+    if (prev.revenue > 0 && latest.revenue !== prev.revenue) {
+      const delta = latest.revenue - prev.revenue;
+      text += ` Penjualan ${delta < 0 ? "turun" : "naik"} ${formatIDR(Math.abs(delta))} (${formatPct(Math.abs(delta) / prev.revenue)}) menjadi ${formatIDR(latest.revenue)}.`;
+    }
+    text += note;
+    const sources = deltas.length > 0 ? accountMonthJournals(s, latest.month, deltas[0].code, 2) : [];
+    return finish("margin", text, sources.length > 0 ? sources : revenueMonthJournals(s, latest.month, 2));
+  }
+
+  if (containsAny(q, ["pajak", "ppn", "pph", "e-faktur", "faktur pajak"])) {
+    const rep = taxReport(s);
+    if (rep.output_vat === 0 && rep.input_vat === 0) {
+      return finish(
+        "tax",
+        "Belum ada PPN Keluaran maupun PPN Masukan yang diposting di buku besar. Prototipe Kenshi belum menghitung tarif PPN/PPh atau membuat e-Faktur; dokumen boleh mencantumkan nominal PPN (baris 'ppn:') agar dicatat sebagai PPN Keluaran (2-2000) atau PPN Masukan (1-1400)." + note,
+      );
+    }
+    let posisi: string;
+    if (rep.payable > 0) posisi = `kurang bayar ${formatIDR(rep.payable)}.`;
+    else if (rep.payable < 0) posisi = `lebih bayar ${formatIDR(-rep.payable)}.`;
+    else posisi = "posisi impas.";
+    const text = `Rekap PPN di buku besar: PPN Keluaran ${formatIDR(rep.output_vat)}, PPN Masukan ${formatIDR(rep.input_vat)}, ${posisi} Prototipe ini mencatat PPN yang tertulis di dokumen; perhitungan tarif PPN/PPh dan e-Faktur belum otomatis.${note}`;
+    return finish("tax", text, [...rep.output_sources, ...rep.input_sources].slice(0, 4));
+  }
+
+  if (containsAny(q, ["utang", "hutang", "piutang", "tagihan", "receivable", "payable"])) {
+    const b = ledgerBalances(s);
+    const ap = -(b.get("2-1000") ?? 0);
+    const ar = b.get("1-1200") ?? 0;
+    const text =
+      (ap === 0 && ar === 0
+        ? "Belum ada saldo Utang Usaha maupun Piutang Usaha di buku besar — semua transaksi yang diposting tercatat lunas."
+        : `Saldo Utang Usaha (2-1000): ${formatIDR(ap)}. Saldo Piutang Usaha (1-1200): ${formatIDR(ar)}.`) + note;
+    return finish("receivables_payables", text, journalsOnAccounts(s, ["2-1000", "1-1200"], 3));
+  }
+
+  if (containsAny(q, ["ke mana uang", "kemana uang", "uang pergi", "ke mana saja", "pengeluaran terbesar", "biaya terbesar", "pengeluaran", "habis", "spending"])) {
+    if (months.length === 0) return finish("expenses", noDataAnswer());
+    const latest = months[months.length - 1];
+    const cats = categoryTotals(s, latest.month);
+    if (cats.length === 0) return finish("expenses", `Tidak ada pengeluaran yang diposting pada ${latest.label}.${note}`);
+    const total = cats.reduce((sum, c) => sum + c.amount, 0);
+    const lines = cats.slice(0, 5).map((c, i) => `${i + 1}. ${c.name} — ${formatIDR(c.amount)} (${formatPct(c.amount / total)} dari total)`);
+    const text = `Total pengeluaran ${latest.label} yang sudah diposting: ${formatIDR(total)}. Terbesar:\n${lines.join("\n")}${note}`;
+    const sources: AnswerSource[] = [];
+    for (const c of cats) {
+      if (sources.length >= 3) break;
+      for (const src of accountMonthJournals(s, latest.month, c.code, 2)) {
+        if (sources.length >= 3) break;
+        sources.push(src);
+      }
+    }
+    return finish("expenses", text, sources);
+  }
+
+  if (containsAny(q, ["penjualan", "omzet", "pendapatan", "revenue", "sales"])) {
+    if (months.length === 0) return finish("revenue", noDataAnswer());
+    const latest = months[months.length - 1];
+    let text = `Penjualan ${latest.label} sebesar ${formatIDR(latest.revenue)}.`;
+    if (months.length > 1) {
+      const prev = months[months.length - 2];
+      const delta = latest.revenue - prev.revenue;
+      const pct = prev.revenue > 0 ? ` (${formatPct(Math.abs(delta) / prev.revenue)})` : "";
+      text += ` Penjualan ${delta < 0 ? "turun" : "naik"} ${formatIDR(Math.abs(delta))}${pct} dibanding ${prev.label} (${formatIDR(prev.revenue)}).`;
+    }
+    if (months.length > 2) {
+      text += ` Rincian bulanan: ${months.map((m) => `${m.label} ${formatIDR(m.revenue)}`).join("; ")}.`;
+    }
+    return finish("revenue", text + note, revenueMonthJournals(s, latest.month, 3));
+  }
+
+  if (containsAny(q, ["laba bersih", "laba", "untung", "profit", "keuntungan"])) {
+    if (months.length === 0) return finish("profit", noDataAnswer());
+    const latest = months[months.length - 1];
+    let text = `Laba bersih ${latest.label} sebesar ${formatIDR(latest.net_profit)} (margin bersih ${formatPct(latest.net_margin)}): penjualan ${formatIDR(latest.revenue)} dikurangi HPP ${formatIDR(latest.cogs)} dan biaya operasional ${formatIDR(latest.opex)}. Margin kotor ${formatPct(latest.gross_margin)}.`;
+    if (months.length > 1) {
+      const prev = months[months.length - 2];
+      text += ` Bulan sebelumnya (${prev.label}): laba bersih ${formatIDR(prev.net_profit)}.`;
+    }
+    const sources = [...revenueMonthJournals(s, latest.month, 2), ...accountMonthJournals(s, latest.month, "5-1000", 1)];
+    return finish("profit", text + note, sources);
+  }
+
+  if (containsAny(q, ["saldo", "bank", "cash"]) || containsWord(q, "kas")) {
+    const b = ledgerBalances(s);
+    const bank = b.get("1-1100") ?? 0;
+    const cash = b.get("1-1000") ?? 0;
+    return finish(
+      "cash",
+      `Saldo kas (1-1000): ${formatIDR(cash)}. Saldo Bank BCA (1-1100): ${formatIDR(bank)}. Total kas & bank: ${formatIDR(cash + bank)}.${note}`,
+    );
+  }
+
+  if (months.length === 0) return finish("summary", noDataAnswer());
+  const latest = months[months.length - 1];
+  const b = ledgerBalances(s);
+  const text = `Ringkasan ${latest.label}: penjualan ${formatIDR(latest.revenue)}; laba kotor ${formatIDR(latest.gross_profit)} (margin kotor ${formatPct(latest.gross_margin)}); laba bersih ${formatIDR(latest.net_profit)}. Saldo kas & bank ${formatIDR((b.get("1-1100") ?? 0) + (b.get("1-1000") ?? 0))}.${note}`;
+  return finish("summary", text, revenueMonthJournals(s, latest.month, 2));
+}
+
+// --------------------------------------------------------------- mutations
+
+async function ingest({ filename: filenameInput, content }: { filename: string; content: string }): Promise<IngestResult> {
+  const s = load();
+  const filename = (filenameInput ?? "").replace(/\\/g, "/").split("/").pop()?.trim() ?? "";
+  if (!filename || filename === ".") throw new Error("Nama file wajib diisi.");
+  if (!content || !content.trim()) throw new Error("Isi dokumen kosong.");
+  const parsed = parseDocument(filename, content);
+  for (const p of parsed.items) {
+    if (p.amount <= 0) throw new Error("Baris dokumen memiliki nominal tidak valid.");
+    if (p.taxAmount < 0 || p.taxAmount >= p.amount) throw new Error("Baris dokumen memiliki nominal PPN tidak valid.");
+  }
+  const now = new Date().toISOString();
+  s.seq.doc += 1;
+  const doc: Document = { id: `DOC-${pad4(s.seq.doc)}`, kind: parsed.docKind, filename, uploaded_at: now, item_count: parsed.items.length };
+  s.documents.push(doc);
+  const items: SourceItem[] = [];
+  for (const p of parsed.items) {
+    s.seq.item += 1;
+    const it: SourceItem = {
+      id: s.seq.item,
+      document_id: doc.id,
+      filename: doc.filename,
+      document_kind: doc.kind,
+      kind: p.kind,
+      date: p.date,
+      description: p.description,
+      counterparty: p.counterparty,
+      reference: p.reference,
+      amount: p.amount,
+      tax_amount: p.taxAmount || undefined,
+      direction: p.direction,
+      raw: truncate(p.raw, 400),
+      processed: false,
+      match_status: "",
+      journal_id: "",
+    };
+    s.sourceItems.push(it);
+    items.push(it);
+  }
+  pushAudit(s, now, "user", "document.ingested", "document", doc.id, `Dokumen ${filename} masuk ke AI Box: ${parsed.items.length} baris (${kindLabel(parsed.docKind)})`, {
+    kind: parsed.docKind, filename, items: parsed.items.length,
+  });
+  save();
+  await delay(320);
+  return { document: doc, items };
+}
+
+async function runAgent(): Promise<RunResult> {
+  const s = load();
+  const company = s.company;
+  const unprocessed = s.sourceItems
+    .filter((it) => !it.processed)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  if (unprocessed.length === 0) {
+    await delay(350);
+    return { processed_items: 0, drafts_created: 0, auto_posted: 0, pending_approval: 0, matched: 0, journal_ids: [] };
+  }
+  const bankItems = unprocessed.filter((it) => it.kind === "bank");
+  const docItems = unprocessed.filter((it) => it.kind !== "bank");
+
+  const bankCands: MatchCandidate[] = bankItems.map((it) => ({
+    date: it.date, amount: it.amount, direction: it.direction,
+    text: `${it.description} ${it.reference ?? ""}`.trim(), reference: it.reference ?? "",
+  }));
+  const docCands: MatchCandidate[] = docItems.map((it) => ({
+    date: it.date, amount: it.amount, direction: it.direction,
+    text: `${it.description} ${it.counterparty ?? ""}`.trim(), reference: it.reference ?? "",
+  }));
+  const matches = matchInvoices(bankCands, docCands, 7);
+  const bankMatch = new Map<number, (typeof matches)[number]>();
+  const usedDoc = new Set<number>();
+  for (const m of matches) {
+    bankMatch.set(m.bankIndex, m);
+    usedDoc.add(m.docIndex);
+  }
+
+  interface Plan {
+    item: SourceItem;
+    draft: Draft;
+    auto: boolean;
+    matchStatus: string;
+    extra?: SourceItem;
+  }
+  const plans: Plan[] = [];
+
+  bankItems.forEach((it, bi) => {
+    const text = `${it.description} ${it.counterparty ?? ""}`.trim();
+    const sugg: Suggestion = classify(it.direction, text);
+    const m = bankMatch.get(bi);
+    let matchedDescription: string | undefined;
+    let note: string | undefined;
+    let matchedTax = 0;
+    let extra: SourceItem | undefined;
+    let matchStatus = "bank";
+    if (m) {
+      const d = docItems[m.docIndex];
+      note = matchNote(d.reference ?? "", d.counterparty ?? "", m.dayGap);
+      matchedDescription = d.description;
+      matchedTax = d.tax_amount ?? 0;
+      extra = d;
+      matchStatus = "matched";
+    }
+    const draft = buildBankDraft({ item: parsedOf(it), suggestion: sugg, matchedDescription, matchNote: note, matchedTax });
+    plans.push({ item: it, draft, auto: autoPost(company, draft), matchStatus, extra });
+  });
+  docItems.forEach((it, di) => {
+    if (usedDoc.has(di)) return;
+    const text = `${it.description} ${it.counterparty ?? ""}`.trim();
+    const sugg = it.direction === "in" ? classifySalesInvoice() : classify(it.direction, text);
+    const draft = buildStandaloneDraft({ item: parsedOf(it), suggestion: sugg });
+    plans.push({ item: it, draft, auto: autoPost(company, draft), matchStatus: "standalone" });
+  });
+
+  const now = new Date().toISOString();
+  const result: RunResult = { processed_items: 0, drafts_created: 0, auto_posted: 0, pending_approval: 0, matched: 0, journal_ids: [] };
+
+  for (const p of plans) {
+    s.seq.journal += 1;
+    const id = `JR-${pad4(s.seq.journal)}`;
+    const amount = p.draft.lines.reduce((sum, l) => sum + l.debit, 0);
+    const sources = [{ document_id: p.item.document_id, filename: p.item.filename, quote: truncate(p.item.raw, 400) }];
+    if (p.extra) sources.push({ document_id: p.extra.document_id, filename: p.extra.filename, quote: truncate(p.extra.raw, 400) });
+    const j: Journal = {
+      id,
+      seq: s.seq.journal,
+      date: p.draft.date,
+      description: p.draft.description,
+      status: p.auto ? "posted" : "draft",
+      confidence: round(p.draft.confidence, 4),
+      reasoning: p.draft.reasoning,
+      auto_posted: p.auto,
+      source_item_id: p.item.id,
+      created_at: now,
+      posted_at: p.auto ? now : undefined,
+      can_reverse: false,
+      amount,
+      lines: p.draft.lines,
+      sources,
+    };
+    s.journals.push(j);
+    p.item.processed = true;
+    p.item.journal_id = id;
+    p.item.match_status = p.matchStatus;
+    if (p.extra) {
+      p.extra.processed = true;
+      p.extra.journal_id = id;
+      p.extra.match_status = "matched";
+    }
+    result.journal_ids.push(id);
+    result.drafts_created += 1;
+    result.processed_items += 1;
+    if (p.extra) result.processed_items += 1;
+    if (p.auto) {
+      result.auto_posted += 1;
+      pushAudit(s, now, "agent", "journal.auto_posted", "journal", id, `Jurnal ${id} diposting otomatis: ${j.description} (${formatIDR(amount)}, keyakinan ${Math.round(j.confidence * 100)}%)`, {
+        amount, confidence: j.confidence,
+      });
+    } else {
+      result.pending_approval += 1;
+      pushAudit(s, now, "agent", "journal.drafted", "journal", id, `Draf jurnal ${id} menunggu persetujuan: ${j.description} (${formatIDR(amount)}, keyakinan ${Math.round(j.confidence * 100)}%)`, {
+        amount, confidence: j.confidence,
+      });
+    }
+    if (p.matchStatus === "matched") result.matched += 1;
+  }
+  pushAudit(s, now, "agent", "agent.run", "agent", "run", `Agen memproses ${result.processed_items} item: ${result.drafts_created} jurnal dibuat (${result.auto_posted} diposting otomatis, ${result.pending_approval} menunggu persetujuan), ${result.matched} dicocokkan dengan dokumen`, {
+    processed: result.processed_items, journals: result.drafts_created, auto_posted: result.auto_posted, pending: result.pending_approval, matched: result.matched,
+  });
+  save();
+  await delay(750);
+  return result;
+}
+
+async function approve(id: string): Promise<Journal> {
+  const s = load();
+  const j = findJournal(s, id);
+  if (j.status !== "draft") {
+    throw new Error(`Operasi tidak diizinkan: jurnal ${id} berstatus ${j.status}, hanya draf yang bisa disetujui.`);
+  }
+  const now = new Date().toISOString();
+  j.status = "posted";
+  j.posted_at = now;
+  j.auto_posted = false;
+  const amount = j.lines.reduce((sum, l) => sum + l.debit, 0);
+  pushAudit(s, now, "user", "journal.approved", "journal", id, `Jurnal ${id} disetujui dan diposting: ${j.description} (${formatIDR(amount)})`, {
+    amount, confidence: j.confidence,
+  });
+  save();
+  await delay(260);
+  return decorate(s, j);
+}
+
+async function reject(id: string, reasonInput?: string): Promise<Journal> {
+  const s = load();
+  const j = findJournal(s, id);
+  if (j.status !== "draft") {
+    throw new Error(`Operasi tidak diizinkan: jurnal ${id} berstatus ${j.status}, hanya draf yang bisa ditolak.`);
+  }
+  const reason = (reasonInput ?? "").trim() || "Ditolak oleh pengguna.";
+  const now = new Date().toISOString();
+  j.status = "rejected";
+  j.rejected_at = now;
+  j.reject_reason = reason;
+  pushAudit(s, now, "user", "journal.rejected", "journal", id, `Jurnal ${id} ditolak: ${reason}`, { reason });
+  save();
+  await delay(220);
+  return decorate(s, j);
+}
+
+async function reverse(id: string): Promise<Journal> {
+  const s = load();
+  const j = findJournal(s, id);
+  if (j.status === "reversed" || j.reversed_by) throw new Error(`Jurnal ${id} sudah dibatalkan.`);
+  if (j.status !== "posted") throw new Error(`Hanya jurnal posted yang dapat dibatalkan (status ${j.status}).`);
+  if (j.reverse_of) throw new Error("Jurnal balik tidak dapat dibatalkan.");
+  if (!j.posted_at) throw new Error("Jurnal tidak memiliki waktu posting.");
+  const postedMs = new Date(j.posted_at).getTime();
+  if (Date.now() > postedMs + UNDO_MS) throw new Error("Batas waktu pembatalan 24 jam sudah lewat.");
+  const now = new Date().toISOString();
+  s.seq.journal += 1;
+  const revSeq = s.seq.journal;
+  const revId = `JR-${pad4(revSeq)}`;
+  const rev: Journal = {
+    id: revId,
+    seq: revSeq,
+    date: j.date,
+    description: `Pembatalan: ${j.description}`,
+    status: "posted",
+    confidence: 1,
+    reasoning: `Jurnal balik untuk ${j.id} yang dibatalkan dalam batas 24 jam.`,
+    auto_posted: false,
+    created_at: now,
+    posted_at: now,
+    can_reverse: false,
+    amount: j.lines.reduce((sum, l) => sum + l.debit, 0),
+    lines: j.lines.map((l) => ({ account_code: l.account_code, debit: l.credit, credit: l.debit, memo: l.memo })),
+    sources: j.sources.map((src) => ({ ...src })),
+    reverse_of: j.id,
+  };
+  s.journals.push(rev);
+  j.status = "reversed";
+  j.reversed_by = revId;
+  const amount = rev.amount;
+  pushAudit(s, now, "user", "journal.reversed", "journal", id, `Jurnal ${id} dibatalkan dalam batas 24 jam; dibuat jurnal balik ${revId} (${formatIDR(amount)})`, {
+    reversal_id: revId, amount,
+  });
+  pushAudit(s, now, "agent", "journal.posted", "journal", revId, `Jurnal balik ${revId} diposting untuk membatalkan ${id}`, {
+    reverse_of: id, amount,
+  });
+  save();
+  await delay(280);
+  return decorate(s, j);
+}
+
+async function updateSettings(patch: { approval_limit?: number; auto_post_confidence?: number }): Promise<Company> {
+  const s = load();
+  const limit = patch.approval_limit ?? s.company.approval_limit;
+  const conf = patch.auto_post_confidence ?? s.company.auto_post_confidence;
+  if (!Number.isFinite(limit) || limit < 0) throw new Error("Permintaan tidak valid: batas persetujuan tidak boleh negatif.");
+  if (!Number.isFinite(conf) || conf < 0 || conf > 1) throw new Error("Permintaan tidak valid: ambang keyakinan harus di antara 0 dan 1.");
+  s.company = { ...s.company, approval_limit: Math.round(limit), auto_post_confidence: round(conf, 4) };
+  pushAudit(s, new Date().toISOString(), "user", "settings.updated", "company", "1", `Batas persetujuan menjadi ${formatIDR(s.company.approval_limit)}; ambang keyakinan ${Math.round(s.company.auto_post_confidence * 100)}%`, {
+    approval_limit: s.company.approval_limit, auto_post_confidence: s.company.auto_post_confidence,
+  });
+  save();
+  await delay(180);
+  return { ...s.company };
+}
+
+function buildOverview(s: SeedState): Overview {
+  const months = monthlyPL(s);
+  const balances = ledgerBalances(s);
+  const pendingAll = s.journals.filter((j) => j.status === "draft").map((j) => decorate(s, j)).sort((a, b) => b.seq - a.seq);
+  const recent = [...s.audit].sort((a, b) => b.id - a.id).slice(0, 10);
+  const currentMonth = jakartaMonthKey();
+  const closedMonths = months.filter((m) => m.month < currentMonth);
+  const basis = closedMonths.length > 0 ? closedMonths : months;
+  const latest = basis[basis.length - 1];
+  const prev = basis.length > 1 ? basis[basis.length - 2] : undefined;
+  return {
+    company: { ...s.company },
+    metrics: {
+      bank_balance: balances.get("1-1100") ?? 0,
+      cash_balance: balances.get("1-1000") ?? 0,
+      latest_month: latest?.month ?? "",
+      latest_label: latest?.label ?? "",
+      revenue_latest: latest?.revenue ?? 0,
+      revenue_previous: prev?.revenue ?? 0,
+      revenue_change_pct: latest && prev && prev.revenue > 0 ? round((latest.revenue - prev.revenue) / prev.revenue, 4) : 0,
+      net_profit_latest: latest?.net_profit ?? 0,
+      gross_margin_latest: latest?.gross_margin ?? 0,
+      gross_margin_prior: prev?.gross_margin ?? 0,
+      margin_delta_pts: latest && prev ? round((latest.gross_margin - prev.gross_margin) * 100, 2) : 0,
+    },
+    months,
+    pending: pendingAll.slice(0, 6),
+    recent_audit: recent,
+    documents: s.documents.length,
+    journals: s.journals.length,
+    posted: s.journals.filter((j) => j.status === "posted" || j.status === "reversed").length,
+    reversed: s.journals.filter((j) => j.status === "reversed").length,
+    pending_count: pendingAll.length,
+    unprocessed_items: s.sourceItems.filter((it) => !it.processed).length,
+  };
+}
+
+// ------------------------------------------------------------- API routing
+
+type Method = "GET" | "POST" | "PATCH";
+
+function query(pathWithQuery: string): { path: string; params: URLSearchParams } {
+  const [path, qs = ""] = pathWithQuery.split("?");
+  return { path, params: new URLSearchParams(qs) };
+}
+
+export async function mockGet<T>(pathWithQuery: string): Promise<T> {
+  const s = load();
+  const { path, params } = query(pathWithQuery);
+  await delay(70 + Math.random() * 90);
+
+  if (path === "/api/health") return { status: "ok", service: "kenshi-mock" } as T;
+  if (path === "/api/overview") return buildOverview(s) as T;
+  if (path === "/api/company") return { ...s.company } as T;
+  if (path === "/api/accounts") return { accounts: ACCOUNTS } as T;
+  if (path === "/api/documents") {
+    const documents = [...s.documents].sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at) || b.id.localeCompare(a.id));
+    return { documents } as T;
+  }
+  if (path === "/api/source-items") {
+    const limit = Number(params.get("limit") ?? "200") || 200;
+    const items = [...s.sourceItems].sort((a, b) => b.id - a.id).slice(0, limit);
+    return { items } as T;
+  }
+  if (path === "/api/journals") {
+    const status = params.get("status") ?? "";
+    const journals = s.journals
+      .filter((j) => !status || status === "all" || j.status === status)
+      .slice()
+      .sort((a, b) => b.seq - a.seq)
+      .map((j) => decorate(s, j));
+    return { journals, count: journals.length } as T;
+  }
+  if (path.startsWith("/api/journals/")) {
+    const id = decodeURIComponent(path.slice("/api/journals/".length));
+    return decorate(s, findJournal(s, id)) as T;
+  }
+  if (path === "/api/ledger") {
+    const limit = Number(params.get("limit") ?? "300") || 300;
+    return { lines: ledgerRows(s, limit) } as T;
+  }
+  if (path === "/api/reports/trial-balance") return trialBalance(s) as T;
+  if (path === "/api/reports/income-statement") return { months: monthlyPL(s) } as T;
+  if (path === "/api/reports/tax") return taxReport(s) as T;
+  if (path === "/api/audit") {
+    const limit = Number(params.get("limit") ?? "100") || 100;
+    const events = [...s.audit].sort((a, b) => b.id - a.id).slice(0, limit);
+    return { events } as T;
+  }
+  throw new Error(`Endpoint mock tidak dikenal: GET ${path}`);
+}
+
+export async function mockSend<T>(pathWithQuery: string, method: Method, bodyInput?: unknown): Promise<T> {
+  const s = load();
+  const { path } = query(pathWithQuery);
+  const body = (bodyInput ?? {}) as Record<string, unknown>;
+
+  if (method === "POST" && path === "/api/documents") {
+    return (await ingest({ filename: String(body.filename ?? ""), content: String(body.content ?? "") })) as T;
+  }
+  if (method === "POST" && path === "/api/agent/run") return (await runAgent()) as T;
+  if (method === "PATCH" && path === "/api/company") {
+    return (await updateSettings({
+      approval_limit: typeof body.approval_limit === "number" ? body.approval_limit : undefined,
+      auto_post_confidence: typeof body.auto_post_confidence === "number" ? body.auto_post_confidence : undefined,
+    })) as T;
+  }
+  const journalAction = path.match(/^\/api\/journals\/([^/]+)\/(approve|reject|reverse)$/);
+  if (method === "POST" && journalAction) {
+    const id = decodeURIComponent(journalAction[1]);
+    const action = journalAction[2];
+    if (action === "approve") return (await approve(id)) as T;
+    if (action === "reject") return (await reject(id, typeof body.reason === "string" ? body.reason : undefined)) as T;
+    return (await reverse(id)) as T;
+  }
+  if (method === "POST" && path === "/api/ask") {
+    const question = String(body.question ?? "").trim();
+    if (!question) throw new Error("Permintaan tidak valid: pertanyaan wajib diisi.");
+    await delay(520 + Math.random() * 260);
+    const result = buildAnswer(s, question);
+    pushAudit(s, new Date().toISOString(), "user", "question.asked", "question", result.intent, `Pertanyaan dijawab (${result.intent}): ${truncate(question, 120)}`, {
+      intent: result.intent,
+    });
+    save();
+    return result as T;
+  }
+  if (method === "POST" && path === "/api/demo/seed") {
+    if (s.documents.length > 0) throw new Error("Basis data sudah berisi data; seed dilewati.");
+    return buildOverview(s) as unknown as T;
+  }
+  throw new Error(`Endpoint mock tidak dikenal: ${method} ${path}`);
+}
