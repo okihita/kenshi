@@ -31,4 +31,4 @@ export const APPROVAL_LIMIT = 1_000_000;
 export const AUTO_POST_CONFIDENCE = 0.9;
 export const UNDO_WINDOW_HOURS = 24;
 export const COMPANY_NAME = "CV Kopi Lereng Merbabu";
-export const SEED_VERSION = 3;
+export const SEED_VERSION = 4;
