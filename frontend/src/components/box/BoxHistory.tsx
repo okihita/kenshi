@@ -15,6 +15,7 @@ export function BoxHistory({
   onRetry,
   onSelect,
   onOpenLibrary,
+  fillHeight = false,
 }: {
   documents: Document[];
   selectedDocId: string | null;
@@ -23,10 +24,12 @@ export function BoxHistory({
   onRetry: () => void;
   onSelect: (id: string) => void;
   onOpenLibrary: () => void;
+  /** Wide layout: stretch to the grid row height and scroll the list inside. */
+  fillHeight?: boolean;
 }) {
   return (
-    <aside data-slot="box-history" className="min-w-0">
-      <Card className="flex flex-col overflow-hidden p-0">
+    <aside data-slot="box-history" className={cx("min-w-0", fillHeight && "absolute inset-0")}>
+      <Card className={cx("flex flex-col overflow-hidden p-0", fillHeight && "h-full")}>
         <div className="flex items-start justify-between gap-2 border-b border-line px-3.5 py-3.5">
           <div className="min-w-0">
             <h2 className="text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">Riwayat</h2>
@@ -63,7 +66,10 @@ export function BoxHistory({
         ) : (
           <ul
             aria-label="Riwayat dokumen"
-            className="max-h-[560px] min-h-[180px] space-y-0.5 overflow-y-auto p-1.5"
+            className={cx(
+              "space-y-0.5 overflow-y-auto p-1.5",
+              fillHeight ? "min-h-0 flex-1" : "min-h-[180px] max-h-[560px]",
+            )}
           >
             {documents.map((d) => {
               const active = selectedDocId === d.id;
