@@ -38,6 +38,7 @@ export default function SettingsPage() {
   const company = companyApi.data;
   const accounts = accountsApi.data?.accounts ?? [];
   const overview = overviewApi.data;
+  const pendingCount = overview?.pending_count ?? 0;
 
   const resetDemo = () => {
     resetDemoData();
@@ -50,7 +51,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div>
+    <div className="@container">
       <PageHeader
         title="Pengaturan"
         description="Semua yang mengatur cara agen bekerja: kerangka pelaporan, identitas bisnis, batas persetujuan, bagan akun, dan data demo."
@@ -59,10 +60,42 @@ export default function SettingsPage() {
       {companyApi.error && !company ? (
         <ErrorBox message={companyApi.error} onRetry={companyApi.reload} />
       ) : (
-        <div className="grid grid-cols-12 gap-4">
-          {/* Profile */}
-          <Card className="col-span-12 p-5 sm:p-6 lg:col-span-5">
-            <SectionTitle aside={<Badge tone="lime" dot>Mode demo</Badge>}>Profil bisnis</SectionTitle>
+        <div className="grid grid-cols-1 gap-4 @min-[860px]:grid-cols-[minmax(0,1fr)_340px]">
+          {/* Accounting framework & reporting profile — main column */}
+          {complianceApi.error && !complianceApi.data ? (
+            <Card className="order-2 min-w-0 p-5 sm:p-6 @min-[860px]:order-1">
+              <SectionTitle>Kerangka &amp; pelaporan</SectionTitle>
+              <div className="mt-3">
+                <ErrorBox message={complianceApi.error} onRetry={complianceApi.reload} />
+              </div>
+            </Card>
+          ) : complianceApi.data ? (
+            <ComplianceProfileForm
+              key={`${complianceApi.data.profile.framework}-${complianceApi.data.profile.updated_at ?? "seed"}-${complianceApi.data.period.status}`}
+              overview={complianceApi.data}
+              className="order-2 min-w-0 @min-[860px]:order-1"
+            />
+          ) : (
+            <Card className="order-2 min-w-0 p-5 sm:p-6 @min-[860px]:order-1">
+              <SectionTitle>Kerangka &amp; pelaporan</SectionTitle>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <Skeleton className="h-28 rounded-lg" />
+                <Skeleton className="h-28 rounded-lg" />
+              </div>
+            </Card>
+          )}
+
+          {/* Business profile — right rail top */}
+          <Card className="order-1 flex min-w-0 flex-col p-5 sm:p-6 @min-[860px]:order-2">
+            <SectionTitle
+              aside={
+                <Badge tone="lime" dot>
+                  Mode demo
+                </Badge>
+              }
+            >
+              Profil bisnis
+            </SectionTitle>
             <p className="mt-1 text-[12px] text-muted">Identitas yang dipakai di seluruh laporan dan kuitansi.</p>
 
             <div className="mt-4 flex items-center gap-3.5 rounded-lg border border-line bg-paper/50 px-4 py-3.5">
@@ -75,20 +108,20 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            <dl className="mt-4 divide-y divide-line text-[12.5px]">
-              <div className="flex items-center justify-between gap-3 py-3">
+            <dl className="mt-4 flex flex-1 flex-col divide-y divide-line text-[12.5px]">
+              <div className="flex flex-1 items-center justify-between gap-3 py-3">
                 <dt className="text-muted">Mata uang</dt>
-                <dd className="font-medium text-ink">Rupiah (IDR) · tanpa desimal</dd>
+                <dd className="text-right font-medium text-ink">Rupiah (IDR) · tanpa desimal</dd>
               </div>
-              <div className="flex items-center justify-between gap-3 py-3">
+              <div className="flex flex-1 items-center justify-between gap-3 py-3">
                 <dt className="text-muted">Periode pembukuan</dt>
-                <dd className="font-medium text-ink">Bulanan · Juni–November 2026</dd>
+                <dd className="text-right font-medium text-ink">Bulanan · Juni–November 2026</dd>
               </div>
-              <div className="flex items-center justify-between gap-3 py-3">
+              <div className="flex flex-1 items-center justify-between gap-3 py-3">
                 <dt className="text-muted">Dibuat</dt>
-                <dd className="font-medium text-ink">{company?.created_at ? formatDateTime(company.created_at) : "—"}</dd>
+                <dd className="text-right font-medium text-ink">{company?.created_at ? formatDateTime(company.created_at) : "—"}</dd>
               </div>
-              <div className="flex items-center justify-between gap-3 py-3">
+              <div className="flex flex-1 items-center justify-between gap-3 py-3">
                 <dt className="text-muted">Sumber data</dt>
                 <dd>
                   {mock ? (
@@ -99,40 +132,49 @@ export default function SettingsPage() {
                 </dd>
               </div>
             </dl>
+
+            <div className="mt-4 border-t border-line pt-4">
+              <Kicker className="text-[10.5px] uppercase tracking-[0.08em]">Ringkasan ruang kerja</Kicker>
+              <dl className="mt-3 grid grid-cols-3 gap-3">
+                <div>
+                  <dt className="text-[10.5px] font-medium text-muted">Dokumen</dt>
+                  <dd className="tnum mt-1.5 text-[20px] font-semibold leading-none text-ink">
+                    {overview?.documents ?? "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10.5px] font-medium text-muted">Jurnal</dt>
+                  <dd className="tnum mt-1.5 text-[20px] font-semibold leading-none text-ink">
+                    {overview?.journals ?? "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10.5px] font-medium text-muted">Draf menunggu</dt>
+                  <dd
+                    className={
+                      pendingCount > 0
+                        ? "tnum mt-1.5 text-[20px] font-semibold leading-none text-amber-ink"
+                        : "tnum mt-1.5 text-[20px] font-semibold leading-none text-ink-soft"
+                    }
+                  >
+                    {overview?.pending_count ?? "—"}
+                  </dd>
+                </div>
+              </dl>
+            </div>
           </Card>
 
-          {/* Accounting framework & reporting profile */}
-          {complianceApi.error && !complianceApi.data ? (
-            <Card className="col-span-12 p-5 sm:p-6">
-              <SectionTitle>Kerangka &amp; pelaporan</SectionTitle>
-              <div className="mt-3">
-                <ErrorBox message={complianceApi.error} onRetry={complianceApi.reload} />
-              </div>
-            </Card>
-          ) : complianceApi.data ? (
-            <ComplianceProfileForm
-              key={`${complianceApi.data.profile.framework}-${complianceApi.data.profile.updated_at ?? "seed"}-${complianceApi.data.period.status}`}
-              overview={complianceApi.data}
-            />
-          ) : (
-            <Card className="col-span-12 p-5 sm:p-6">
-              <SectionTitle>Kerangka &amp; pelaporan</SectionTitle>
-              <div className="mt-4 grid gap-3 lg:grid-cols-2">
-                <Skeleton className="h-36 rounded-lg" />
-                <Skeleton className="h-36 rounded-lg" />
-              </div>
-            </Card>
-          )}
-
-          {/* Approval rules */}
-          <Card className="col-span-12 p-5 sm:p-6 lg:col-span-7">
-            <SectionTitle aside={<Badge tone="neutral" icon="shield">Otomatis dengan batas</Badge>}>Aturan persetujuan</SectionTitle>
+          {/* Approval rules — main column */}
+          <Card className="order-3 flex min-w-0 flex-col p-5 sm:p-6">
+            <SectionTitle aside={<Badge tone="neutral" icon="shield">Otomatis dengan batas</Badge>}>
+              Aturan persetujuan
+            </SectionTitle>
             <p className="mt-1 text-[12px] text-muted">
               Agen hanya boleh memposting sendiri jika memenuhi dua syarat sekaligus. Sisanya menunggu keputusan Anda.
             </p>
-            <div className="mt-4">
+            <div className="mt-4 flex flex-1 flex-col">
               {company ? (
-                <ApprovalRulesForm company={company} />
+                <ApprovalRulesForm company={company} fillHeight />
               ) : (
                 <div className="space-y-3">
                   <Skeleton className="h-11 rounded-lg" />
@@ -142,8 +184,8 @@ export default function SettingsPage() {
             </div>
           </Card>
 
-          {/* Chart of accounts */}
-          <Card className="col-span-12 p-5 sm:p-6">
+          {/* Chart of accounts — full width bottom (mobile order 4) */}
+          <Card className="order-4 min-w-0 p-5 sm:p-6 @min-[860px]:order-5 @min-[860px]:col-span-2">
             <SectionTitle
               aside={
                 <span className="flex items-center gap-2">
@@ -159,7 +201,7 @@ export default function SettingsPage() {
             {accountsApi.loading && !accountsApi.data ? (
               <Skeleton className="mt-4 h-60 rounded-lg" />
             ) : (
-              <div className="mt-4 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="mt-4 grid gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 @min-[860px]:grid-cols-5">
                 {ACCOUNT_TYPES.map((type) => {
                   const items = accounts.filter((a) => a.type === type);
                   if (items.length === 0) return null;
@@ -172,8 +214,8 @@ export default function SettingsPage() {
                       </div>
                       <ul className="mt-2.5 space-y-1.5">
                         {items.map((a) => (
-                          <li key={a.code} className="flex items-baseline gap-2 text-[12.5px]">
-                            <span className="w-11 shrink-0 font-mono text-[10.5px] text-muted">{a.code}</span>
+                          <li key={a.code} className="flex items-baseline gap-1.5 text-[12px]">
+                            <span className="w-10 shrink-0 font-mono text-[10px] text-muted">{a.code}</span>
                             <span className="min-w-0 flex-1 text-ink-soft">{a.name}</span>
                             {a.code === "1-1400" || a.code === "2-2000" ? (
                               <Badge tone="amber" className="!px-1.5 !text-[10px]">PPN</Badge>
@@ -188,46 +230,55 @@ export default function SettingsPage() {
             )}
           </Card>
 
-          {/* Demo data */}
-          <Card className="col-span-12 p-5 sm:p-6">
-            <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-              <div className="max-w-2xl">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-paper text-forest">
-                    <Icon name="layers" className="h-4 w-4" />
-                  </span>
-                  <SectionTitle>Data demo</SectionTitle>
-                </div>
-                <p className="mt-2 text-[13px] leading-relaxed text-muted">
-                  Prototipe ini berjalan di browser Anda: {overview?.documents ?? 0} dokumen,{" "}
-                  {overview?.journals ?? 0} jurnal, {overview?.pending_count ?? 0} draf menunggu. Semua perubahan tersimpan
-                  di <span className="font-mono text-[11.5px] text-ink-soft">localStorage</span> perangkat ini saja.
-                  Tanpa kunci LLM di server, tidak ada data yang dikirim keluar; jika <span className="font-mono text-[11.5px] text-ink-soft">KENSHI_LLM_API_KEY</span>{" "}
-                  dikonfigurasi, pertanyaan chat dan ringkasan buku besar dikirim ke penyedia AI (Command Code) untuk
-                  dirumuskan ulang — semua angka tetap dihitung lokal.
+          {/* Demo data — right rail bottom (mobile last) */}
+          <Card className="order-5 flex min-w-0 flex-1 flex-col p-5 sm:p-6 @min-[860px]:order-4">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-paper text-forest">
+                <Icon name="layers" className="h-4 w-4" />
+              </span>
+              <SectionTitle>Data demo</SectionTitle>
+            </div>
+            <p className="mt-3 text-[12.5px] leading-relaxed text-muted">
+              Prototipe ini berjalan di browser Anda:{" "}
+              <span className="tnum font-medium text-ink-soft">{overview?.documents ?? 0}</span> dokumen,{" "}
+              <span className="tnum font-medium text-ink-soft">{overview?.journals ?? 0}</span> jurnal,{" "}
+              <span className="tnum font-medium text-ink-soft">{overview?.pending_count ?? 0}</span> draf menunggu.
+              Semua perubahan tersimpan di{" "}
+              <span className="font-mono text-[11px] text-ink-soft">localStorage</span> perangkat ini saja.
+            </p>
+            <div className="mt-3 flex items-start gap-2 rounded-lg border border-line bg-paper/40 px-3 py-2.5 text-[11.5px] leading-relaxed text-muted">
+              <Icon name="shield" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-forest" />
+              <p>
+                Tanpa kunci LLM di server, tidak ada data yang dikirim keluar; jika{" "}
+                <span className="font-mono text-[10.5px] text-ink-soft">KENSHI_LLM_API_KEY</span> dikonfigurasi,
+                pertanyaan chat dan ringkasan buku besar dikirim ke penyedia AI (Command Code) untuk dirumuskan ulang —
+                semua angka tetap dihitung lokal.
+              </p>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Badge tone="neutral" icon="shield">CV Kopi Lereng Merbabu · fiktif</Badge>
+              <Badge tone="neutral" icon="clock">6 bulan · Jun–Nov 2026</Badge>
+              <Badge tone="neutral" icon="lock">Data lokal</Badge>
+            </div>
+            <div className="mt-auto flex flex-wrap items-start gap-2 pt-5 @min-[860px]:flex-col @min-[860px]:items-stretch">
+              <Button
+                variant="secondary"
+                icon="refresh"
+                onClick={() => setResetOpen(true)}
+                disabled={!mock}
+                className="w-full border-rust-line text-rust-ink hover:border-rust hover:bg-rust-soft sm:w-auto @min-[860px]:w-full"
+              >
+                Reset data demo
+              </Button>
+              {!mock ? (
+                <p className="max-w-[240px] text-[11px] leading-relaxed text-muted">
+                  Reset hanya tersedia saat memakai data demo (browser), bukan API.
                 </p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Badge tone="neutral" icon="shield">CV Kopi Lereng Merbabu · fiktif</Badge>
-                  <Badge tone="neutral" icon="clock">6 bulan · Jun–Nov 2026</Badge>
-                  <Badge tone="neutral" icon="lock">Data lokal</Badge>
-                </div>
-              </div>
-              <div className="shrink-0">
-                <Button
-                  variant="secondary"
-                  icon="refresh"
-                  onClick={() => setResetOpen(true)}
-                  disabled={!mock}
-                  className="border-rust-line text-rust-ink hover:border-rust hover:bg-rust-soft"
-                >
-                  Reset data demo
-                </Button>
-                {!mock ? (
-                  <p className="mt-2 max-w-[220px] text-[11px] leading-relaxed text-muted">
-                    Reset hanya tersedia saat memakai data demo (browser), bukan API.
-                  </p>
-                ) : null}
-              </div>
+              ) : (
+                <p className="text-[11px] leading-relaxed text-muted">
+                  Reset mengganti seluruh data demo di browser ini; halaman dimuat ulang setelah dikonfirmasi.
+                </p>
+              )}
             </div>
           </Card>
         </div>
@@ -268,7 +319,7 @@ export default function SettingsPage() {
             demo awal: 6 bulan pembukuan CV Kopi Lereng Merbabu (25 dokumen, 83 jurnal, 3 draf menunggu).
           </p>
         </div>
-        <p className="mt-3 text-[11.5px] leading-relaxed text-muted">
+        <p className="mt-3 text-[11px] leading-relaxed text-muted">
           Geser tuas sampai ujung. Tindakan ini tidak bisa dibatalkan setelah dijalankan.
         </p>
       </Modal>
