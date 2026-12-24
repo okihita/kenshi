@@ -51,7 +51,7 @@ snapshot fields and fallback rules; OCR limits and fixture provenance are in
 | Tanya (grounded Q&A with journal citations; docked ≥1280, 380px default resizable 320–480px saved in `kenshi.assistant.width.v1`, overlay/mobile below 1280) | `/ask` |
 | Jejak audit (day trail, actor tabs + search with clear and Reset filter, detail modal) | `/audit` |
 | Cara kerja (Mermaid LR accounting flowchart + system map, Mermaid source disclosure, honest limits) | `/cara-kerja` |
-| Pengaturan (profile, SAK EP/EMKM framework card, rules, chart of accounts, reset) | `/settings` |
+| Pengaturan (container-query 2-column workspace: Kerangka & Profile / Aturan & Data demo equal-height rows, 5-column Bagan akun, workspace stats, pinned save/reset footers) | `/settings` |
 | Peta jalan (accounting live; payroll & inventory soon) | `/roadmap` |
 | Laporan keuangan (SAK EP statements, tie-outs, tax reconciliation, report AI drawer) | `/laporan` |
 | Kepatuhan (scorecard, Catatan AI drafts, Kebijakan, Pemetaan) | `/kepatuhan` |

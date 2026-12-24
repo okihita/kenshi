@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Icon } from "./icons";
-import { Button, Input, Slider } from "./ui";
+import { Button, Input, Slider, cx } from "./ui";
 import { useToast } from "./toast";
 import { sendJSON, type Company } from "@/lib/api";
 import { notifyDataChanged } from "@/lib/hooks";
@@ -19,9 +19,12 @@ const PRESETS = [
 export default function ApprovalRulesForm({
   company,
   onSaved,
+  fillHeight = false,
 }: {
   company: Company;
   onSaved?: (company: Company) => void;
+  /** Settings card: stretch to the card height and pin the save row to the bottom. */
+  fillHeight?: boolean;
 }) {
   const toast = useToast();
   const [limit, setLimit] = useState(company.approval_limit);
@@ -58,7 +61,7 @@ export default function ApprovalRulesForm({
   };
 
   return (
-    <div className="space-y-5">
+    <div className={cx(fillHeight ? "flex flex-1 flex-col gap-5" : "space-y-5")}>
       <div className="grid gap-4 sm:grid-cols-2">
         {/* Limit */}
         <div>
@@ -151,7 +154,7 @@ export default function ApprovalRulesForm({
         <p className="text-[12px] text-rust-ink">Batas harus ≥ 0 dan ambang antara 50–100%.</p>
       ) : null}
 
-      <div className="flex items-center justify-end gap-3">
+      <div className={cx("flex flex-wrap items-center justify-end gap-3", fillHeight && "mt-auto")}>
         <span className="mr-auto text-[11.5px] text-muted">
           {dirty ? "Ada perubahan yang belum disimpan." : "Tersimpan di pengaturan ruang kerja."}
         </span>
