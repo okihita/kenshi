@@ -87,7 +87,7 @@ kepatuhan → tanya & audit.**
 | Screen | Route | What you can actually do |
 |---|---|---|
 | **Ringkasan** | `/` | Morning headline written from the numbers (“Laba tetap naik, meski margin kotor menipis.”), cash hero with sparkline, **SAK EP compliance strip** (period readiness, pending notes, checks, `Lihat laporan` / `Tinjau kepatuhan`), revenue & margin trend cards, pending-approval callout, interactive 6-month revenue-vs-cost chart (hover for details), compact P&L for the last two closed months, pending drafts, latest activity, **Panduan** next-step card (flat deterministic onboarding, see Global UX) and quick-ask chips. |
-| **AI Box** | `/box` | Drag-and-drop or pick **PDF, Word DOC/DOCX, Excel XLS/XLSX, images PNG/JPG/WebP (OCR), CSV, TXT or JSON**, or paste text. Three built-in text samples (bank statement, vendor bill, sales invoice *with PPN*), plus three **Coba contoh** PDF chips (`Invoice PDF`, `Mutasi PDF`, `Struk pindai (OCR)`). Extraction runs in the browser (`pdfjs-dist`, `mammoth`, SheetJS `xlsx`, `@file-viewer/doc`); images, image-only PDFs and unparseable PDFs fall back to optional Command Code vision OCR via `/llm/ocr` with a live stage label. Real parsing produces rows in “Baris terbaca”: status filter (Semua / Belum diproses / Sudah diproses), 8 / 16 / 32 per page, range + accessible pagination, URL state (`rowStatus`, `rowPer`, `rowPage`), and status badges. “Jalankan agen” animates four stages, then reports journals drafted / auto-posted / pending / matched. **Dokumen di AI Box** is a production-grade paginated library: search (filename / ID / Indonesian kind label, multi-token, clear button, Esc), kind filter with counts, newest/oldest/name sort, 6 / 12 / 24 per page, range + `Prev / 1…N / Next` pagination, filtered-empty state, and URL state (`docQ`, `docKind`, `docSort`, `docPer`, `docPage`, `doc=DOC-…`) that restores the exact view and open document drawer on reload. Click any document to open that drawer with the exact rows that were read. |
+| **AI Box** | `/box` | Drag-and-drop or pick **PDF, Word DOC/DOCX, Excel XLS/XLSX, images PNG/JPG/WebP (OCR), CSV, TXT or JSON**, or paste text. Three built-in text samples (bank statement, vendor bill, sales invoice *with PPN*), plus three **Coba contoh** PDF chips (`Invoice PDF`, `Mutasi PDF`, `Struk pindai (OCR)`). Extraction runs in the browser (`pdfjs-dist`, `mammoth`, SheetJS `xlsx`, `@file-viewer/doc`); images, image-only PDFs and unparseable PDFs fall back to optional Command Code vision OCR via `/llm/ocr` with a live stage label. Real parsing produces rows in “Baris terbaca”: status filter (Semua / Belum diproses / Sudah diproses), 8 / 16 / 32 per page, range + accessible pagination, URL state (`rowStatus`, `rowPer`, `rowPage`), and status badges. After a successful file upload the dropzone is replaced by a same-height **success card** (file icon + uppercase extension badge, filename, format label + row count, optional extraction note, real button control `Unggah file lain`); clicking the card or dropping a new file replaces it, OCR/parse stages overlay the card while replacing, a failed replacement keeps the previous card, pasting a text document clears it, and reload returns to the dropzone. “Jalankan agen” animates four stages, then reports journals drafted / auto-posted / pending / matched. **Dokumen di AI Box** is a production-grade paginated library: search (filename / ID / Indonesian kind label, multi-token, clear button, Esc), kind filter with counts, newest/oldest/name sort, 6 / 12 / 24 per page, range + `Prev / 1…N / Next` pagination, filtered-empty state, and URL state (`docQ`, `docKind`, `docSort`, `docPer`, `docPage`, `doc=DOC-…`) that restores the exact view and open document drawer on reload. Click any document to open that drawer with the exact rows that were read. |
 | **Persetujuan** | `/review` | Draft cards with line-by-line debit/credit, quoted source documents, “Kenapa begini?” reasoning, confidence ring, and two explicit rule checks (amount vs approval limit, confidence vs threshold). **Setujui & posting**, **Tolak** with reason chips, or edit the rule in a modal (limit presets, slider, live example preview). Tabs for Menunggu / Diposting / Dibatalkan / Ditolak. Posted rows can be **Batalkan** within 24 hours (countdown; creates a reversal journal on the same date). Any row opens a full detail drawer. |
 | **Buku besar** | `/ledger` | Four tabs: **Laba rugi** (chart, expense-composition donut from ledger lines, six-month table with totals), **Neraca saldo** (grouped by account type, balanced banner, debit/credit/saldo), **Buku besar** (searchable posting rows, journal detail drawer, **Ekspor CSV**), **PPN** (PPN Keluaran, PPN Masukan, position, source journals — empty state explains how to populate it). The running month shows a `berjalan` badge while closed months drive comparisons. |
 | **Tanya** | `/ask` | Chat UI with a greeting, quick prompts, free-form input, animated answers and an intent badge. Answers are computed from posted journals only, always cite `JR-…` journals (chips open the journal drawer), show the scope line (`Dihitung dari N jurnal posted · …`) and deep-link actions (`Buka PPN`, `Tinjau 3 draf`), and mention pending drafts. The same thread is available on any page through the collapsible **Tanya buku panel** (sidebar Tanya, `⌘J`/Ctrl+J, mobile top-bar chat icon, ⌘K quick questions); page context tunes its suggestions and chips. Write requests (“tolong setujui draf…”, “buatkan jurnal…”) and unrelated topics are refused read-only. Deep linkable: `/ask?q=Kenapa%20margin%20November%20turun%3F`. Empty-data cases answer “belum ada”, never guess. |
@@ -347,7 +347,7 @@ What the mock engine really does:
 
 ## Verified
 
-- `npx tsc --noEmit` clean · `npm run lint` clean (0 errors, 0 warnings) · `npm test` 42 pass · `npm run build`
+- `npx tsc --noEmit` clean · `npm run lint` clean (0 errors, 0 warnings) · `npm test` 45 pass · `npm run build`
   succeeds with all thirteen routes prerendered statically (`/`, `/box`, `/review`, `/ledger`, `/ask`, `/audit`,
   `/settings`, `/roadmap`, `/cara-kerja`, `/laporan`, `/kepatuhan`, `/kepatuhan/tutup`, `/transisi`) plus the
   dynamic `/llm/chat` and `/llm/ocr` route handlers, a custom 404 page and an error boundary; the production server
@@ -415,7 +415,7 @@ What the mock engine really does:
   disclaimer Marker. Direct route probe: `POST /llm/chat` returned 200 in 5.95s (standard model) with the model
   JSON answer; guard/error paths fall back to `res.answer`. Production build lists `ƒ /llm/chat` and `next start`
   returned 200 in 1.40s for a cash question (fast model) and 400 `question_and_official_required` for a malformed
-  probe; `user_24…` is absent from `.next/static` and `.next/server` (env is read at runtime only). 42 node tests
+  probe; `user_24…` is absent from `.next/static` and `.next/server` (env is read at runtime only). 45 node tests
   pass across the assistant, Mermaid/system, guide, document-library, document-intake and parsed-row suites.
 - **React Bits tactile flows exercised in the browser** (production build): rupiah balances render the exact
   figures immediately (no transient Rp0 while data loads); `CountStat` counts AI Box counters and settles on the
@@ -435,7 +435,7 @@ What the mock engine really does:
   one row (“Buka halaman”) and Enter navigates to `/cara-kerja`; 390px: docOverflow 0, cards 358px, both diagrams
   ready inside `overflow-x-auto` containers (scrollWidth 720 vs clientWidth 322), the mobile **Lainnya** sheet lists
   Cara kerja active; accessibility scan at 1440 and 390: one `h1`, zero unnamed visible controls (17 / 13 controls),
-  both source disclosures open and scroll internally (294px). 42 node tests pass (incl. LR direction, source
+  both source disclosures open and scroll internally (294px). 45 node tests pass (incl. LR direction, source
   content and honest limits).
 - **Guided Panduan (onboarding) exercised in-browser (1280 / 1440 / 390)** — with `kenshi.guide.v1` + mock state
   cleared, `/` creates the guide store with audit baseline `173`, `auto_opened:false`, then auto-opens the docked
@@ -457,7 +457,7 @@ What the mock engine really does:
   **Reset data demo** cleared the guide store (fresh store `auto_opened:false`) and returning to `/` auto-opened
   the 0/5 guide again. Scan at 1440/390 with the panel open: one `h1`, zero unnamed controls (41 / 39 controls),
   docOverflow 0; active Panduan tab computes `rgb(241,243,242)` / `rgb(13,33,57)`. Guide never calls the LLM or
-  mutates the ledger. 42 node tests total (7 guide tests: baseline exclusion, event/visit completion,
+  mutates the ledger. 45 node tests total (7 guide tests: baseline exclusion, event/visit completion,
   reject/approved actions, restart, dismiss, parse validation).
 - **Sidebar refresh flash fixed (1280, clean browser session)** — a tiny inline script in `app/layout.tsx` runs
   during HTML parse before the app markup and sets `data-sidebar-collapsed` + `data-sidebar-booting` on `<html>`
@@ -525,11 +525,23 @@ What the mock engine really does:
     rewrites the URL; ingest resets status/per-page/page to defaults. 390px: both row selects 154×36, range and
     pager full-width (316), page overflow 0, zero unnamed controls, table scrolls only inside its wrapper; 1280
     overflow 0. `intake.test.mts` (11 tests: hard/freeform/PDF/OCR/KV text, PDF layout, Typst PDF fixtures end to
-    end, rotated PDF rejection) + `rows.test.mts` (4 tests) + a sample/fixture byte-equality test bring the suite
-    to **42 node tests**. The **Coba contoh** chips under the dropzone (`Invoice PDF`, `Mutasi PDF`,
-    `Struk pindai (OCR)`) fetch `/samples/*.pdf` into a `File` and run the same ingest path: the first two landed
-    in 1.2s and OCR scan in 9.0s; `Jalankan agen · 7 baris` then produced 7 journals (1 auto-posted, 6 pending, 0
-    matched) with zero console errors.
+    end, rotated PDF rejection) + `rows.test.mts` (4 tests) + `upload-summary.test.mts` (3 tests) + a
+    sample/fixture byte-equality test bring the suite to **45 node tests**. The **Coba contoh** chips under the
+    dropzone (`Invoice PDF`, `Mutasi PDF`, `Struk pindai (OCR)`) fetch `/samples/*.pdf` into a `File` and run the
+    same ingest path: the first two landed in 1.2s and OCR scan in 9.0s; `Jalankan agen · 7 baris` then produced
+    7 journals (1 auto-posted, 6 pending, 0 matched) with zero console errors.
+  - **Upload success card (1280 / 390)** — after `Invoice PDF`, the dropzone is replaced by a native `<button>`
+    (464×201, same y as the dropzone; no nested buttons) with a `file-text` icon + extension badge `PDF`,
+    filename `invoice-kusut.pdf`, meta `PDF · 1 baris siap diproses`, action `Unggah file lain`, and the chip label
+    switches to `Coba contoh lain:`; `Dokumen masuk ke AI Box` toast remains the only announcement. Replacing via the
+    hidden file input with `mutasi-bank-tabel.pdf` updates the card to `PDF · 6 baris siap diproses`; choosing
+    `Struk pindai (OCR)` disables the card and shows the staged overlay (`Menyiapkan halaman 1/1 untuk OCR…`,
+    `Menjalankan OCR pada 1 halaman…`) then settles on `struk-scan-keriput.pdf · PDF (OCR) · 1 baris`. A corrupt
+    `.docx` replacement shows `Gagal membaca dokumen` and keeps the previous card unchanged. A successful
+    *Tempel teks* sample upload clears the card so returning to **Unggah file** shows the dropzone; a reload also
+    resets to the dropzone. At 390px the card is 316×201 at the same y as the dropzone with zero page overflow; a
+    57-character filename truncates inside the card (`clientWidth 266`, `scrollWidth 442`, `title` keeps the full
+    name), and the 135×32 `Unggah file lain` action stays inside the card; zero console errors.
   - **Fixture provenance**: Typst sources under `frontend/test/fixtures/typst/`, HTML/Office generators under
     `frontend/test/fixtures/`, reproduction commands and expected parses in
     [`frontend/test/fixtures/README.md`](frontend/test/fixtures/README.md). The OCR route returned 200 and
@@ -561,12 +573,13 @@ What the mock engine really does:
   landing the Mermaid page): zero unnamed visible interactive controls, every page has exactly one `h1`, zero
   horizontal page overflow. Earlier contrast fixes landed on the confidence-ring numerals, sidebar microcopy
   (white/45→60) and the hero eyebrow; the compliance screens reuse the same AA-checked token set.
-- **Assistant tests:** `npm test` runs the deterministic `node --test` suite (42 tests, no extra test framework) over
+- **Assistant tests:** `npm test` runs the deterministic `node --test` suite (45 tests, no extra test framework) over
   the mock engine, read-only/out-of-scope guards, context chips, intent actions, scope labels, ask-audit metadata,
   chat snapshot, Mermaid/system copy, the Panduan guide resolver (baseline audit ids, visit step, restart/dismiss,
   store parsing), the document library (multi-token search, kind/sort, slice ranges, page clamping, ellipsis
   tokens), document intake (freeform/PDF/OCR/key-value text, PPN percentage labels, Unicode minus, PDF layout
-  grouping, Typst PDF fixtures end to end, rotated-PDF rejection) and parsed-row pagination/filtering.
+  grouping, Typst PDF fixtures end to end, rotated-PDF rejection), parsed-row pagination/filtering and upload-summary
+  labels/extension/note helpers.
   The docked Tanya buku panel was verified in-browser by DOM: at 1280/1440/1600 it is 380px wide, reserved via
   `padding-right: 380px`, with no backdrop and no document overflow (the ledger trial-balance table scrolls only
   inside its own wrapper at 1280); it stays open across page navigation, updates the context line, and content
@@ -607,13 +620,14 @@ frontend/
                            guide.ts (deterministic Panduan resolver + local store), documents.ts (document library
                            search/kind/sort/slice), document-intake.ts (PDF/DOCX/DOC/XLS/XLSX/image extraction +
                            OCR client), pdf-layout.ts (pdf.js text-item row/tab rebuilder), rows.ts (parsed-row
-                           status filter/page slice), pagination.ts (clamp + ellipsis tokens), system-diagram.ts
+                           status filter/page slice), upload-summary.ts (upload success card format labels,
+                           extension badge and note), pagination.ts (clamp + ellipsis tokens), system-diagram.ts
                            (Mermaid sources + limits copy), utils.ts (re-exports cn)
   src/lib/mock/            engine.ts · compliance.ts · seed.ts · pipeline.ts · catalog.ts   (the in-browser backend)
   test/                    register.mjs (TS import loader) + assistant.test.mts + system-diagram.test.mts +
-                           guide.test.mts + documents.test.mts + intake.test.mts + rows.test.mts
-                           (node --test, no extra test framework) + fixtures/ (Typst, DOCX/DOC, XLS/XLSX sources &
-                           binaries; see fixtures/README.md)
+                           guide.test.mts + documents.test.mts + intake.test.mts + rows.test.mts +
+                           upload-summary.test.mts (node --test, no extra test framework) + fixtures/ (Typst,
+                           DOCX/DOC, XLS/XLSX sources & binaries; see fixtures/README.md)
   next.config.ts           /api/* rewrite (for API mode) + Cache Components
 backend/                   optional Go 1.27 API + SQLite (agents, ledger, store, HTTP API) — see docs/FULLSTACK.md
 docs/DESIGN.md             design system, tokens, layout & interaction notes

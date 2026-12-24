@@ -45,7 +45,7 @@ snapshot fields and fallback rules; OCR limits and fixture provenance are in
 | Pages | Path |
 |---|---|
 | Ringkasan (dashboard; includes Panduan “Langkah berikutnya” card + first-run auto-open guide) | `/` |
-| AI Box (multi-format ingest incl. PDF/DOC/DOCX/XLS/XLSX/images + OCR fallback + 3 sample PDF chips, agent run, paginated/filterable document library, paginated/filterable Baris terbaca) | `/box` |
+| AI Box (multi-format ingest incl. PDF/DOC/DOCX/XLS/XLSX/images + OCR fallback + 3 sample PDF chips + upload success card, agent run, paginated/filterable document library, paginated/filterable Baris terbaca) | `/box` |
 | Persetujuan (drafts, rules, posted history, 24h undo) | `/review` |
 | Buku besar (Laba rugi, Neraca saldo, Buku besar, PPN) | `/ledger` |
 | Tanya (grounded Q&A with journal citations) | `/ask` |
@@ -84,13 +84,14 @@ lib/            api.ts (typed adapter: mock default ↔ NEXT_PUBLIC_USE_API=1 re
                 documents.ts (AI Box document search/kind/sort/slice + page sizes), rows.ts (Baris terbaca
                 status filter + page slice), document-intake.ts (PDF/DOCX/DOC/XLS/XLSX/image extraction +
                 OCR client), pdf-layout.ts (pdf.js text-item row/tab rebuilder), pagination.ts (clamp +
-                ellipsis tokens), system-diagram.ts (Mermaid LR sources + limits copy)
+                ellipsis tokens), upload-summary.ts (format labels, extension badge + upload-card note),
+                system-diagram.ts (Mermaid LR sources + limits copy)
 lib/mock/       engine.ts (in-browser backend + API router), compliance.ts (SAK EP statements/tax/disclosures/
                 mapping/transition/close/ask), seed.ts (Jun–Nov 2026 dataset + seed v4 compliance state),
                 pipeline.ts (parse → classify → reconcile → draft), catalog.ts (accounts, defaults)
 test/           register.mjs (TS loader) + assistant.test.mts + system-diagram.test.mts + guide.test.mts +
-                documents.test.mts + intake.test.mts + rows.test.mts + fixtures/ (Typst/DOCX/DOC/XLS/XLSX
-                hard-parse files; reproduction + expected results in fixtures/README.md)
+                documents.test.mts + intake.test.mts + rows.test.mts + upload-summary.test.mts + fixtures/
+                (Typst/DOCX/DOC/XLS/XLSX hard-parse files; reproduction + expected results in fixtures/README.md)
 ```
 
 - **Design system:** [`../docs/DESIGN.md`](../docs/DESIGN.md) — tokens, typography, layout rules, components,

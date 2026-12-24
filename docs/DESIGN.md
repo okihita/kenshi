@@ -255,7 +255,13 @@ shadcn's `InputGroup` send button (see §5).
   is explicit that scans/images go to `/llm/ocr` for OCR and are not stored. Under the dropzone, three compact
   **Coba contoh** chips (`Invoice PDF`, `Mutasi PDF`, `Struk pindai (OCR)`) fetch `/samples/*.pdf` as a `File` and
   run the same ingest path (the OCR chip shows the scanned sample end to end); they are disabled while an ingest is
-  in flight and stay visually separate from the drag-and-drop target. Documents sit in a paginated library
+  in flight and stay visually separate from the drag-and-drop target. After a successful file upload the dropzone
+  is replaced by a same-height (201px) **success card**: a real `<button>` containing a `file-text` icon with an
+  uppercase extension badge (`PDF`, `DOCX`, `XLSX`…), truncated filename (full name in `title`), format label +
+  row count (`PDF (OCR) · 1 baris siap diproses`), an optional filtered extraction note, and an `Unggah file lain`
+  action pill. Clicking the card or dropping a file on it replaces the upload (the staged white overlay and spinner
+  run on the card); a failed replacement keeps the previous card, a successful paste clears it, and a reload returns
+  to the dropzone. Documents sit in a paginated library
   (6 / 12 / 24 per page, default 6) with a search field (`Cari nama, ID, atau jenis…`, multi-token, clear button
   + Esc), kind filter with counts, newest/oldest/name sort, a range line (`Menampilkan 1–6 dari 25 dokumen`) with
   `aria-live`, accessible `Prev / 1…N / Next` pagination (ellipsis beyond 7 pages) and a distinct filtered-empty
