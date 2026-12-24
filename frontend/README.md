@@ -45,7 +45,7 @@ snapshot fields and fallback rules; OCR limits and fixture provenance are in
 | Pages | Path |
 |---|---|
 | Ringkasan (dashboard; includes Panduan “Langkah berikutnya” card + first-run auto-open guide) | `/` |
-| AI Box (progressive `Riwayat | Unggah & proses | Analisis & hasil` workspace at ≥1040px with draggable, saved 232–360px Riwayat rail, compact tabs below that; multi-format ingest incl. PDF/DOC/DOCX/XLS/XLSX/images + OCR fallback + 3 sample PDF chips + upload success card; collapsible agent steps/result tabs; `Semua dokumen` + `Baris terbaca` drawers) | `/box` |
+| AI Box (progressive `Riwayat | Unggah & proses | Analisis & hasil` workspace at ≥1040px with draggable, saved 232–360px Riwayat rail that stretches to the full workspace-row height, compact tabs below that; multi-format ingest incl. PDF/DOC/DOCX/XLS/XLSX/images + OCR fallback + 3 sample PDF chips + upload success card; collapsible agent steps/result tabs; `Semua dokumen` + `Baris terbaca` drawers) | `/box` |
 | Persetujuan (drafts, rules, posted history, 24h undo) | `/review` |
 | Buku besar (Laba rugi, Neraca saldo, Buku besar, PPN) | `/ledger` |
 | Tanya (grounded Q&A with journal citations) | `/ask` |
