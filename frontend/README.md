@@ -48,7 +48,7 @@ snapshot fields and fallback rules; OCR limits and fixture provenance are in
 | AI Box (progressive `Riwayat | Unggah & proses | Analisis & hasil` workspace at ≥1040px with draggable, saved 232–360px browser-tall Riwayat rail, compact tabs below that; realistic file-only ingest incl. PDF/DOC/DOCX/XLS/XLSX/images + OCR fallback, four `Coba contoh` PDF/JPG sample chips (no paste-text form) + upload success card; collapsible agent steps/result tabs; `Semua dokumen` + `Baris terbaca` drawers) | `/box` |
 | Persetujuan (drafts, rules, posted history, 24h undo) | `/review` |
 | Buku besar (Laba rugi, Neraca saldo, Buku besar, PPN) | `/ledger` |
-| Tanya (grounded Q&A with journal citations) | `/ask` |
+| Tanya (grounded Q&A with journal citations; docked ≥1280, 380px default resizable 320–480px saved in `kenshi.assistant.width.v1`, overlay/mobile below 1280) | `/ask` |
 | Jejak audit | `/audit` |
 | Cara kerja (Mermaid LR accounting flowchart + system map, Mermaid source disclosure, honest limits) | `/cara-kerja` |
 | Pengaturan (profile, SAK EP/EMKM framework card, rules, chart of accounts, reset) | `/settings` |
@@ -71,7 +71,7 @@ a mobile bottom bar (Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya sheet)
 app/            pages, layout (IBM Plex Sans + Mono), globals.css (bank-ledger design tokens + shadcn mapping),
                 llm/chat/route.ts (server-only Command Code phrasing bridge),
                 llm/ocr/route.ts (server-only Command Code vision OCR bridge, retry + no-store)
-components/     AppShell, CommandPalette, AssistantPanel, AssistantAvatar, AskThread, GuidePanel,
+components/     AppShell, CommandPalette, AssistantPanel (resizable docked panel + PanelResizer), AssistantAvatar, AskThread, GuidePanel,
                 GuideSummaryCard, Pagination, ui.tsx wrappers, shadcn/ (shadcn/ui radix-nova components incl.
                 chat primitives), charts.tsx (CSS/SVG, no chart libs), JournalDetail (lines/sources/drawer),
                 ApprovalRulesForm, ComplianceProfileForm, ReportAssistantDrawer, toast.tsx, icons.tsx
@@ -83,7 +83,8 @@ lib/            api.ts (typed adapter: mock default ↔ NEXT_PUBLIC_USE_API=1 re
                 labels.ts (semantic tones), nav.ts (primary + SAK EP reporting items), llm.ts (optional
                 Command Code refinement client), guide.ts (deterministic Panduan steps + local store),
                 documents.ts (AI Box document search/kind/sort/slice + page sizes), box-view.ts (1040px wide-layout
-                threshold, 5-row preview cap, draggable Riwayat rail clamp + stored-width parse), rows.ts (Baris terbaca
+                threshold, 5-row preview cap, draggable Riwayat rail clamp + stored-width parse), assistant-panel.ts
+                (docked Tanya width default 380, 320–480 clamp keeping ≥500px main at 1280, stored-width parse), rows.ts (Baris terbaca
                 status filter + page slice), document-intake.ts (PDF/DOCX/DOC/XLS/XLSX/image extraction +
                 OCR client), pdf-layout.ts (pdf.js text-item row/tab rebuilder), pagination.ts (clamp +
                 ellipsis tokens), upload-summary.ts (format labels, extension badge + upload-card note),
@@ -93,7 +94,7 @@ lib/mock/       engine.ts (in-browser backend + API router), compliance.ts (SAK 
                 pipeline.ts (parse → classify → reconcile → draft), catalog.ts (accounts, defaults)
 test/           register.mjs (TS loader) + assistant.test.mts + system-diagram.test.mts + guide.test.mts +
                 documents.test.mts + intake.test.mts + rows.test.mts + upload-summary.test.mts +
-                box-view.test.mts + fixtures/ (Typst/DOCX/DOC/XLS/XLSX hard-parse files; reproduction +
+                box-view.test.mts + assistant-panel.test.mts + fixtures/ (Typst/DOCX/DOC/XLS/XLSX hard-parse files; reproduction +
                 expected results in fixtures/README.md)
 ```
 

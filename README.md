@@ -116,10 +116,7 @@ column now fills the screen beside the sidebar (no 1280px cap) and remains respo
 command palette** jumps to any page (including reporting pages and `Tutup periode`); its quick questions ask in
 the **Tanya buku panel** — a collapsible right-hand assistant available on every route (sidebar **Tanya**,
 `⌘J`/Ctrl+J, the collapsed 44px **Tanya buku** rail at the right edge on desktop routes, or the labeled **Tanya**
-top-bar button on mobile). At ≥1280px the open panel **docks**: it takes 380px on the right and pushes the main
-column inward instead of covering it (no backdrop; the content stays readable and clickable, and the panel stays
-open while you move between pages). Below 1280px it opens as an overlay drawer, and as a full-width sheet on
-mobile. The panel header now carries a shadcn `Tabs` switch, **Tanya** and **Panduan**: Tanya shares one thread
+top-bar button on mobile). At ≥1280px the open panel **docks**: it takes **380px by default, resizable 320–480px** from its left-edge separator handle (drag, ArrowLeft/ArrowRight ±16px, Shift ±8px, Home/End, double-click resets 380; saved in `kenshi.assistant.width.v1`; clamped so the main column keeps ≥500px at 1280, max 436 at 1280 and 480 from 1324) and pushes the main column inward via `--assistant-width` instead of covering it (no backdrop; the content stays readable and clickable, and the panel stays open while you move between pages). Below 1280px it opens as an overlay drawer, and as a full-width sheet on mobile; the saved width only applies when docked and no resize handle is rendered there. The panel width also covers both modes (Tanya and Panduan). The panel header now carries a shadcn `Tabs` switch, **Tanya** and **Panduan**: Tanya shares one thread
 with `/ask`, shows the current page context (`Konteks: Buku besar · PPN`) with matching suggestion chips, and every
 answer carries a scope line, journal citations and deep-link actions. **Panduan** is a deterministic five-step
 onboarding guide (not a second chatbot, no LLM): its steps tick only after real activity appears in the audit trail
@@ -344,7 +341,7 @@ What the mock engine really does:
 
 ## Verified
 
-- `npx tsc --noEmit` clean · `npm run lint` clean (0 errors, 0 warnings) · `npm test` 49 pass · `npm run build`
+- `npx tsc --noEmit` clean · `npm run lint` clean (0 errors, 0 warnings) · `npm test` 51 pass · `npm run build`
   succeeds with all thirteen routes prerendered statically (`/`, `/box`, `/review`, `/ledger`, `/ask`, `/audit`,
   `/settings`, `/roadmap`, `/cara-kerja`, `/laporan`, `/kepatuhan`, `/kepatuhan/tutup`, `/transisi`) plus the
   dynamic `/llm/chat` and `/llm/ocr` route handlers, a custom 404 page and an error boundary; the production server
@@ -412,9 +409,9 @@ What the mock engine really does:
   disclaimer Marker. Direct route probe: `POST /llm/chat` returned 200 in 5.95s (standard model) with the model
   JSON answer; guard/error paths fall back to `res.answer`. Production build lists `ƒ /llm/chat` and `next start`
   returned 200 in 1.40s for a cash question (fast model) and 400 `question_and_official_required` for a malformed
-  probe; `user_24…` is absent from `.next/static` and `.next/server` (env is read at runtime only). 49 node tests
+  probe; `user_24…` is absent from `.next/static` and `.next/server` (env is read at runtime only). 51 node tests
   pass across the assistant, Mermaid/system, guide, document-library, document-intake, parsed-row, upload-summary
-  and box-view suites.
+  and box-view suites, plus the assistant-panel width helpers.
 - **React Bits tactile flows exercised in the browser** (production build): rupiah balances render the exact
   figures immediately (no transient Rp0 while data loads); `CountStat` counts AI Box counters and settles on the
   exact integer; `StatusMark` exposes localized "Menunggu/Berjalan/Selesai" status text; `HoldButton` went idle →
@@ -435,7 +432,7 @@ What the mock engine really does:
   one row (“Buka halaman”) and Enter navigates to `/cara-kerja`; 390px: docOverflow 0, cards 358px, both diagrams
   ready inside `overflow-x-auto` containers (scrollWidth 720 vs clientWidth 322), the mobile **Lainnya** sheet lists
   Cara kerja active; accessibility scan at 1440 and 390: one `h1`, zero unnamed visible controls (17 / 13 controls),
-  both source disclosures open and scroll internally (294px). 49 node tests pass (incl. LR direction, source
+  both source disclosures open and scroll internally (294px). 51 node tests pass (incl. LR direction, source
   content and honest limits).
 - **Guided Panduan (onboarding) exercised in-browser (1280 / 1440 / 390)** — with `kenshi.guide.v1` + mock state
   cleared, `/` creates the guide store with audit baseline `173`, `auto_opened:false`, then auto-opens the docked
@@ -457,7 +454,7 @@ What the mock engine really does:
   **Reset data demo** cleared the guide store (fresh store `auto_opened:false`) and returning to `/` auto-opened
   the 0/5 guide again. Scan at 1440/390 with the panel open: one `h1`, zero unnamed controls (41 / 39 controls),
   docOverflow 0; active Panduan tab computes `rgb(241,243,242)` / `rgb(13,33,57)`. Guide never calls the LLM or
-  mutates the ledger. 49 node tests total (7 guide tests: baseline exclusion, event/visit completion,
+  mutates the ledger. 51 node tests total (7 guide tests: baseline exclusion, event/visit completion,
   reject/approved actions, restart, dismiss, parse validation).
 - **Sidebar refresh flash fixed (1280, clean browser session)** — a tiny inline script in `app/layout.tsx` runs
   during HTML parse before the app markup and sets `data-sidebar-collapsed` + `data-sidebar-booting` on `<html>`
@@ -526,7 +523,8 @@ What the mock engine really does:
     With Tanya docked at 1440, workspace 716 switches to compact tabs keeping `Hasil` active (preview 5), and
     the upload card/selection survive close/reopen and 390→1440 resize. Zero console errors throughout.
     `box-view.test.mts` (4 tests: 1040px wide threshold, 5-row preview cap, 1440/1920 rail clamp, stored width
-    parse) brings the suite to **49 node tests**.
+    parse) + `assistant-panel.test.mts` (2 tests: 380 default, viewport clamp keeping ≥500px main, stored parse)
+    brings the suite to **51 node tests**.
 - **Multi-format AI Box intake + OCR + Baris terbaca drawer (dev + production `:3002`, fresh demo state)** —
   real AI Box file-input uploads through the shared typed adapter, verified from parsed state (documents, source
   rows, PPN, references) and toast text, not screenshots:
@@ -556,8 +554,8 @@ What the mock engine really does:
     347px wrapper, dialog/page overflow 0. `intake.test.mts` (11 tests: hard/freeform/PDF/OCR/KV text, PDF
     layout, Typst PDF fixtures end to end, rotated PDF rejection) + `rows.test.mts` (4 tests) +
     `upload-summary.test.mts` (3 tests) + `box-view.test.mts` (4 tests: 1040px threshold, 5-row preview cap,
-    1440/1920 rail clamp, stored width parse) + a
-    sample/fixture byte-equality test bring the suite to **49 node tests**. The four realistic **Coba contoh**
+    1440/1920 rail clamp, stored width parse) + `assistant-panel.test.mts` (2 tests) + a
+    sample/fixture byte-equality test bring the suite to **51 node tests**. The four realistic **Coba contoh**
     chips under the dropzone (`Invoice PDF`, `Mutasi PDF`, `Faktur PPN (OCR)`, `Struk foto (OCR)`) fetch
     `/samples` PDFs + the JPG receipt into a `File` and run the same ingest path: `Invoice PDF` landed in ~1.2s
     (1 row), `Mutasi PDF` in ~1.4s (6 rows), and the two OCR samples in ~9–14s (`Faktur PPN (OCR)` → Rp27.500.000
@@ -585,8 +583,10 @@ What the mock engine really does:
     [`frontend/test/fixtures/README.md`](frontend/test/fixtures/README.md). The OCR route returned 200 and
     `next build` lists `ƒ /llm/ocr`; the key stays in gitignored `frontend/.env.local`.
 - **Main-content layout transitions (1280, frame-sampled every 12ms)** — `.app-shell-content` now transitions
-  `padding-left`/`padding-right` 240ms `cubic-bezier(0.22,1,0.36,1)`, `#app-sidebar` transitions `width` on the
-  same curve, and the docked `#assistant-panel` slides/fades via `assistant-panel-docked`. **Sidebar collapse:**
+  `padding-right` 240ms `cubic-bezier(0.22,1,0.36,1)`, `#app-sidebar` transitions `width` on the
+  same curve, and the docked `#assistant-panel` slides/fades via `assistant-panel-docked` (its width is
+  driven by `--assistant-width`, shared with the content wrapper's reservation; dragging the handle
+  temporarily disables the padding glide so the main column tracks the pointer instantly). **Sidebar collapse:**
   10 intermediate widths (`264 → 206 → 159.6 → 125.9 → 88.3 → 68.9 → 64`) over ~245ms; padding-left matched the
   sidebar exactly at every sample (`264 → 64`), `main` left moved 264→64 and width 972→1172 with max docOverflow 0.
   **Expand:** 10 intermediates (`64 → 168.6 → 202.2 → 239.8 → 255.4 → 264`), padding-left →264, main width
@@ -611,20 +611,35 @@ What the mock engine really does:
   landing the Mermaid page): zero unnamed visible interactive controls, every page has exactly one `h1`, zero
   horizontal page overflow. Earlier contrast fixes landed on the confidence-ring numerals, sidebar microcopy
   (white/45→60) and the hero eyebrow; the compliance screens reuse the same AA-checked token set.
-- **Assistant tests:** `npm test` runs the deterministic `node --test` suite (49 tests, no extra test framework) over
+- **Assistant tests:** `npm test` runs the deterministic `node --test` suite (51 tests, no extra test framework) over
   the mock engine, read-only/out-of-scope guards, context chips, intent actions, scope labels, ask-audit metadata,
   chat snapshot, Mermaid/system copy, the Panduan guide resolver (baseline audit ids, visit step, restart/dismiss,
   store parsing), the document library (multi-token search, kind/sort, slice ranges, page clamping, ellipsis
   tokens), document intake (freeform/PDF/OCR/key-value text, PPN percentage labels, Unicode minus, PDF layout
   grouping, Typst PDF fixtures end to end, rotated-PDF rejection), parsed-row pagination/filtering,
-  upload-summary labels/extension/note helpers and box-view helpers (1040px wide-layout threshold, 5-row preview
-  cap, draggable rail clamp at 1440/1920, stored width parsing).
-  The docked Tanya buku panel was verified in-browser by DOM: at 1280/1440/1600 it is 380px wide, reserved via
-  `padding-right: 380px`, with no backdrop and no document overflow (the ledger trial-balance table scrolls only
+  upload-summary labels/extension/note helpers, box-view helpers (1040px wide-layout threshold, 5-row preview
+  cap, draggable rail clamp at 1440/1920, stored width parsing) and assistant-panel helpers (380 default,
+  1280/1324/1440/1920 clamp keeping ≥500px main, stored-width parse).
+  The docked Tanya buku panel was verified in-browser by DOM at its **380px default**: at 1280/1440/1600 it is
+  380px wide, reserved via `--assistant-width` → `padding-right: 380px`, with no backdrop and no document overflow (the ledger trial-balance table scrolls only
   inside its own wrapper at 1280); it stays open across page navigation, updates the context line, and content
   stays interactive beside it; below 1280 it falls back to a 400px overlay, and at 390 a full-width sheet with
   backdrop; collapsed 44px rail when closed; `⌘J`, palette quick-ask, shared thread with `/ask`, stacked journal
-  drawer and guard refusal all verified. Sidebar collapse verified by DOM at 1280: 264↔64px with matching
+  drawer and guard refusal all verified. **Resizable docked width (dev + production):** the left-edge
+  `role="separator"` handle (12px hit area, `aria-valuenow/min/max`, `aria-controls="assistant-panel"`,
+  `aria-valuetext`) drags at 1440 from 380→420 (panel x 1060→1020, main width 796→756, `padding-right` 420,
+  gap 0; `transition: none`, `html[data-assistant-resizing="1"]`, body `cursor: col-resize` + `user-select: none`
+  only during the drag); release persists `kenshi.assistant.width.v1 = "420"` and a reload+reopen restores 420
+  with padding 420 and gap 0. Keyboard Home→320 / End→480 / ArrowLeft/ArrowRight (±16, Shift ±8) persist each
+  step; ArrowLeft/End at a cap leave stored preference untouched; double-click resets 380 (stored "380").
+  1280 with stored 480 displays 436 (main content exactly 500px, `aria-valuemax` 436, stored stays "480"),
+  grow to 1440 restores 480 (main content 616), shrink back re-clamps 436; drag left clamps 436, drag right
+  200→320 (main content 616), all gaps 0 and overflow 0. At 1920 with the panel at 480 the AI Box workspace is
+  1096px and stays `wide` (history x 304, w 280). Crossing 1024 switches to the 400px overlay (no `data-docked`,
+  no handle, `aria-modal="true"`, backdrop, padding-right 0, stored 440 kept) and growing back to 1440 redocks
+  at stored 440 gap 0. 390 keeps the full-width overlay with no handle. At 320 docked, both Tanya and Panduan
+  have zero horizontal overflow (panel 319/319) and the guide's `0/5 langkah` tab works; closing mid-drag clears
+  `data-assistant-resizing` and restores body cursor/selection. Zero console errors. Sidebar collapse verified by DOM at 1280: 264↔64px with matching
   `padding-left` 264↔64, icon-rail links 36px with tooltip + `sr-only` labels, badge dots (3 / 2), ⌘K icon
   button, persisted across reload, and collapsed + docked Tanya leaves main at 836px with zero overflow; at
   390 the sidebar stays `display:none` and the layout is unchanged.
@@ -660,7 +675,8 @@ frontend/
   src/lib/                 api.ts adapter + types, hooks.ts, format.ts, labels.ts, nav.ts, assistant.ts, llm.ts,
                            guide.ts (deterministic Panduan resolver + local store), documents.ts (document library
                            search/kind/sort/slice), box-view.ts (1040px wide-layout threshold, 5-row preview cap,
-                           draggable Riwayat rail width clamp/storage helpers),
+                           draggable Riwayat rail width clamp/storage helpers), assistant-panel.ts (docked Tanya
+                           panel width default/limits, 500px main guard and stored-width parse),
                            document-intake.ts (PDF/DOCX/DOC/XLS/XLSX/image extraction + OCR client), pdf-layout.ts
                            (pdf.js text-item row/tab rebuilder), rows.ts (parsed-row status filter/page slice),
                            upload-summary.ts (upload success card format labels, extension badge and note),
@@ -669,7 +685,8 @@ frontend/
   src/lib/mock/            engine.ts · compliance.ts · seed.ts · pipeline.ts · catalog.ts   (the in-browser backend)
   test/                    register.mjs (TS import loader) + assistant.test.mts + system-diagram.test.mts +
                            guide.test.mts + documents.test.mts + intake.test.mts + rows.test.mts +
-                           upload-summary.test.mts + box-view.test.mts (node --test, no extra test framework) +
+                           upload-summary.test.mts + box-view.test.mts + assistant-panel.test.mts
+                           (node --test, no extra test framework) +
                            fixtures/ (Typst, DOCX/DOC, XLS/XLSX sources & binaries; see fixtures/README.md)
   next.config.ts           /api/* rewrite (for API mode) + Cache Components
 backend/                   optional Go 1.27 API + SQLite (agents, ledger, store, HTTP API) — see docs/FULLSTACK.md

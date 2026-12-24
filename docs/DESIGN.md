@@ -116,9 +116,15 @@ shadcn's `InputGroup` send button (see §5).
 - **Tanya buku panel.** One shared assistant thread (`AssistantProvider`) serves `/ask` and a global right-side
   panel. Closed, desktop routes (≥768px, except `/ask`) show a 44px collapsed rail at the right edge — book icon,
   vertical "Tanya buku", `⌘J` hint — and the content wrapper reserves `padding-right: 44px`; the rail itself opens
-  the panel. Open at **≥1280px** the panel is **docked**: 380px wide, and the wrapper reserves `padding-right:
-  380px` so the main column is pushed inward — no backdrop, content stays visible and interactive, and the panel
-  stays open across page navigation (the rail disappears while open). Below 1280px (768–1279) it is an overlay
+  the panel. Open at **≥1280px** the panel is **docked**: **380px by default, user-resizable 320–480px**
+  from its left-edge separator handle (drag, ArrowLeft/ArrowRight ±16px, Shift ±8px, Home/End, double-click
+  resets 380), and the wrapper reserves exactly the same `--assistant-width` via `padding-right` so the main
+  column is pushed inward — no backdrop, content stays visible and interactive, and the panel stays open
+  across page navigation (the rail disappears while open). Width is saved in
+  `kenshi.assistant.width.v1`; it clamps dynamically so the main column keeps ≥500px at 1280 (max 436 at
+  1280, 480 from 1324) without overwriting a wider stored preference when the viewport shrinks; the handle and
+  saved width apply only when docked (overlay/mobile stay fixed — 400px drawer below 1280, full-width sheet
+  below 768). Tanya and Panduan share the width. Below 1280px (768–1279) it is an overlay
   drawer 400px with backdrop; below 768 a full-width sheet with backdrop. Navigating to `/ask` always closes the
   panel. The sidebar **Tanya** row opens the panel (normal link on `/ask`), `⌘J`/`Ctrl+J` toggles it, mobile has a
   labeled **Tanya** top-bar button, ⌘K quick questions ask in the panel. Answer anatomy: intent badge → answer →
@@ -208,9 +214,11 @@ shadcn's `InputGroup` send button (see §5).
   the tone-aware context provider stays). These have no shadcn counterpart or are layout-specific.
 - **Assistant components** — `AskThread` (shadcn MessageScroller/Message/Bubble/Marker/Attachment/InputGroup
   thread: messages, citation attachments, action links, suggestion bubbles and composer; `page` | `panel`
-  variants), `AssistantProvider` (shared thread state, open/docked viewport state, ⌘J, page ask
+  variants), `AssistantProvider` (shared thread state, open/docked viewport state, docked width preference
+  + viewport clamp + `--assistant-width` source, ⌘J, page ask
   context via `usePageAskContext`), `AssistantAvatar` (shadcn `MessageAvatar`), `AssistantPanel` (collapsed 44px
-  rail, docked/overlay panel, shadcn header buttons, shadcn Tabs mode switch, Marker context strip, JournalDrawer;
+  rail, docked/overlay panel, left-edge `PanelResizer` separator handle, shadcn header buttons, shadcn Tabs
+  mode switch, Marker context strip, JournalDrawer;
   `GuidePanel` is the Panduan tab body with progress bar, ordered step cards, inline `ErrorBox`/skeleton states and
   footer restart/Tanya actions; `GuideSummaryCard` is the Ringkasan “Langkah berikutnya” card with progress bar,
   `Buka panduan` and `Sembunyikan kartu panduan`). `AssistantProvider` owns BOTH the shared thread and the guide
@@ -383,7 +391,9 @@ shadcn's `InputGroup` send button (see §5).
   `240ms cubic-bezier(0.22, 1, 0.36, 1)`, paired with the docked panel's `dock-panel-in` (translateX 18px→0,
   opacity 0→1 over 240ms) so Ringkasan content glides when the sidebar collapses/expands, the Tanya/Panduan panel
   docks or closes, or the fresh-demo guide auto-opens. The pre-hydration width pin prevents any refresh animation;
-  reduced motion (and the global 0.01ms rule) disables the transition and panel animation.
+  reduced motion (and the global 0.01ms rule) disables the transition and panel animation. Dragging the panel's
+  resize handle sets `html[data-assistant-resizing="1"]` (transition `none`) and locks body `cursor: col-resize`
+  / `user-select: none`, so the main column tracks the pointer instantly instead of trailing 240ms.
 - Agent run: four status marks cycle pending → running → done; result panel summarises drafted/pending/matched.
 - Ask answers reveal word-by-word with CSS animation; full text is in the DOM immediately.
 - Hold/Slide/Fold components cancel or recover safely: blur/visibility change cancels a hold, slide springs back

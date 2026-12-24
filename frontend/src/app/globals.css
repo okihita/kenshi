@@ -283,6 +283,24 @@ input[type="range"] {
   animation: dock-panel-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Docked Tanya panel: one CSS variable drives both the panel width and the
+   main-column reservation, so they can never disagree while dragging. */
+@media (min-width: 1280px) {
+  .app-shell-content.assistant-open {
+    padding-right: var(--assistant-width, 380px);
+  }
+}
+
+#assistant-panel[data-docked="true"] {
+  width: var(--assistant-width, 380px);
+}
+
+/* While dragging the panel edge, the main column must track the pointer
+   instantly (the 240ms open/close glide would feel rubbery). */
+html[data-assistant-resizing="1"] .app-shell-content {
+  transition: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   #app-sidebar,
   .app-shell-content {
