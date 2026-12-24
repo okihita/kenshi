@@ -51,8 +51,18 @@ export default function MappingTable() {
               onChange={(e) => setQ(e.target.value)}
               placeholder="Cari akun, baris, catatan…"
               aria-label="Cari pemetaan akun"
-              className="h-9 pl-8 pr-3 text-[12px] sm:w-[240px]"
+              className="h-9 pl-8 pr-9 text-[12px] sm:w-[240px]"
             />
+            {q ? (
+              <button
+                type="button"
+                onClick={() => setQ("")}
+                aria-label="Hapus pencarian"
+                className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-paper hover:text-ink"
+              >
+                <Icon name="x" className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
           </div>
           <Badge tone="neutral">
             {filtered.length} dari {rows.length} akun
