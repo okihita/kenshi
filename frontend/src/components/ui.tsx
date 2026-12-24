@@ -499,6 +499,7 @@ export function Drawer({
   subtitle,
   children,
   footer,
+  widthClassName,
 }: {
   open: boolean;
   onClose: () => void;
@@ -506,6 +507,8 @@ export function Drawer({
   subtitle?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  /** Override the default max width (e.g. the full Baris terbaca table). */
+  widthClassName?: string;
 }) {
   return (
     <Sheet
@@ -517,7 +520,10 @@ export function Drawer({
       <SheetContent
         side="right"
         showCloseButton={false}
-        className="w-full gap-0 border-l border-line-strong bg-card p-0 text-ink sm:max-w-[540px]"
+        className={cx(
+          "w-full gap-0 border-l border-line-strong bg-card p-0 text-ink",
+          widthClassName ?? "sm:max-w-[540px]",
+        )}
       >
         <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
           <div className="min-w-0">
