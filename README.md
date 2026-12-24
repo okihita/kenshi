@@ -87,7 +87,7 @@ kepatuhan → tanya & audit.**
 | Screen | Route | What you can actually do |
 |---|---|---|
 | **Ringkasan** | `/` | Morning headline written from the numbers (“Laba tetap naik, meski margin kotor menipis.”), cash hero with sparkline, **SAK EP compliance strip** (period readiness, pending notes, checks, `Lihat laporan` / `Tinjau kepatuhan`), revenue & margin trend cards, pending-approval callout, keyboard/touch-accessible 6-month revenue-vs-cost chart (focus/hover/tap a month bar for details; inline detail panel on mobile), compact P&L for the last two closed months, pending drafts, latest activity, **Panduan** next-step card (flat deterministic onboarding, see Global UX) and quick-ask chips. |
-| **AI Box** | `/box` | A progressive three-zone workspace driven by available container width: **≥1040px** (e.g. 1440 with Tanya closed) shows **Riwayat** 280px default (draggable 232–320px at 1440, up to 360px on wider screens; saved in `kenshi.box.historyWidth.v1`; center keeps ≥360px) · **Unggah & proses** flexible · **Analisis & hasil** 340px; narrower widths (including 1280 and mobile, or when Tanya is docked) switch to `Riwayat | Unggah | Hasil` tabs with panel state preserved. Left **Riwayat** is a compact newest-first document list with selection, a drag/keyboard resize handle (double-click resets 280px), and `Semua dokumen`; on wide layouts all three cards share one equal-height row (at least from the workspace top to 16px above the browser bottom, growing with the workbench if needed — list scrolls inside, handle spans the full rail; center pins the `Agen` footer bottom, right centers its empty prompt and pins preview/result footers), while compact tabs keep the natural scrollers. Center **Unggah & proses** accepts drag/drop or pick **PDF, foto/scan JPG/PNG/WebP (OCR), Word DOC/DOCX, Excel XLS/XLSX** (CSV/TXT/JSON remain accepted for edge uploads, but are not advertised and there is no paste-text form), four realistic **Coba contoh** chips (`Invoice PDF`, `Mutasi PDF`, `Faktur PPN (OCR)`, `Struk foto (OCR)`) fetching `/samples` PDFs + a JPG receipt, a same-height 201px **success card** after upload, agent stat tiles, collapsible 4-step/rules details, and one primary `Jalankan agen · N baris` action. Right **Analisis & hasil** starts as a quiet prompt; selecting or uploading a document shows its meta + first 5 parsed rows (`Lihat semua baris` opens the full raw drawer), and a completed run adds a `Hasil agen` tab with drafted/auto-posted/pending/matched counts and a primary `Tinjau N draf` link. Full tables live on demand in drawers: **Semua dokumen** (search, kind, newest/oldest/name, 6/12/24 per page, pagination, range) and **Baris terbaca** (Semua / Belum diproses / Sudah diproses, 8/16/32 per page, pagination; 760px drawer). Extraction runs in the browser (`pdfjs-dist`, `mammoth`, SheetJS `xlsx`, `@file-viewer/doc`); images, image-only PDFs and unparseable PDFs fall back to optional Command Code vision OCR via `/llm/ocr`. Success card: real `<button>` with icon + extension badge, filename, format/row meta, optional note, `Unggah file lain`; click/drop replaces (OCR stages overlay the card), a failed replacement keeps it, reload resets to dropzone. URL state: `doc` selects the analysis document (auto-opens `Hasil` on compact), `lib=1` / `rows=1` open drawers, and filter/page params (`docQ`, `docKind`, `docSort`, `docPer`, `docPage`, `rowStatus`, `rowPer`, `rowPage`) are written only while their drawer is open; legacy filtered links auto-open the drawer, closing cleans the URL, stale `doc` clears itself. |
+| **AI Box** | `/box` | A progressive three-zone workspace driven by available container width: **≥1040px** (e.g. 1440 with Tanya closed) shows **Riwayat** 280px default (draggable 232–320px at 1440, up to 360px on wider screens; saved in `kenshi.box.historyWidth.v1`; center keeps ≥360px) · **Unggah & proses** flexible · **Analisis & hasil** 340px; narrower widths (including 1280 and mobile, or when Tanya is docked) switch to `Riwayat | Unggah | Hasil` tabs with panel state preserved. Left **Riwayat** is a compact newest-first document list with selection, a drag/keyboard resize handle (double-click resets 280px), and a quiet tertiary `Semua dokumen` link; row kind icons are neutral muted, only the selected row carries the accent (cream tint + 2px forest rail + white icon tile, chevrons hidden until hover/focus), and on wide layouts all three cards share one equal-height row (at least from the workspace top to 16px above the browser bottom, growing with the workbench if needed — list scrolls inside, handle spans the full rail; center pins the `Agen` footer bottom, right centers its quiet empty prompt and pins preview/result footers), while compact tabs keep the natural scrollers. Center **Unggah & proses** accepts drag/drop or pick **PDF, foto/scan JPG/PNG/WebP (OCR), Word DOC/DOCX, Excel XLS/XLSX** (CSV/TXT/JSON remain accepted for edge uploads, but are not advertised and there is no paste-text form), four realistic quiet underlined **Coba contoh** text links (`Invoice PDF`, `Mutasi PDF`, `Faktur PPN (OCR)`, `Struk foto (OCR)`; 28px desktop / 36px mobile targets) fetching `/samples` PDFs + a JPG receipt, a same-height 201px **success card** after upload (solid soft paper, text-link `Unggah file lain`), quiet inline baseline agent stats, a tertiary text disclosure for the 4 steps/rules, and **one** primary `Jalankan agen · N baris` action (when nothing is queued it is a quiet disabled ghost status). The tinted cream dropzone is the single focal surface on a fresh page; the page-header `Tinjau N draf` link and right `Semua baris` are tertiary text links too. Right **Analisis & hasil** starts as a quiet centered prompt (muted circled icon, 13px ink-soft title, 11.5px description); selecting or uploading a document shows its meta + first 5 borderless preview rows (`Lihat semua baris` ghost footer opens the full raw drawer), and a completed run adds a `Hasil agen` tab with drafted/auto-posted/pending/matched counts and a single primary `Tinjau N draf` link (the center run action reverts to ghost, keeping one primary action per screen). Full tables live on demand in drawers: **Semua dokumen** (search, kind, newest/oldest/name, 6/12/24 per page, pagination, range) and **Baris terbaca** (Semua / Belum diproses / Sudah diproses, 8/16/32 per page, pagination; 760px drawer). Extraction runs in the browser (`pdfjs-dist`, `mammoth`, SheetJS `xlsx`, `@file-viewer/doc`); images, image-only PDFs and unparseable PDFs fall back to optional Command Code vision OCR via `/llm/ocr`. Success card: real `<button>` with icon + extension badge, filename, format/row meta, optional note, `Unggah file lain`; click/drop replaces (OCR stages overlay the card), a failed replacement keeps it, reload resets to dropzone. URL state: `doc` selects the analysis document (auto-opens `Hasil` on compact), `lib=1` / `rows=1` open drawers, and filter/page params (`docQ`, `docKind`, `docSort`, `docPer`, `docPage`, `rowStatus`, `rowPer`, `rowPage`) are written only while their drawer is open; legacy filtered links auto-open the drawer, closing cleans the URL, stale `doc` clears itself. |
 | **Persetujuan** | `/review` | Draft cards with line-by-line debit/credit, quoted source documents, “Kenapa begini?” reasoning, confidence ring, and two explicit rule checks (amount vs approval limit, confidence vs threshold). **Setujui & posting**, **Tolak** with reason chips, or edit the rule in a modal (limit presets, slider, live example preview). Tabs for Menunggu / Diposting / Dibatalkan / Ditolak are **deep-linkable** (`?tab=posted` etc; default keeps URL clean). Each draft card is focusable: press **A** to approve and focus jumps to the next draft, **R** opens the reject modal; the clean-queue state offers both `Masukkan dokumen` and `Buka Buku besar`. Posted rows can be **Batalkan** within 24 hours (countdown; creates a reversal journal on the same date). Any row opens a full detail drawer. |
 | **Buku besar** | `/ledger` | Four tabs: **Laba rugi** (chart, expense-composition donut from ledger lines, six-month table with totals), **Neraca saldo** (grouped by account type, balanced banner, debit/credit/saldo), **Buku besar** (searchable posting rows with clear button, **sortable columns**—Tanggal/Jurnal/Keterangan/Akun/Debit/Kredit toggles asc/desc with `aria-sort` and ties keeping API order, keyboard-accessible rows (Enter/Space opens the journal drawer), **Ekspor CSV** following the current search + sort), **PPN** (PPN Keluaran, PPN Masukan, position, source journals — empty state explains how to populate it). The running month shows a `berjalan` badge while closed months drive comparisons. |
 | **Tanya** | `/ask` | Chat UI with a greeting, quick prompts, free-form input, animated answers and an intent badge. Answers are computed from posted journals only, always cite `JR-…` journals (chips open the journal drawer), show the scope line (`Dihitung dari N jurnal posted · …`) and deep-link actions (`Buka PPN`, `Tinjau 3 draf`), and mention pending drafts. The same thread is available on any page through the collapsible **Tanya buku panel** (sidebar Tanya, `⌘J`/Ctrl+J, mobile top-bar chat icon, ⌘K quick questions); page context tunes its suggestions and chips. Write requests (“tolong setujui draf…”, “buatkan jurnal…”) and unrelated topics are refused read-only. Deep linkable: `/ask?q=Kenapa%20margin%20November%20turun%3F`. Empty-data cases answer “belum ada”, never guess. |
@@ -469,26 +469,33 @@ What the mock engine really does:
   HTML places the inline script at index 2897 before `#app-sidebar` at 3109; the production prerender
   (`.next/server/app/index.html` and `cara-kerja.html`) places it at 1967 before 2179.
 - **Progressive AI Box workspace (1440 / 1280 / 390, fresh demo state; dev + production)** — fresh `/box`
-  opens with one `h1`, five visible headings (`AI Box`, `Riwayat`, `Masukkan dokumen`, `Agen`, `Analisis & hasil`),
-  no document search, no tables, agent steps collapsed (`aria-expanded=false`, no `#agent-step-details`), right
-  pane quiet prompt `Belum ada analisis`, run button disabled secondary `Semua baris sudah diproses`, zero
-  unnamed/nested controls, docOverflow 0.
-  - **Wide (1440, Tanya closed, workspace 1052px):** zones `history 280`, `workbench 400`, `analysis 340`
-    starting y 114; history lists 25 docs newest first. All three cards stretch to one shared equal-height
-    row: grid `min-height: calc(100dvh - workspaceTop - 16px)` (from the workspace top to 16px above the
-    browser bottom), growing when the workbench needs more; a `-32px` bottom margin offsets main's
-    `md:pb-12` down to the 16px gap. At **1440×1080**, **1440×1200** and **1920×1080** every card is
+  opens with one `h1`, four headings (`AI Box` h1; `Riwayat`, `Masukkan dokumen`, `Analisis & hasil` h2 — `Agen`
+  is a quiet 10.5px overline label), no document search, no tables, agent steps collapsed (`aria-expanded=false`,
+  no `#agent-step-details`), right pane quiet prompt `Belum ada analisis` (13px medium ink-soft, muted circled
+  icon), run control a disabled transparent ghost status `Semua baris sudah diproses`, **zero filled primary
+  buttons** (header link, `Semua dokumen`, `Semua baris`, sample links and run are all transparent), tinted
+  dropzone the only large focal surface, zero unnamed/nested controls, docOverflow 0.
+  - **Wide (1440, Tanya closed, workspace 1052px):** zones `history 280` x304, `workbench 400` x600,
+    `analysis 340` x1016 starting y 114; history lists 25 docs newest first. All three cards stretch to one
+    shared equal-height row: grid `min-height: calc(100dvh - workspaceTop - 16px)` (from the workspace top to
+    16px above the browser bottom), growing when the workbench needs more; a `-32px` bottom margin offsets
+    main's `md:pb-12` down to the 16px gap. At **1440×1080**, **1440×1200** and **1920×1080** every card is
     **950 / 1070 / 950px** (bottom 1064 / 1184 / 1064, 16px gap, `scrollMax 0`); history list scrolls
-    internally (864/1373 at 1080), handle is the full 950px. At **1440×900** the workbench's natural 829px
-    drives the row, so all three cards are 829px (bottom 943, 59px page scroll, list 743/1373, still a 16px
-    gap after scrolling) — no column stops short. Workbench keeps the upload cluster at top and pins the
-    `Agen` footer to the card bottom (run button bottom 1039 with card bottom 1064 at 1080; 141px breathing
-    room after the footnote); analysis empty prompt is centered in the remaining card (text mid 613 vs card
-    mid 589), a selected doc puts 5 preview rows at the top (312–692) and pins `Lihat semua baris` at the
-    bottom (1011–1043), and agent results pin `Tinjau N draf` + note at the bottom (bottom 995/1043 with
-    card 1064).
-    Card x 304, header + icon inset 15px, 28px icon tile, filename inset
-    51px with a 188px filename column vs 128px before, rows 53px; workbench dropzone **350×201 at y 218**.
+    internally (864/1373 at 1080), handle is the full 950px. At **1440×900** the quiet workbench now fits the
+    viewport-fit row, so all three cards are **770px** (bottom 884, 16px gap, `scrollMax 0`, history list
+    684/1373); no column stops short and no page scrollbar returns. Workbench keeps the upload cluster at top
+    and pins the `Agen` footer to the card bottom: footnote ends 556, footer starts 634 at 900 / 814 at 1080,
+    run button bottom 859 / 1039 with card bottom 884 / 1064; the 4 sample text links are 28px high (desktop)
+    and borderless. Analysis empty prompt is centered in the remaining card (block mid 520 vs card mid 499 at
+    900); a selected doc puts 5 **borderless** preview rows at the top (list 306–676 at 900) and pins the ghost
+    `Lihat semua baris` footer at the bottom; after a run at 900 the mint summary grows the row to **799px**
+    (all bottoms 913, `scrollMax 29`, 16px gap at scroll end; center run ghost bottom 888; right `Tinjau 1 draf`
+    is the only filled primary, cta bottom 844, note bottom 892 against card 913), while at 1080 it stays 950.
+    Dropzone **350×201 at y 218 x625**, rounded-xl cream `lime-soft/45` tint + dashed `forest/30`; success card
+    keeps 350×201, solid `border-line` on `paper/30`, with a text-link `Unggah file lain`. Fresh active row
+    metric checks: selected row cream `lime-soft/60` + 2px forest bar + white icon tile; unselected kind tiles
+    neutral `paper/45` muted; chevrons opacity 0 until hover/focus; page-header `Tinjau 3 draf` transparent
+    muted (#56677a) 0px border; selected doc preview `<li>` border 0px.
   - **Draggable Riwayat rail (1440 / 1920):** separator at x 584 (16px hit area in the gap) with
     `role="separator"`, `aria-label="Atur lebar panel Riwayat"`, `aria-valuemin=232`, `aria-valuemax=320`,
     `aria-valuenow=280`, `aria-valuetext="280 piksel"`; pointer drag right → 320 (grid `320/360/340`, dropzone
@@ -499,9 +506,16 @@ What the mock engine really does:
     stored 360 at 1440 displays the clamped 320 while keeping 360 stored; overflow 0 throughout; the handle
     is absent at 1280/390; 390 history card x 16 / w 358, header + icon inset 15px, filename inset 51px / w 266,
     rows 53px, overflow 0.
+  - **Hierarchy state machine (1440×900, dev + production; computed styles after finishing transitions):**
+    fresh → 0 filled primaries, dropzone bg `lime-soft/45` border `forest/30` dashed, run ghost transparent;
+    after `Invoice PDF` → success card solid `border-line`/`paper/30`, chips transparent 0px border (28px high
+    desktop / 36px mobile); once the upload refresh settles, `Jalankan agen · 1 baris` is the **only** filled
+    primary (`rgb(15,44,70)` background, white text, 350×44 at 815–859 with card bottom 884); after run → run
+    reverts to ghost `rgba(0,0,0,0)` muted, `Tinjau 1 draf` becomes the **only** filled primary; zero console
+    errors.
   - **History → analysis:** selecting `mutasi-bca-nov-2026.csv` (15 rows) sets `aria-current="true"`, URL
-    `?doc=DOC-0021`; right pane shows meta (`Mutasi bank · 15 baris · 23 Des 2026 · DOC-0021`) and exactly 5 preview
-    cards (no raw quotes); `Lihat semua baris` opens the 540px drawer with 15 raw `<pre>` blocks; closing returns
+    `?doc=DOC-0021`; right pane shows meta (`Mutasi bank · 15 baris · 23 Des 2026 · DOC-0021`) and exactly 5
+    borderless preview rows (no raw quotes); `Lihat semua baris` (ghost footer) opens the 540px drawer with 15 raw `<pre>` blocks; closing returns
     to the preview. Header `Semua baris` opens the **760px** rows drawer (`Menampilkan 1–8 dari 99 baris`, 99
     rows); 16/page → 16 rows + `?rows=1&rowPer=16`; `Sudah diproses` keeps 99; next → `17–32` +
     `rowPage=2`; close leaves only `?doc=DOC-0021`. Fresh `?doc=DOC-0019` restores selection + preview; stale
@@ -510,18 +524,20 @@ What the mock engine really does:
     link `?rowStatus=processed&rowPer=16&rowPage=2` opens the rows drawer with 16 rows (`17–32 dari 100`), close
     → clean URL. Library search `mutasi` → 6 docs, close/reopen keeps the query, selecting a doc closes the
     drawer and leaves `?doc=…`.
-  - **Upload → run → result:** `Invoice PDF` replaces the dropzone with a **350×201 card at the same y 218**,
+  - **Upload → run → result:** `Invoice PDF` replaces the dropzone with a quiet **350×201 card at the same y 218**
+    (solid `border-line`, `paper/30`; 40px circular icon, text-link `Unggah file lain`),
     auto-selects `invoice-kusut.pdf` (`?doc=DOC-0026`), history active + preview 1 `Belum diproses` row, primary
-    `Jalankan agen · 1 baris`; during the run 4 steps are visible; completion auto-switches the right pane to
+    `Jalankan agen · 1 baris` (the only filled primary); during the run 4 steps are visible; completion auto-switches the right pane to
     `Hasil agen` (`1 jurnal disusun dari 1 baris · 0 otomatis · 1 menunggu persetujuan · 0 cocok`, primary dark
-    `Tinjau 1 draf` → `/review`), center shows the compact mint summary + `Lihat hasil` (click switches back to the
-    result tab); header updates to `Tinjau 4 draf`. Real mouse clicks switch `Dokumen ↔ Hasil agen` tabs; selecting
+    `Tinjau 1 draf` → `/review`, the only filled primary), center shows the compact mint summary + `Lihat hasil`
+    (click switches back to the result tab) while the run button reverts to a transparent disabled ghost; header
+    swaps to a quiet tertiary `Tinjau 4 draf`. Real mouse clicks switch `Dokumen ↔ Hasil agen` tabs; selecting
     a history doc returns to `Dokumen`. Corrupt `.docx` replacement shows `Gagal membaca dokumen` and keeps the
     previous card; choosing `Mutasi PDF` replaces the card (`PDF · 6 baris siap diproses`), auto-selects
     `mutasi-bank-tabel.pdf` (`?doc=DOC-0027`) and previews 5 rows under the 5-row cap; no text or paste path exists.
   - **Compact (1280 workspace 892; 390 workspace 358):** `Riwayat | Unggah | Hasil` tabs, default `Unggah`;
-    1280 dropzone and success card both **842×201 at y 247**; 390 dropzone and success card **316×201 at y 393**,
-    overflow 0. Real tab clicks preserve upload card/selection across `Unggah ↔ Riwayat ↔ Hasil`; selecting a
+    1280 dropzone and success card both **842×201 at y 247**, workbench card 607px, 28px sample links; 390
+    dropzone and success card **316×201 at y 383**, workbench 738px, 36px sample links, overflow 0. Real tab clicks preserve upload card/selection across `Unggah ↔ Riwayat ↔ Hasil`; selecting a
     history doc auto-switches to `Hasil`; running the agent auto-switches to `Hasil` with count `1` and result CTA;
     390 deep link `?doc=DOC-0021` opens `Hasil` directly with 5 preview rows (one `h1`, 0 unnamed/nested, overflow
     0); compact library drawer is 390 full-width, selecting a doc closes it and opens `Hasil` (`?doc=DOC-0025`).

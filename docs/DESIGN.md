@@ -79,7 +79,7 @@ still vendored but has no current call site after AI Box intake became file-only
 
 | Component | Where | Interaction |
 |---|---|---|
-| `CountUp` via `CountStat` | AI Box: stat tiles (Siap diproses / Menunggu Anda) and agent result tiles | Integer counters count up on mount, then settle on the exact number by wall clock even in headless/reduced-motion contexts |
+| `CountUp` via `CountStat` | AI Box: inline baseline stats (siap diproses / menunggu Anda) and agent result tiles | Integer counters count up on mount, then settle on the exact number by wall clock even in headless/reduced-motion contexts |
 | `CountMoney` | Ringkasan: balance hero, revenue, COGS, net profit | Renders the exact `formatIDR` string on first paint — rupiah never animates through wrong intermediate figures |
 | `StatusMark` | AI Box agent steps | Animated pending/run/done/fail marks with localized screen-reader text |
 | `HoldButton` | Persetujuan reverse modal | Press and hold ~1.1s to confirm a journal reversal; releasing or blurring cancels |
@@ -267,15 +267,23 @@ shadcn's `InputGroup` send button (see §5).
   Hasil` `Segmented` tabs with inactive panels hidden (upload mode/card/content and selection survive tab and
   layout switches, no handle shown); narrowing while a document/result is focused opens `Hasil`, and a
   deep-linked `?doc=` opens `Hasil` on compact. The wide grid falls back to one column below `lg:` before
-  measurement so small screens never overflow. **Riwayat** is a compact newest-first list (filename; `Kind ·
-  n baris · short date`; kind icon tone; selected row ring + `aria-current="true"`), header count + `Semua
-  dokumen`; on wide layouts **all three cards** (Riwayat, Unggah & proses, Analisis & hasil) stretch to one
-  equal-height grid row of at least `calc(100dvh - workspace top - 16px)` — the row grows with the workbench
-  if its content needs more height, and a `-32px` bottom margin turns main's `md:pb-12` into a 16px gap.
-  Riwayat's list is `flex-1 min-h-0` scrolling internally and its resize handle spans the full rail;
+  measurement so small screens never overflow. **Visual hierarchy — one focal point at a time:** fresh `/box`
+  has **zero filled primary buttons**; the only large focus surface is the cream-tinted dropzone
+  (`lime-soft/45`, dashed `forest/30`, rounded-xl, white circular icon). The page-header `Tinjau N draf` link,
+  `Semua dokumen` / `Semua baris` header links, `Lihat semua baris`, and the sample-upload controls are all
+  borderless transparent tertiary text links. When rows are ready, `Jalankan agen · N baris` becomes the single
+  filled primary; after a run it reverts to a transparent disabled ghost (`Semua baris sudah diproses`), so
+  the right pane's `Tinjau N draf` is the only filled primary. **Riwayat** is a compact newest-first list
+  (filename; `Kind · n baris · short date`); kind icons are neutral muted (no per-kind colour tiles), only the
+  selected row carries the accent (cream `lime-soft/60` background, 2px forest rail, white icon tile,
+  `aria-current="true"`), and row chevrons stay opacity 0 until hover/focus (active row visible); header count
+  + quiet `Semua dokumen` text link; on wide layouts **all three cards** (Riwayat, Unggah & proses, Analisis &
+  hasil) stretch to one equal-height grid row of at least `calc(100dvh - workspace top - 16px)` — the row grows
+  with the workbench if its content needs more height, and a `-32px` bottom margin turns main's `md:pb-12` into
+  a 16px gap. Riwayat's list is `flex-1 min-h-0` scrolling internally and its resize handle spans the full rail;
   Unggah & proses is a full-height flex column that keeps the upload cluster at the top and pins the `Agen`
-  footer to the bottom (the footnote gains a matching bottom gap); Analisis & hasil centers its empty prompt
-  in the free space, while document preview and agent result content keep the top and pin their footer
+  footer to the bottom (the footnote gains a matching bottom gap); Analisis & hasil centers its quiet empty
+  prompt in the free space, while document preview and agent result content keep the top and pin their footer
   actions (`Lihat semua baris`, `Tinjau N draf` + note) to the bottom. In compact tabs all three keep their
   natural height and capped scrollers (no handle). Internal spacing is tight and aligned: header/icon
   inset 15px, 28px icon tile, 8px gap, list `p-1.5`,
@@ -285,30 +293,38 @@ shadcn's `InputGroup` send button (see §5).
   newest/oldest/name sort, 6 / 12 / 24 per page, range + accessible pagination, filtered-empty state with
   `Hapus filter`; selecting a row selects the document, closes the drawer and leaves `?doc=`.
   **Unggah & proses** combines intake and agent in one card. Intake is file-only and realistic: four
-  **Coba contoh** chips (`Invoice PDF`, `Mutasi PDF`, `Faktur PPN (OCR)`, `Struk foto (OCR)`) fetch `/samples`
+  quiet underlined **Coba contoh** text-link buttons (`Invoice PDF`, `Mutasi PDF`, `Faktur PPN (OCR)`,
+  `Struk foto (OCR)`; no borders or fills, 28px desktop / 36px mobile tap targets) fetch `/samples`
   PDFs + a JPG receipt (no paste-text toggle or TXT/CSV sample cards; CSV/TXT/JSON remain accepted by the
   parser/extractor for edge uploads but are not advertised), and
   browser-side extraction (`pdfjs-dist` via `pdf-layout.ts`, `mammoth`, SheetJS `xlsx`, `@file-viewer/doc`);
   images, image-only PDFs and unparseable PDFs fall back to the server-only Command Code vision
   `POST /llm/ocr` (JPEG ≤1600px, transcription-only prompt, one retry, no image persistence, 503 + localized
-  message without a key). Footer states file/OCR handling. Dropzone and success card share **min-height 201px**
-  so nothing jumps: the success card is a real `<button>` with `file-text` icon + uppercase extension badge
-  (`PDF`, `DOCX`, `XLSX`…), truncated filename (full in `title`), format label + row count (`PDF (OCR) · 1 baris
-  siap diproses`), optional filtered extraction note, and an `Unggah file lain` pill; clicking/dropping replaces
-  the upload (staged overlay/spinner runs on the card), a failed replacement keeps the previous card, and reload
-  resets to the dropzone. Agent: two stat tiles (Siap diproses / Menunggu Anda),
-  one collapsible disclosure (`4 langkah agen & aturan otomatis`) holding the four `StatusMark` rows and the
-  auto-post rule sentence; the steps expand automatically only while the run is in flight. One primary button
-  (`Jalankan agen · N baris`; secondary disabled when 0). A completed run shows only a compact mint summary
-  (`N jurnal disusun · auto · menunggu` + `Lihat hasil`), avoiding a duplicate big result card.
-  **Analisis & hasil** starts as a quiet prompt (`Belum ada analisis`); a selected/uploaded document shows meta
-  badges + `DOC-…` and a **5-row preview** of compact cards (date, journal/unprocessed marker, amount, description,
-  reference; `+ N baris lainnya`) with `Lihat semua baris` opening the 540px detail drawer with raw `<pre>`
-  quotes. The header `Semua baris` opens the **760px Baris terbaca drawer** (status filter, 8 / 16 / 32 per page,
-  range, min-w 640 table, pagination, clamping; mobile drawer full-width with the table scrolling inside its own
-  wrapper). After a run, a `Dokumen | Hasil agen` `Segmented` switch appears in the right pane; the result view
-  shows the mint counts (auto-posted / pending / matched), the source-explanation note and a primary
-  `Tinjau N draf` link to `/review`. Clicking a history row returns to `Dokumen`. Fresh `/box` exposes no global
+  message without a key). The handling caption below the links is a single muted paragraph (10.5px, no border
+  or icons). Dropzone and success card share **min-height 201px**
+  so nothing jumps: the empty dropzone is the focal tinted surface; the success card is the quieter counterpart
+  — solid `border-line` on `paper/30`, a 40px white circular icon with uppercase extension badge (`PDF`, `DOCX`,
+  `XLSX`…), truncated filename (full in `title`), format label + row count (`PDF (OCR) · 1 baris
+  siap diproses`), optional filtered extraction note, and a borderless text-link `Unggah file lain`; it is a
+  real `<button>` and clicking/dropping replaces the upload (staged overlay/spinner runs on the card), a failed
+  replacement keeps the previous card, and reload resets to the dropzone. Agent footer: a quiet `Agen`
+  overline (Kicker, uppercase 10.5px), a short muted sentence, and two inline baseline stats (20px numbers,
+  11.5px muted labels; pending number is amber only when > 0), then one tertiary text disclosure
+  (`4 langkah agen & aturan otomatis`) holding the four `StatusMark` rows and the auto-post rule sentence;
+  the steps expand automatically only while the run is in flight. One action button: filled primary
+  `Jalankan agen · N baris` when rows are ready, restrained disabled ghost `Semua baris sudah diproses` when 0.
+  A completed run shows only a compact mint summary (`N jurnal disusun · auto · menunggu` + `Lihat hasil`),
+  avoiding a duplicate big result card.
+  **Analisis & hasil** starts as a quiet centered prompt: muted 36px circle icon, 13px medium `ink-soft`
+  `Belum ada analisis`, 11.5px muted description; a selected/uploaded document shows meta badges + `DOC-…`
+  and a **5-row preview** of borderless `paper/40` rows (date, journal/unprocessed marker, amount,
+  description, reference; `+ N baris lainnya`), with a ghost footer `Lihat semua baris` opening the 540px
+  detail drawer with raw `<pre>` quotes. The quiet header link `Semua baris` opens the **760px Baris terbaca
+  drawer** (status filter, 8 / 16 / 32 per page, range, min-w 640 table, pagination, clamping; mobile drawer
+  full-width with the table scrolling inside its own wrapper). After a run, a `Dokumen | Hasil agen`
+  `Segmented` switch appears in the right pane; the result view shows the mint counts (auto-posted / pending /
+  matched), the source-explanation note and the single primary `Tinjau N draf` link to `/review`. Clicking a
+  history row returns to `Dokumen`. Fresh `/box` exposes no global
   search/table/filter controls. URL state: `doc` selects the analysis document; `lib=1` / `rows=1` open drawers;
   `docQ/docKind/docSort/docPer/docPage` and `rowStatus/rowPer/rowPage` are mirrored only while their drawer is
   open. Legacy deep links (`?docSort=oldest&docPer=12&docPage=2`, `?rowStatus=processed&rowPer=16&rowPage=2`) open

@@ -7,7 +7,6 @@ import {
   Badge,
   Button,
   Card,
-  EmptyState,
   ErrorBox,
   Kicker,
   SectionTitle,
@@ -57,16 +56,15 @@ export function BoxAnalysis({
       <Card className={cx("p-5", fillHeight && "flex h-full flex-col")}>
         <SectionTitle
           aside={
-            <Button
+            <button
               type="button"
-              variant="secondary"
-              size="sm"
-              icon="file-text"
               onClick={onOpenAllRows}
               title="Lihat semua baris terbaca"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-[11.5px] font-medium text-muted transition-colors hover:bg-paper hover:text-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35"
             >
+              <Icon name="file-text" className="h-3.5 w-3.5" />
               Semua baris
-            </Button>
+            </button>
           }
         >
           Analisis &amp; hasil
@@ -147,16 +145,22 @@ export function BoxAnalysis({
           </div>
         ) : !selectedDoc ? (
           <div className={cx(fillHeight ? "flex flex-1 flex-col justify-center" : "contents")}>
-            <EmptyState
-              className="mt-4 border-0 bg-transparent px-2 py-8"
-              icon="file-text"
-              title={runResult ? "Pilih dokumen" : "Belum ada analisis"}
-              description={
-                runResult
+            <div
+              data-slot="analysis-empty"
+              className="mt-4 flex flex-col items-center justify-center px-3 py-10 text-center"
+            >
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-paper/80 text-muted/70">
+                <Icon name="file-text" className="h-4 w-4" />
+              </span>
+              <p className="mt-3 text-[13px] font-medium leading-tight text-ink-soft">
+                {runResult ? "Pilih dokumen" : "Belum ada analisis"}
+              </p>
+              <p className="mt-1 max-w-[230px] text-[11.5px] leading-relaxed text-muted">
+                {runResult
                   ? "Pilih dokumen di riwayat untuk melihat baris yang dibaca, atau buka tab Hasil agen."
-                  : "Pilih dokumen di riwayat atau unggah dokumen baru. Hasil analisis dan ringkasan agen muncul di sini."
-              }
-            />
+                  : "Pilih dokumen di riwayat atau unggah dokumen baru. Hasil analisis dan ringkasan agen muncul di sini."}
+              </p>
+            </div>
           </div>
         ) : (
           <div
@@ -196,7 +200,7 @@ export function BoxAnalysis({
                 <>
                   <ul aria-label="Pratinjau baris dokumen" className="space-y-2">
                     {preview.rows.map((it) => (
-                      <li key={it.id} className="rounded-lg border border-line bg-paper/40 p-3">
+                      <li key={it.id} className="rounded-lg bg-paper/40 p-3">
                         <div className="flex items-center gap-2">
                           <span className="text-[11px] text-muted">{formatDate(it.date)}</span>
                           {!it.processed ? (
@@ -235,10 +239,13 @@ export function BoxAnalysis({
                   ) : null}
                   <Button
                     type="button"
-                    variant="secondary"
+                    variant="ghost"
                     size="sm"
                     onClick={onOpenDocRows}
-                    className={cx("w-full", fillHeight ? "mt-auto" : "mt-3")}
+                    className={cx(
+                      "w-full text-[11.5px] text-muted hover:bg-paper hover:text-forest",
+                      fillHeight ? "mt-auto" : "mt-3",
+                    )}
                   >
                     Lihat semua baris
                   </Button>
