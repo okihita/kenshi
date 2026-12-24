@@ -126,10 +126,14 @@ table layouts. The committed hard-parse fixtures and regeneration commands are i
    - `INV-KN-3390` vendor bill (Rp1.85M, confidence 87%) — accrual: Dr Kemasan & Perlengkapan / Cr Utang Usaha;
    - `TRANSFER KE ANDI 0921` (Rp350k, confidence 55%) — the agent openly flags what it does not know;
    - `SEWA RUKO JL BRAGA NOV` (Rp7.5M, confidence 96%) — confident but above the approval limit.
-   Approve one (posted to the ledger), reject another, or change the approval limit/threshold. In the posted table,
+   Approve one (posted to the ledger), reject another, or change the approval limit/threshold. Draft cards are
+   keyboard-friendly: focus a card and press **A** to approve (focus jumps to the next waiting draft) or **R**
+   to open the reject modal; the queue tabs are deep-linkable (`?tab=posted` etc). In the posted table,
    rows show **Batalkan** while their 24-hour window is open.
-4. **Buku besar** — monthly income statement, trial balance (must show *Seimbang*), and the posting rows. Reversal
-   journals appear as their own rows with offsetting amounts.
+4. **Buku besar** — monthly income statement, trial balance (must show *Seimbang*), and the posting rows. In the
+   **Buku besar** tab, click a column header (Tanggal/Jurnal/Keterangan/Akun/Debit/Kredit) to sort asc/desc with
+   `aria-sort`, filter with search and clear it via the × button, and press Enter on a focused row to open its
+   journal drawer. Reversal journals appear as their own rows with offsetting amounts.
 5. **Tanya** — try `Kenapa margin November turun?` → *"Margin kotor Nov 2026 turun dari 84,9% (Okt 2026) menjadi
    80,8% (Nov 2026). Penyebab utama: HPP Bahan Baku naik Rp3.340.000 (+24,6%) menjadi Rp16.900.000…"* with citations
    to the journals that make up the HPP (e.g. `JR-0018`, `JR-0020`). Other intents: expenses (`Ke mana uang pergi
