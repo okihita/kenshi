@@ -11,6 +11,9 @@
 // Every heavy parser is dynamically imported only when that file type is used.
 
 import { reconstructPdfLines, type PdfTextItemLike } from "./pdf-layout";
+import type { ExtractionFormat } from "./upload-summary";
+export type { ExtractionFormat } from "./upload-summary";
+export { extractionFormatLabel } from "./upload-summary";
 
 export const DOCUMENT_ACCEPT = [
   ".pdf",
@@ -59,8 +62,6 @@ const MAX_PDF_OCR_PAGES = 4;
 const MAX_OCR_IMAGE_EDGE = 1600;
 const OCR_SESSION_KEY = "kenshi.llm.session";
 
-export type ExtractionFormat = "text" | "pdf" | "pdf-ocr" | "docx" | "spreadsheet" | "doc" | "image-ocr";
-
 export interface ExtractionResult {
   text: string;
   format: ExtractionFormat;
@@ -81,25 +82,6 @@ export function documentExtension(filename: string): string {
 
 export function isSupportedDocumentFilename(filename: string): boolean {
   return (SUPPORTED_DOCUMENT_EXTENSIONS as readonly string[]).includes(documentExtension(filename));
-}
-
-export function extractionFormatLabel(format: ExtractionFormat): string {
-  switch (format) {
-    case "pdf":
-      return "PDF";
-    case "pdf-ocr":
-      return "PDF (OCR)";
-    case "docx":
-      return "Word (DOCX)";
-    case "spreadsheet":
-      return "Excel";
-    case "doc":
-      return "Word (DOC)";
-    case "image-ocr":
-      return "Gambar (OCR)";
-    default:
-      return "Teks";
-  }
 }
 
 function ocrSessionId(): string {
