@@ -45,9 +45,9 @@ import {
 import {
   DOCUMENT_ACCEPT,
   extractDocumentFile,
-  extractionFormatLabel,
   isSupportedDocumentFilename,
 } from "@/lib/document-intake";
+import { summarizeUpload, type UploadSummary } from "@/lib/upload-summary";
 import {
   DEFAULT_ROW_PAGE_SIZE,
   ROW_PAGE_SIZES,
@@ -120,6 +120,9 @@ export default function BoxPage() {
   const [dragActive, setDragActive] = useState(false);
   const [ingesting, setIngesting] = useState(false);
   const [ingestStage, setIngestStage] = useState("Membaca dokumen…");
+  // Session-only receipt for the last successful file upload: replaces the
+  // dropzone with a compact file card until another file/paste replaces it.
+  const [lastUpload, setLastUpload] = useState<UploadSummary | null>(null);
   const [filename, setFilename] = useState("");
   const [content, setContent] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -331,11 +334,17 @@ export default function BoxPage() {
           content: extraction.text,
         });
       }
-      const warning = extraction.warnings[0] ? ` ${extraction.warnings[0]}` : "";
+      const summary = summarizeUpload({
+        filename: res.document.filename,
+        format: extraction.format,
+        rowCount: res.items.length,
+        warnings: extraction.warnings,
+      });
+      setLastUpload(summary);
       toast.push({
         tone: "success",
         title: "Dokumen masuk ke AI Box",
-        description: `${res.document.filename} · ${extractionFormatLabel(extraction.format)} · ${res.items.length} baris siap diproses.${warning}`,
+        description: `${summary.filename} · ${summary.formatLabel} · ${summary.rowCount} baris siap diproses.${summary.note ? ` ${summary.note}` : ""}`,
       });
       setRunResult(null);
       // Make the newly ingested document visible immediately: newest first,
@@ -391,6 +400,7 @@ export default function BoxPage() {
       });
       setFilename("");
       setContent("");
+      setLastUpload(null);
       setRunResult(null);
       setDocQuery("");
       setDocKind("all");
@@ -505,48 +515,6 @@ export default function BoxPage() {
 
           {mode === "file" ? (
             <>
-            <div
-              role="button"
-              tabIndex={0}
-              aria-label="Pilih file untuk diunggah"
-              onClick={() => {
-                if (!ingesting) inputRef.current?.click();
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  if (!ingesting) inputRef.current?.click();
-                }
-              }}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragActive(true);
-              }}
-              onDragLeave={() => setDragActive(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragActive(false);
-                if (!ingesting) onPickFile(e.dataTransfer.files?.[0]);
-              }}
-              className={cx(
-                "group relative mt-5 flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed px-6 py-10 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35",
-                dragActive
-                  ? "border-forest bg-lime-soft"
-                  : "border-line-strong bg-paper/50 hover:border-forest/40 hover:bg-paper",
-              )}
-            >
-              <span className="flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-card text-forest">
-                <Icon name="upload" className="h-5 w-5" />
-              </span>
-              <p className="mt-3.5 text-[15px] font-semibold leading-tight text-ink">
-                Seret file ke sini, atau{" "}
-                <span className="font-semibold text-forest underline decoration-forest/40 decoration-2 underline-offset-4">
-                  pilih file
-                </span>
-              </p>
-              <p className="mt-1.5 text-[12px] text-muted">
-                PDF · Word DOC/DOCX · Excel XLS/XLSX · gambar PNG/JPG/WebP (OCR) · CSV, TXT, JSON
-              </p>
               <input
                 ref={inputRef}
                 type="file"
@@ -557,28 +525,142 @@ export default function BoxPage() {
                   e.target.value = "";
                 }}
               />
-              {ingesting ? (
-                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-lg bg-card/95 text-[13px] font-medium text-ink">
-                  <span className="h-5 w-5 animate-spin rounded-full border-2 border-forest/25 border-t-forest" />
-                  {ingestStage}
-                </div>
-              ) : null}
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-1.5">
-              <span className="text-[11.5px] text-muted">Coba contoh:</span>
-              {SAMPLE_FILES.map((sample) => (
+              {lastUpload ? (
                 <button
-                  key={sample.filename}
                   type="button"
+                  data-slot="upload-file-card"
                   disabled={ingesting}
-                  title={`Unggah contoh ${sample.filename}`}
-                  onClick={() => void ingestSampleFile(sample)}
-                  className="cursor-pointer rounded-md border border-line bg-paper/50 px-2.5 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-forest/35 hover:bg-card active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35 disabled:cursor-not-allowed disabled:opacity-50"
+                  aria-label={`File terakhir diunggah: ${lastUpload.filename}, ${lastUpload.formatLabel}, ${lastUpload.rowCount} baris. Unggah file lain atau seret file ke sini untuk mengganti.`}
+                  onClick={() => {
+                    if (!ingesting) inputRef.current?.click();
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragActive(true);
+                  }}
+                  onDragLeave={() => setDragActive(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragActive(false);
+                    if (!ingesting) onPickFile(e.dataTransfer.files?.[0]);
+                  }}
+                  className={cx(
+                    "group relative mt-5 flex min-h-[201px] w-full cursor-pointer flex-col items-center justify-center rounded-lg border px-6 py-4 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35 disabled:cursor-wait",
+                    dragActive
+                      ? "border-forest bg-lime-soft"
+                      : "border-line bg-card hover:border-forest/40 hover:bg-paper/40",
+                  )}
                 >
-                  {sample.label}
+                  <span className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-line bg-paper/60 text-forest">
+                    <Icon name="file-text" className="h-5 w-5" />
+                    <span
+                      data-slot="upload-file-ext"
+                      className="absolute -bottom-1.5 -right-1.5 rounded border border-line bg-card px-1 py-px font-mono text-[8.5px] font-semibold leading-tight tracking-wide text-muted"
+                    >
+                      {lastUpload.extension}
+                    </span>
+                  </span>
+                  <span
+                    data-slot="upload-file-name"
+                    className="mt-2.5 block w-full truncate text-[15px] font-semibold leading-tight text-ink"
+                    title={lastUpload.filename}
+                  >
+                    {lastUpload.filename}
+                  </span>
+                  <span data-slot="upload-file-meta" className="mt-1 block text-[12px] text-muted">
+                    <span className="font-medium text-forest">{lastUpload.formatLabel}</span> · {lastUpload.rowCount} baris
+                    siap diproses
+                  </span>
+                  {lastUpload.note ? (
+                    <span
+                      data-slot="upload-file-note"
+                      className="mt-1 block w-full truncate text-[11px] text-muted"
+                      title={lastUpload.note}
+                    >
+                      {lastUpload.note}
+                    </span>
+                  ) : null}
+                  <span
+                    data-slot="upload-file-action"
+                    className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-card px-3 text-[12px] font-medium text-ink transition-colors group-hover:border-forest/35 group-hover:bg-paper/60"
+                  >
+                    <Icon name="upload" className="h-3.5 w-3.5 text-forest" />
+                    Unggah file lain
+                  </span>
+                  {ingesting ? (
+                    <span className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-lg bg-card/95 text-[13px] font-medium text-ink">
+                      <span className="h-5 w-5 animate-spin rounded-full border-2 border-forest/25 border-t-forest" />
+                      {ingestStage}
+                    </span>
+                  ) : null}
                 </button>
-              ))}
-            </div>
+              ) : (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  data-slot="upload-dropzone"
+                  aria-label="Pilih file untuk diunggah"
+                  onClick={() => {
+                    if (!ingesting) inputRef.current?.click();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      if (!ingesting) inputRef.current?.click();
+                    }
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragActive(true);
+                  }}
+                  onDragLeave={() => setDragActive(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragActive(false);
+                    if (!ingesting) onPickFile(e.dataTransfer.files?.[0]);
+                  }}
+                  className={cx(
+                    "group relative mt-5 flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed px-6 py-10 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35",
+                    dragActive
+                      ? "border-forest bg-lime-soft"
+                      : "border-line-strong bg-paper/50 hover:border-forest/40 hover:bg-paper",
+                  )}
+                >
+                  <span className="flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-card text-forest">
+                    <Icon name="upload" className="h-5 w-5" />
+                  </span>
+                  <p className="mt-3.5 text-[15px] font-semibold leading-tight text-ink">
+                    Seret file ke sini, atau{" "}
+                    <span className="font-semibold text-forest underline decoration-forest/40 decoration-2 underline-offset-4">
+                      pilih file
+                    </span>
+                  </p>
+                  <p className="mt-1.5 text-[12px] text-muted">
+                    PDF · Word DOC/DOCX · Excel XLS/XLSX · gambar PNG/JPG/WebP (OCR) · CSV, TXT, JSON
+                  </p>
+                  {ingesting ? (
+                    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-lg bg-card/95 text-[13px] font-medium text-ink">
+                      <span className="h-5 w-5 animate-spin rounded-full border-2 border-forest/25 border-t-forest" />
+                      {ingestStage}
+                    </div>
+                  ) : null}
+                </div>
+              )}
+              <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                <span className="text-[11.5px] text-muted">{lastUpload ? "Coba contoh lain:" : "Coba contoh:"}</span>
+                {SAMPLE_FILES.map((sample) => (
+                  <button
+                    key={sample.filename}
+                    type="button"
+                    disabled={ingesting}
+                    title={`Unggah contoh ${sample.filename}`}
+                    onClick={() => void ingestSampleFile(sample)}
+                    className="cursor-pointer rounded-md border border-line bg-paper/50 px-2.5 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-forest/35 hover:bg-card active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {sample.label}
+                  </button>
+                ))}
+              </div>
             </>
           ) : (
             <div className="mt-5 space-y-4">
