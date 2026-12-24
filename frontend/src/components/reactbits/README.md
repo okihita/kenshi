@@ -11,7 +11,7 @@ These files are copied (with only import-path-neutral edits where noted) from
 | File | React Bits source | Used in Kenshi for |
 |---|---|---|
 | `CountUp.tsx` | `src/ts-tailwind/TextAnimations/CountUp/CountUp.tsx` | Small count-up figures on AI Box stat tiles and agent result tiles |
-| `RubberSegment.tsx` | `src/ts-tailwind/Micro/RubberSegment/RubberSegment.tsx` | Intake mode switch in AI Box (Unggah file ↔ Tempel teks) |
+| `RubberSegment.tsx` | `src/ts-tailwind/Micro/RubberSegment/RubberSegment.tsx` | Vendored; no current call site after AI Box intake became file-only |
 | `StatusMark.tsx` | `src/ts-tailwind/Micro/StatusMark/StatusMark.tsx` | Agent step states in AI Box (pending / running / done / failed) |
 | `HoldButton.tsx` | `src/ts-tailwind/Micro/HoldButton/HoldButton.tsx` | Press-and-hold confirmation before a 24-hour journal reversal |
 | `SlideCommit.tsx` | `src/ts-tailwind/Micro/SlideCommit/SlideCommit.tsx` | Slide-to-confirm for destructive "Reset data demo" in Pengaturan |
