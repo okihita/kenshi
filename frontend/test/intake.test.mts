@@ -299,8 +299,14 @@ test("rotated Typst invoice text layer is rejected so intake falls back to OCR",
   assert.throws(() => parseDocument("faktur-ppn-miring.pdf", text), /nominal \(total\/amount\)/);
 });
 
-test("in-app sample PDFs stay byte-identical to committed fixtures", () => {
-  for (const name of ["invoice-kusut.pdf", "mutasi-bank-tabel.pdf", "struk-scan-keriput.pdf"]) {
+test("in-app sample PDFs/JPG stay byte-identical to committed fixtures", () => {
+  for (const name of [
+    "invoice-kusut.pdf",
+    "mutasi-bank-tabel.pdf",
+    "struk-scan-keriput.pdf",
+    "faktur-ppn-miring.pdf",
+    "struk-scan-keriput.jpg",
+  ]) {
     const fixture = fs.readFileSync(path.join(import.meta.dirname, "fixtures", "files", name));
     const sample = fs.readFileSync(path.join(import.meta.dirname, "..", "public", "samples", name));
     assert.ok(fixture.equals(sample), `${name} in public/samples is stale`);
