@@ -397,13 +397,14 @@ width):
 
 Runner: `npm test` → `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test --import ./test/register.mjs test/*.test.mts`
 (Node ≥22.18 native type stripping; zero dependencies). The loader (`test/register.mjs`) resolves `@/` and
-extensionless TS imports. 47 tests total: `test/assistant.test.mts` (12 tests over pure functions in
+extensionless TS imports. 49 tests total: `test/assistant.test.mts` (12 tests over pure functions in
 `src/lib/assistant.ts`, the mock engine and chat snapshot), `test/system-diagram.test.mts` (2 tests),
 `test/guide.test.mts` (7 tests for the Panduan resolver), `test/documents.test.mts` (5 tests for the AI Box
 document library search/filter/sort/pagination helpers), `test/intake.test.mts` (11 tests for multi-format
 document intake + PDF fixtures), `test/rows.test.mts` (4 tests for Baris terbaca filtering/paging),
-`test/upload-summary.test.mts` (3 tests for the upload success card helpers), `test/box-view.test.mts` (2 tests
-for the progressive AI Box layout threshold and preview cap) and a fixture byte-equality test. Assistant coverage:
+`test/upload-summary.test.mts` (3 tests for the upload success card helpers), `test/box-view.test.mts` (4 tests
+for the progressive AI Box layout threshold, preview cap, draggable Riwayat rail clamp and stored width parse)
+and a fixture byte-equality test. Assistant coverage:
 
 1. `routeLabelForPath` / `contextLabelForContext` / `railVisibleForPath`: route labels, trailing slash,
    `/kepatuhan/tutup` before the `/kepatuhan` prefix, ledger tab labels, laporan `tax` → "Rekonsiliasi

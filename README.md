@@ -87,7 +87,7 @@ kepatuhan → tanya & audit.**
 | Screen | Route | What you can actually do |
 |---|---|---|
 | **Ringkasan** | `/` | Morning headline written from the numbers (“Laba tetap naik, meski margin kotor menipis.”), cash hero with sparkline, **SAK EP compliance strip** (period readiness, pending notes, checks, `Lihat laporan` / `Tinjau kepatuhan`), revenue & margin trend cards, pending-approval callout, interactive 6-month revenue-vs-cost chart (hover for details), compact P&L for the last two closed months, pending drafts, latest activity, **Panduan** next-step card (flat deterministic onboarding, see Global UX) and quick-ask chips. |
-| **AI Box** | `/box` | A progressive three-zone workspace driven by available container width: **≥1040px** (e.g. 1440 with Tanya closed) shows **Riwayat** 232px · **Unggah & proses** flexible · **Analisis & hasil** 340px; narrower widths (including 1280 and mobile, or when Tanya is docked) switch to `Riwayat | Unggah | Hasil` tabs with panel state preserved. Left **Riwayat** is a compact newest-first document list with selection and `Semua dokumen`. Center **Unggah & proses** accepts drag/drop or pick **PDF, Word DOC/DOCX, Excel XLS/XLSX, images PNG/JPG/WebP (OCR), CSV, TXT, JSON** or pasted text, three **Coba contoh** PDF chips (`Invoice PDF`, `Mutasi PDF`, `Struk pindai (OCR)`), a same-height 201px **success card** after file upload, agent stat tiles, collapsible 4-step/rules details, and one primary `Jalankan agen · N baris` action. Right **Analisis & hasil** starts as a quiet prompt; selecting or uploading a document shows its meta + first 5 parsed rows (`Lihat semua baris` opens the full raw drawer), and a completed run adds a `Hasil agen` tab with drafted/auto-posted/pending/matched counts and a primary `Tinjau N draf` link. Full tables live on demand in drawers: **Semua dokumen** (search, kind, newest/oldest/name, 6/12/24 per page, pagination, range) and **Baris terbaca** (Semua / Belum diproses / Sudah diproses, 8/16/32 per page, pagination; 760px drawer). Extraction runs in the browser (`pdfjs-dist`, `mammoth`, SheetJS `xlsx`, `@file-viewer/doc`); images, image-only PDFs and unparseable PDFs fall back to optional Command Code vision OCR via `/llm/ocr`. Success card: real `<button>` with icon + extension badge, filename, format/row meta, optional note, `Unggah file lain`; click/drop replaces (OCR stages overlay the card), a failed replacement keeps it, paste clears it, reload resets to dropzone. URL state: `doc` selects the analysis document (auto-opens `Hasil` on compact), `lib=1` / `rows=1` open drawers, and filter/page params (`docQ`, `docKind`, `docSort`, `docPer`, `docPage`, `rowStatus`, `rowPer`, `rowPage`) are written only while their drawer is open; legacy filtered links auto-open the drawer, closing cleans the URL, stale `doc` clears itself. |
+| **AI Box** | `/box` | A progressive three-zone workspace driven by available container width: **≥1040px** (e.g. 1440 with Tanya closed) shows **Riwayat** 280px default (draggable 232–320px at 1440, up to 360px on wider screens; saved in `kenshi.box.historyWidth.v1`; center keeps ≥360px) · **Unggah & proses** flexible · **Analisis & hasil** 340px; narrower widths (including 1280 and mobile, or when Tanya is docked) switch to `Riwayat | Unggah | Hasil` tabs with panel state preserved. Left **Riwayat** is a compact newest-first document list with selection, a drag/keyboard resize handle (double-click resets 280px), and `Semua dokumen`. Center **Unggah & proses** accepts drag/drop or pick **PDF, Word DOC/DOCX, Excel XLS/XLSX, images PNG/JPG/WebP (OCR), CSV, TXT, JSON** or pasted text, three **Coba contoh** PDF chips (`Invoice PDF`, `Mutasi PDF`, `Struk pindai (OCR)`), a same-height 201px **success card** after file upload, agent stat tiles, collapsible 4-step/rules details, and one primary `Jalankan agen · N baris` action. Right **Analisis & hasil** starts as a quiet prompt; selecting or uploading a document shows its meta + first 5 parsed rows (`Lihat semua baris` opens the full raw drawer), and a completed run adds a `Hasil agen` tab with drafted/auto-posted/pending/matched counts and a primary `Tinjau N draf` link. Full tables live on demand in drawers: **Semua dokumen** (search, kind, newest/oldest/name, 6/12/24 per page, pagination, range) and **Baris terbaca** (Semua / Belum diproses / Sudah diproses, 8/16/32 per page, pagination; 760px drawer). Extraction runs in the browser (`pdfjs-dist`, `mammoth`, SheetJS `xlsx`, `@file-viewer/doc`); images, image-only PDFs and unparseable PDFs fall back to optional Command Code vision OCR via `/llm/ocr`. Success card: real `<button>` with icon + extension badge, filename, format/row meta, optional note, `Unggah file lain`; click/drop replaces (OCR stages overlay the card), a failed replacement keeps it, paste clears it, reload resets to dropzone. URL state: `doc` selects the analysis document (auto-opens `Hasil` on compact), `lib=1` / `rows=1` open drawers, and filter/page params (`docQ`, `docKind`, `docSort`, `docPer`, `docPage`, `rowStatus`, `rowPer`, `rowPage`) are written only while their drawer is open; legacy filtered links auto-open the drawer, closing cleans the URL, stale `doc` clears itself. |
 | **Persetujuan** | `/review` | Draft cards with line-by-line debit/credit, quoted source documents, “Kenapa begini?” reasoning, confidence ring, and two explicit rule checks (amount vs approval limit, confidence vs threshold). **Setujui & posting**, **Tolak** with reason chips, or edit the rule in a modal (limit presets, slider, live example preview). Tabs for Menunggu / Diposting / Dibatalkan / Ditolak. Posted rows can be **Batalkan** within 24 hours (countdown; creates a reversal journal on the same date). Any row opens a full detail drawer. |
 | **Buku besar** | `/ledger` | Four tabs: **Laba rugi** (chart, expense-composition donut from ledger lines, six-month table with totals), **Neraca saldo** (grouped by account type, balanced banner, debit/credit/saldo), **Buku besar** (searchable posting rows, journal detail drawer, **Ekspor CSV**), **PPN** (PPN Keluaran, PPN Masukan, position, source journals — empty state explains how to populate it). The running month shows a `berjalan` badge while closed months drive comparisons. |
 | **Tanya** | `/ask` | Chat UI with a greeting, quick prompts, free-form input, animated answers and an intent badge. Answers are computed from posted journals only, always cite `JR-…` journals (chips open the journal drawer), show the scope line (`Dihitung dari N jurnal posted · …`) and deep-link actions (`Buka PPN`, `Tinjau 3 draf`), and mention pending drafts. The same thread is available on any page through the collapsible **Tanya buku panel** (sidebar Tanya, `⌘J`/Ctrl+J, mobile top-bar chat icon, ⌘K quick questions); page context tunes its suggestions and chips. Write requests (“tolong setujui draf…”, “buatkan jurnal…”) and unrelated topics are refused read-only. Deep linkable: `/ask?q=Kenapa%20margin%20November%20turun%3F`. Empty-data cases answer “belum ada”, never guess. |
@@ -347,7 +347,7 @@ What the mock engine really does:
 
 ## Verified
 
-- `npx tsc --noEmit` clean · `npm run lint` clean (0 errors, 0 warnings) · `npm test` 47 pass · `npm run build`
+- `npx tsc --noEmit` clean · `npm run lint` clean (0 errors, 0 warnings) · `npm test` 49 pass · `npm run build`
   succeeds with all thirteen routes prerendered statically (`/`, `/box`, `/review`, `/ledger`, `/ask`, `/audit`,
   `/settings`, `/roadmap`, `/cara-kerja`, `/laporan`, `/kepatuhan`, `/kepatuhan/tutup`, `/transisi`) plus the
   dynamic `/llm/chat` and `/llm/ocr` route handlers, a custom 404 page and an error boundary; the production server
@@ -415,7 +415,7 @@ What the mock engine really does:
   disclaimer Marker. Direct route probe: `POST /llm/chat` returned 200 in 5.95s (standard model) with the model
   JSON answer; guard/error paths fall back to `res.answer`. Production build lists `ƒ /llm/chat` and `next start`
   returned 200 in 1.40s for a cash question (fast model) and 400 `question_and_official_required` for a malformed
-  probe; `user_24…` is absent from `.next/static` and `.next/server` (env is read at runtime only). 47 node tests
+  probe; `user_24…` is absent from `.next/static` and `.next/server` (env is read at runtime only). 49 node tests
   pass across the assistant, Mermaid/system, guide, document-library, document-intake, parsed-row, upload-summary
   and box-view suites.
 - **React Bits tactile flows exercised in the browser** (production build): rupiah balances render the exact
@@ -436,7 +436,7 @@ What the mock engine really does:
   one row (“Buka halaman”) and Enter navigates to `/cara-kerja`; 390px: docOverflow 0, cards 358px, both diagrams
   ready inside `overflow-x-auto` containers (scrollWidth 720 vs clientWidth 322), the mobile **Lainnya** sheet lists
   Cara kerja active; accessibility scan at 1440 and 390: one `h1`, zero unnamed visible controls (17 / 13 controls),
-  both source disclosures open and scroll internally (294px). 47 node tests pass (incl. LR direction, source
+  both source disclosures open and scroll internally (294px). 49 node tests pass (incl. LR direction, source
   content and honest limits).
 - **Guided Panduan (onboarding) exercised in-browser (1280 / 1440 / 390)** — with `kenshi.guide.v1` + mock state
   cleared, `/` creates the guide store with audit baseline `173`, `auto_opened:false`, then auto-opens the docked
@@ -458,7 +458,7 @@ What the mock engine really does:
   **Reset data demo** cleared the guide store (fresh store `auto_opened:false`) and returning to `/` auto-opened
   the 0/5 guide again. Scan at 1440/390 with the panel open: one `h1`, zero unnamed controls (41 / 39 controls),
   docOverflow 0; active Panduan tab computes `rgb(241,243,242)` / `rgb(13,33,57)`. Guide never calls the LLM or
-  mutates the ledger. 47 node tests total (7 guide tests: baseline exclusion, event/visit completion,
+  mutates the ledger. 49 node tests total (7 guide tests: baseline exclusion, event/visit completion,
   reject/approved actions, restart, dismiss, parse validation).
 - **Sidebar refresh flash fixed (1280, clean browser session)** — a tiny inline script in `app/layout.tsx` runs
   during HTML parse before the app markup and sets `data-sidebar-collapsed` + `data-sidebar-booting` on `<html>`
@@ -477,9 +477,20 @@ What the mock engine really does:
   no document search, no tables, agent steps collapsed (`aria-expanded=false`, no `#agent-step-details`), right
   pane quiet prompt `Belum ada analisis`, run button disabled secondary `Semua baris sudah diproses`, zero
   unnamed/nested controls, docOverflow 0.
-  - **Wide (1440, Tanya closed, workspace 1052px):** zones `history 232`, `workbench 448`, `analysis 340` starting
-    y 114; history lists 25 docs in a 560px scroll area newest first; workbench dropzone **398×201 at y 258**;
-    right card height 312; page height 998.
+  - **Wide (1440, Tanya closed, workspace 1052px):** zones `history 280`, `workbench 400`, `analysis 340`
+    starting y 114; history lists 25 docs in a 560px scroll area newest first (card x 304, header + icon inset
+    15px, 28px icon tile, filename inset 51px with a 188px filename column vs 128px before, rows 53px);
+    workbench dropzone **350×201 at y 258**; page height 1031.
+  - **Draggable Riwayat rail (1440 / 1920):** separator at x 584 (16px hit area in the gap) with
+    `role="separator"`, `aria-label="Atur lebar panel Riwayat"`, `aria-valuemin=232`, `aria-valuemax=320`,
+    `aria-valuenow=280`, `aria-valuetext="280 piksel"`; pointer drag right → 320 (grid `320/360/340`, dropzone
+    310×201, upload card `310×201 at y 258`, storage `kenshi.box.historyWidth.v1=320`); drag left → 232
+    (`232/448/340`, dropzone 398×201); during drag `data-dragging=true` + body cursor `col-resize` /
+    `userSelect:none`, release clears both and persists; keyboard ArrowRight → 296, Shift+ArrowLeft → 288,
+    End → 320, double-click resets 280; reload restores 320; at 1920 stored 360 → `360/800/340` with max 360;
+    stored 360 at 1440 displays the clamped 320 while keeping 360 stored; overflow 0 throughout; the handle
+    is absent at 1280/390; 390 history card x 16 / w 358, header + icon inset 15px, filename inset 51px / w 266,
+    rows 53px, overflow 0.
   - **History → analysis:** selecting `mutasi-bca-nov-2026.csv` (15 rows) sets `aria-current="true"`, URL
     `?doc=DOC-0021`; right pane shows meta (`Mutasi bank · 15 baris · 23 Des 2026 · DOC-0021`) and exactly 5 preview
     cards (no raw quotes); `Lihat semua baris` opens the 540px drawer with 15 raw `<pre>` blocks; closing returns
@@ -491,7 +502,7 @@ What the mock engine really does:
     link `?rowStatus=processed&rowPer=16&rowPage=2` opens the rows drawer with 16 rows (`17–32 dari 100`), close
     → clean URL. Library search `mutasi` → 6 docs, close/reopen keeps the query, selecting a doc closes the
     drawer and leaves `?doc=…`.
-  - **Upload → run → result:** `Invoice PDF` replaces the dropzone with a **398×201 card at the same y 258**,
+  - **Upload → run → result:** `Invoice PDF` replaces the dropzone with a **350×201 card at the same y 258**,
     auto-selects `invoice-kusut.pdf` (`?doc=DOC-0026`), history active + preview 1 `Belum diproses` row, primary
     `Jalankan agen · 1 baris`; during the run 4 steps are visible; completion auto-switches the right pane to
     `Hasil agen` (`1 jurnal disusun dari 1 baris · 0 otomatis · 1 menunggu persetujuan · 0 cocok`, primary dark
@@ -509,7 +520,8 @@ What the mock engine really does:
     Mobile rows drawer is 390 wide; its 640px table scrolls inside a 347px wrapper (dialog/page overflow 0).
     With Tanya docked at 1440, workspace 716 switches to compact tabs keeping `Hasil` active (preview 5), and
     the upload card/selection survive close/reopen and 390→1440 resize. Zero console errors throughout.
-    `box-view.test.mts` (2 tests: 1040px wide threshold, 5-row preview cap) brings the suite to **47 node tests**.
+    `box-view.test.mts` (4 tests: 1040px wide threshold, 5-row preview cap, 1440/1920 rail clamp, stored width
+    parse) brings the suite to **49 node tests**.
 - **Multi-format AI Box intake + OCR + Baris terbaca drawer (dev + production `:3002`, fresh demo state)** —
   real AI Box file-input uploads through the shared typed adapter, verified from parsed state (documents, source
   rows, PPN, references) and toast text, not screenshots:
@@ -538,13 +550,15 @@ What the mock engine really does:
     clamp; ingest resets status/per-page/page. At 390 the drawer is 390 wide, its 640px table scrolls inside a
     347px wrapper, dialog/page overflow 0. `intake.test.mts` (11 tests: hard/freeform/PDF/OCR/KV text, PDF
     layout, Typst PDF fixtures end to end, rotated PDF rejection) + `rows.test.mts` (4 tests) +
-    `upload-summary.test.mts` (3 tests) + `box-view.test.mts` (2 tests: 1040px threshold, 5-row preview cap) + a
-    sample/fixture byte-equality test bring the suite to **47 node tests**. The **Coba contoh** chips under the
+    `upload-summary.test.mts` (3 tests) + `box-view.test.mts` (4 tests: 1040px threshold, 5-row preview cap,
+    1440/1920 rail clamp, stored width parse) + a
+    sample/fixture byte-equality test bring the suite to **49 node tests**. The **Coba contoh** chips under the
     dropzone (`Invoice PDF`, `Mutasi PDF`, `Struk pindai (OCR)`) fetch `/samples/*.pdf` into a `File` and run the
     same ingest path: the first two landed in 1.2s and OCR scan in 9.0s; `Jalankan agen · 7 baris` then produced
     7 journals (1 auto-posted, 6 pending, 0 matched) with zero console errors.
   - **Upload success card (1440 / 1280 compact / 390)** — after `Invoice PDF`, the dropzone is replaced by a
-    native `<button>` at the same height and y (1440: **398×201 at y 258**; 1280 compact: **842×201 at y 247**;
+    native `<button>` at the same height and y (1440 default rail: **350×201 at y 258**; 1440 max rail: **310×201**
+    at y 258; 1280 compact: **842×201 at y 247**;
     390: **316×201 at y 415**; no nested buttons) with a `file-text` icon + extension badge `PDF`, filename
     `invoice-kusut.pdf`, meta `PDF · 1 baris siap diproses`, action `Unggah file lain`, and chip label
     `Coba contoh lain:`; `Dokumen masuk ke AI Box` toast remains the only announcement. Replacing via the hidden
@@ -587,13 +601,14 @@ What the mock engine really does:
   landing the Mermaid page): zero unnamed visible interactive controls, every page has exactly one `h1`, zero
   horizontal page overflow. Earlier contrast fixes landed on the confidence-ring numerals, sidebar microcopy
   (white/45→60) and the hero eyebrow; the compliance screens reuse the same AA-checked token set.
-- **Assistant tests:** `npm test` runs the deterministic `node --test` suite (47 tests, no extra test framework) over
+- **Assistant tests:** `npm test` runs the deterministic `node --test` suite (49 tests, no extra test framework) over
   the mock engine, read-only/out-of-scope guards, context chips, intent actions, scope labels, ask-audit metadata,
   chat snapshot, Mermaid/system copy, the Panduan guide resolver (baseline audit ids, visit step, restart/dismiss,
   store parsing), the document library (multi-token search, kind/sort, slice ranges, page clamping, ellipsis
   tokens), document intake (freeform/PDF/OCR/key-value text, PPN percentage labels, Unicode minus, PDF layout
   grouping, Typst PDF fixtures end to end, rotated-PDF rejection), parsed-row pagination/filtering,
-  upload-summary labels/extension/note helpers and box-view helpers (1040px wide-layout threshold, 5-row preview cap).
+  upload-summary labels/extension/note helpers and box-view helpers (1040px wide-layout threshold, 5-row preview
+  cap, draggable rail clamp at 1440/1920, stored width parsing).
   The docked Tanya buku panel was verified in-browser by DOM: at 1280/1440/1600 it is 380px wide, reserved via
   `padding-right: 380px`, with no backdrop and no document overflow (the ledger trial-balance table scrolls only
   inside its own wrapper at 1280); it stays open across page navigation, updates the context line, and content
@@ -634,7 +649,8 @@ frontend/
   src/components/reactbits/  vendored React Bits tactile components + license/usage notes
   src/lib/                 api.ts adapter + types, hooks.ts, format.ts, labels.ts, nav.ts, assistant.ts, llm.ts,
                            guide.ts (deterministic Panduan resolver + local store), documents.ts (document library
-                           search/kind/sort/slice), box-view.ts (1040px wide-layout threshold + 5-row preview cap),
+                           search/kind/sort/slice), box-view.ts (1040px wide-layout threshold, 5-row preview cap,
+                           draggable Riwayat rail width clamp/storage helpers),
                            document-intake.ts (PDF/DOCX/DOC/XLS/XLSX/image extraction + OCR client), pdf-layout.ts
                            (pdf.js text-item row/tab rebuilder), rows.ts (parsed-row status filter/page slice),
                            upload-summary.ts (upload success card format labels, extension badge and note),
