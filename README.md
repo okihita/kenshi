@@ -87,7 +87,7 @@ kepatuhan → tanya & audit.**
 | Screen | Route | What you can actually do |
 |---|---|---|
 | **Ringkasan** | `/` | Morning headline written from the numbers (“Laba tetap naik, meski margin kotor menipis.”), cash hero with sparkline, **SAK EP compliance strip** (period readiness, pending notes, checks, `Lihat laporan` / `Tinjau kepatuhan`), revenue & margin trend cards, pending-approval callout, interactive 6-month revenue-vs-cost chart (hover for details), compact P&L for the last two closed months, pending drafts, latest activity, **Panduan** next-step card (flat deterministic onboarding, see Global UX) and quick-ask chips. |
-| **AI Box** | `/box` | A progressive three-zone workspace driven by available container width: **≥1040px** (e.g. 1440 with Tanya closed) shows **Riwayat** 280px default (draggable 232–320px at 1440, up to 360px on wider screens; saved in `kenshi.box.historyWidth.v1`; center keeps ≥360px) · **Unggah & proses** flexible · **Analisis & hasil** 340px; narrower widths (including 1280 and mobile, or when Tanya is docked) switch to `Riwayat | Unggah | Hasil` tabs with panel state preserved. Left **Riwayat** is a compact newest-first document list with selection, a drag/keyboard resize handle (double-click resets 280px), and `Semua dokumen`; on wide layouts its card is **browser-tall** (from the workspace top to 16px above the browser bottom, list scrolls inside, handle spans the full rail), while compact tabs keep the capped scroller. Center **Unggah & proses** accepts drag/drop or pick **PDF, Word DOC/DOCX, Excel XLS/XLSX, images PNG/JPG/WebP (OCR), CSV, TXT, JSON** or pasted text, three **Coba contoh** PDF chips (`Invoice PDF`, `Mutasi PDF`, `Struk pindai (OCR)`), a same-height 201px **success card** after file upload, agent stat tiles, collapsible 4-step/rules details, and one primary `Jalankan agen · N baris` action. Right **Analisis & hasil** starts as a quiet prompt; selecting or uploading a document shows its meta + first 5 parsed rows (`Lihat semua baris` opens the full raw drawer), and a completed run adds a `Hasil agen` tab with drafted/auto-posted/pending/matched counts and a primary `Tinjau N draf` link. Full tables live on demand in drawers: **Semua dokumen** (search, kind, newest/oldest/name, 6/12/24 per page, pagination, range) and **Baris terbaca** (Semua / Belum diproses / Sudah diproses, 8/16/32 per page, pagination; 760px drawer). Extraction runs in the browser (`pdfjs-dist`, `mammoth`, SheetJS `xlsx`, `@file-viewer/doc`); images, image-only PDFs and unparseable PDFs fall back to optional Command Code vision OCR via `/llm/ocr`. Success card: real `<button>` with icon + extension badge, filename, format/row meta, optional note, `Unggah file lain`; click/drop replaces (OCR stages overlay the card), a failed replacement keeps it, paste clears it, reload resets to dropzone. URL state: `doc` selects the analysis document (auto-opens `Hasil` on compact), `lib=1` / `rows=1` open drawers, and filter/page params (`docQ`, `docKind`, `docSort`, `docPer`, `docPage`, `rowStatus`, `rowPer`, `rowPage`) are written only while their drawer is open; legacy filtered links auto-open the drawer, closing cleans the URL, stale `doc` clears itself. |
+| **AI Box** | `/box` | A progressive three-zone workspace driven by available container width: **≥1040px** (e.g. 1440 with Tanya closed) shows **Riwayat** 280px default (draggable 232–320px at 1440, up to 360px on wider screens; saved in `kenshi.box.historyWidth.v1`; center keeps ≥360px) · **Unggah & proses** flexible · **Analisis & hasil** 340px; narrower widths (including 1280 and mobile, or when Tanya is docked) switch to `Riwayat | Unggah | Hasil` tabs with panel state preserved. Left **Riwayat** is a compact newest-first document list with selection, a drag/keyboard resize handle (double-click resets 280px), and `Semua dokumen`; on wide layouts its card is **browser-tall** (from the workspace top to 16px above the browser bottom, list scrolls inside, handle spans the full rail), while compact tabs keep the capped scroller. Center **Unggah & proses** accepts drag/drop or pick **PDF, foto/scan JPG/PNG/WebP (OCR), Word DOC/DOCX, Excel XLS/XLSX** (CSV/TXT/JSON remain accepted for edge uploads, but are not advertised and there is no paste-text form), four realistic **Coba contoh** chips (`Invoice PDF`, `Mutasi PDF`, `Faktur PPN (OCR)`, `Struk foto (OCR)`) fetching `/samples` PDFs + a JPG receipt, a same-height 201px **success card** after upload, agent stat tiles, collapsible 4-step/rules details, and one primary `Jalankan agen · N baris` action. Right **Analisis & hasil** starts as a quiet prompt; selecting or uploading a document shows its meta + first 5 parsed rows (`Lihat semua baris` opens the full raw drawer), and a completed run adds a `Hasil agen` tab with drafted/auto-posted/pending/matched counts and a primary `Tinjau N draf` link. Full tables live on demand in drawers: **Semua dokumen** (search, kind, newest/oldest/name, 6/12/24 per page, pagination, range) and **Baris terbaca** (Semua / Belum diproses / Sudah diproses, 8/16/32 per page, pagination; 760px drawer). Extraction runs in the browser (`pdfjs-dist`, `mammoth`, SheetJS `xlsx`, `@file-viewer/doc`); images, image-only PDFs and unparseable PDFs fall back to optional Command Code vision OCR via `/llm/ocr`. Success card: real `<button>` with icon + extension badge, filename, format/row meta, optional note, `Unggah file lain`; click/drop replaces (OCR stages overlay the card), a failed replacement keeps it, reload resets to dropzone. URL state: `doc` selects the analysis document (auto-opens `Hasil` on compact), `lib=1` / `rows=1` open drawers, and filter/page params (`docQ`, `docKind`, `docSort`, `docPer`, `docPage`, `rowStatus`, `rowPer`, `rowPage`) are written only while their drawer is open; legacy filtered links auto-open the drawer, closing cleans the URL, stale `doc` clears itself. |
 | **Persetujuan** | `/review` | Draft cards with line-by-line debit/credit, quoted source documents, “Kenapa begini?” reasoning, confidence ring, and two explicit rule checks (amount vs approval limit, confidence vs threshold). **Setujui & posting**, **Tolak** with reason chips, or edit the rule in a modal (limit presets, slider, live example preview). Tabs for Menunggu / Diposting / Dibatalkan / Ditolak. Posted rows can be **Batalkan** within 24 hours (countdown; creates a reversal journal on the same date). Any row opens a full detail drawer. |
 | **Buku besar** | `/ledger` | Four tabs: **Laba rugi** (chart, expense-composition donut from ledger lines, six-month table with totals), **Neraca saldo** (grouped by account type, balanced banner, debit/credit/saldo), **Buku besar** (searchable posting rows, journal detail drawer, **Ekspor CSV**), **PPN** (PPN Keluaran, PPN Masukan, position, source journals — empty state explains how to populate it). The running month shows a `berjalan` badge while closed months drive comparisons. |
 | **Tanya** | `/ask` | Chat UI with a greeting, quick prompts, free-form input, animated answers and an intent badge. Answers are computed from posted journals only, always cite `JR-…` journals (chips open the journal drawer), show the scope line (`Dihitung dari N jurnal posted · …`) and deep-link actions (`Buka PPN`, `Tinjau 3 draf`), and mention pending drafts. The same thread is available on any page through the collapsible **Tanya buku panel** (sidebar Tanya, `⌘J`/Ctrl+J, mobile top-bar chat icon, ⌘K quick questions); page context tunes its suggestions and chips. Write requests (“tolong setujui draf…”, “buatkan jurnal…”) and unrelated topics are refused read-only. Deep linkable: `/ask?q=Kenapa%20margin%20November%20turun%3F`. Empty-data cases answer “belum ada”, never guess. |
@@ -139,10 +139,7 @@ are all part of the build.
 1. **Ringkasan** — *CV Kopi Lereng Merbabu*, per Nov 2026: revenue Rp88.000.000 (−2,2% vs Oct), gross margin 80,8%
    (−4,1 pts), net profit Rp46.555.000, cash & bank Rp278.870.000, 3 drafts waiting (Rp9.700.000). Hover the bars to
    see each month's revenue, cost and net profit.
-2. **AI Box → Tempel teks → “Mutasi bank” → Masukkan ke AI Box.** Four December rows are parsed (GoFood settlement,
-   a transfer to the coffee-bean supplier, rent, an ambiguous transfer to Andi). Add **“Tagihan vendor”** too, then
-   press **Jalankan agen**. It reads 5 rows, drafts 4 journals, matches the supplier invoice to its bank line and
-   leaves everything for your approval (all amounts are above the Rp1.000.000 limit or below 90% confidence).
+2. **AI Box → the four `Coba contoh` chips** — `Invoice PDF` (text-layer PDF → vendor bill Rp10.050.000, `INV-BBG-1205`), `Mutasi PDF` (PDF table → 6 December bank rows), `Faktur PPN (OCR)` (skewed PDF scan → sales invoice Rp27.500.000 incl. PPN Rp3.025.025, `INV-KK-1202`) and `Struk foto (OCR)` (JPG receipt photo → Rp10.050.000, `NOTA-1205`). Each chip uploads directly (no paste form), lands in Riwayat, auto-selects and previews its rows. Press **Jalankan agen**: it reads 9 rows and drafts 9 journals (1 auto-posted, 8 waiting, 0 matched), leaving everything for your approval (all above the Rp1.000.000 limit or below 90% confidence).
 3. **Persetujuan** — three seeded drafts wait from the start:
    - `JR-0083` *Kemasan cup 12 oz dan label* — Rp1.850.000, 87,4% (vendor bill accrual: Dr Kemasan / Cr Utang Usaha);
    - `JR-0080` *TRANSFER KE ANDI 0921* — Rp350.000, 55% (the agent openly says it is unsure);
@@ -157,10 +154,10 @@ are all part of the build.
    stacked composition bar + list breaks Nov's Rp41.445.000 of expense into HPP Bahan Baku, Gaji, Listrik & Internet,
    etc. Try **Neraca saldo** (Seimbang, debit = credit), **Buku besar** (search “gaji”, open a row, export CSV), and
    **PPN**.
-   Now go back to AI Box, ingest the **“Faktur + PPN”** sample (Rp27.500.000 incl. Rp3.025.000 PPN), run the agent
-   and approve the resulting 3-line draft (Dr Piutang Rp27,5 jt / Cr Penjualan Rp24,475 jt / Cr PPN Keluaran
-   Rp3,025 jt). The **PPN** tab now shows Keluaran Rp3.025.000 → kurang bayar, with its source journal. December
-   appears in the P&L table marked **berjalan**, while comparisons stay on the last closed month (Nov).
+   Now go back to the AI Box result from **Faktur PPN (OCR)** (Rp27.500.000 incl. Rp3.025.025 PPN) and approve its
+   3-line draft (Dr Piutang Rp27,5 jt / Cr Penjualan Rp24.474.975 / Cr PPN Keluaran Rp3.025.025). The **PPN** tab
+   now shows Keluaran Rp3.025.025 → kurang bayar, with its source journal. December appears in the P&L table marked
+   **berjalan**, while comparisons stay on the last closed month (Nov).
 5. **Tanya** — ask *“Kenapa margin November turun?”* → “Margin kotor Nov 2026 turun dari 84,9% (Okt 2026) menjadi
    80,8% (Nov 2026). Penyebab utama: HPP Bahan Baku naik Rp3.340.000 (+24,6%) menjadi Rp16.900.000; Pemasaran naik
    Rp200.000 (+16,7%) menjadi Rp1.400.000. Penjualan turun Rp2.000.000 (2,2%) menjadi Rp88.000.000. …” with
@@ -184,7 +181,7 @@ are all part of the build.
    “Batas yang jujur” cards for what the system deliberately does not do (no LangGraph, no tool calling, no RAG;
    Go backend covers core accounting only; LLM only phrases deterministic answers).
 10. **Panduan** — a fresh demo auto-opens the right panel on Ringkasan in **Panduan** mode (once per browser). Follow
-    step 1 `Buka AI Box` → choose *Mutasi bank* → `Masukkan ke AI Box` (step 1 ticks), `Jalankan agen · 4 baris`
+    step 1 `Buka AI Box` → choose *Invoice PDF* → upload (step 1 ticks), `Jalankan agen · 1 baris`
     (step 2), `Buka Persetujuan` → `Setujui & posting` (step 3), `Buka Buku besar` (step 4), `Tanya sekarang` →
     click a suggestion (step 5). Every tick comes from the audit trail or a page visit, never from clicking “next”.
     Close the panel and reload: it stays closed (`auto_opened`); the Ringkasan card still offers `Buka panduan`,
@@ -420,10 +417,12 @@ What the mock engine really does:
   and box-view suites.
 - **React Bits tactile flows exercised in the browser** (production build): rupiah balances render the exact
   figures immediately (no transient Rp0 while data loads); `CountStat` counts AI Box counters and settles on the
-  exact integer; `RubberSegment` toggles AI Box to paste mode; `StatusMark` exposes localized "Menunggu/Berjalan/
-  Selesai" status text; `HoldButton` went idle → holding → done, cancelled for real (count dropped 12 → 11
-  reversible journals, reversal row + toast appeared); `SlideCommit` rendered inside the reset modal at 1440 and
-  390 px with no clipping, and its End-key confirm reset the demo and reloaded to baseline (3 pending again).
+  exact integer; `StatusMark` exposes localized "Menunggu/Berjalan/Selesai" status text; `HoldButton` went idle →
+  holding → done, cancelled for real
+  (count dropped 12 → 11 reversible journals, reversal row + toast appeared); `SlideCommit` rendered inside the
+  reset modal at 1440 and 390 px with no clipping, and its End-key confirm reset the demo and reloaded to baseline
+  (3 pending again). (`RubberSegment` remains vendored but has no current call site after intake became
+  file-only.)
 - **Cara kerja / Mermaid diagrams (1280 / 1440 / 390)** — `/cara-kerja` renders two left-to-right Mermaid 13 flowcharts
   via one client-only component (`MermaidDiagram`, dynamic import, `ssr: false`; Mermaid-only, no second diagram
   library or DOM left). At 1280 both reach `data-mermaid-status="ready"`: the accounting workflow SVG viewBox `1368×229`
@@ -443,8 +442,8 @@ What the mock engine really does:
   380px panel after 600ms (`padding-right:380px`, main 636px at 1280) on the **Panduan** tab: `Panduan · langkah 1
   dari 5`, `0/5 selesai`, progress bar, five steps in order (document active, rest upcoming), CTA `Buka AI Box`
   (`/box`), and the Ringkasan card `Langkah berikutnya: Masukkan dokumen pertama · Panduan · 0/5` (556px beside the
-  docked panel). Real UI flow: ingest *Mutasi bank* → `1/5` (agent active, card step `agent`); `Jalankan agen ·
-  4 baris` → `2/5` (review active); `Setujui & posting` → `3/5` (report active); visit `/ledger` writes
+  docked panel). Real UI flow: ingest *Invoice PDF* → `1/5` (agent active, card step `agent`); `Jalankan agen ·
+  1 baris` → `2/5` (review active); `Setujui & posting` → `3/5` (report active); visit `/ledger` writes
   `visited:["report"]` → `4/5` (`ask` active, CTA button `Tanya sekarang`); that button switches to Tanya, clicking
   suggestion `Kenapa margin November turun?` answers and refreshes the audit → Panduan tab shows `complete`,
   `5/5 langkah`, `Panduan selesai — 5 dari 5 langkah.`, all steps done. Seeded audit actions (173 events incl.
@@ -508,18 +507,18 @@ What the mock engine really does:
     link `?rowStatus=processed&rowPer=16&rowPage=2` opens the rows drawer with 16 rows (`17–32 dari 100`), close
     → clean URL. Library search `mutasi` → 6 docs, close/reopen keeps the query, selecting a doc closes the
     drawer and leaves `?doc=…`.
-  - **Upload → run → result:** `Invoice PDF` replaces the dropzone with a **350×201 card at the same y 258**,
+  - **Upload → run → result:** `Invoice PDF` replaces the dropzone with a **350×201 card at the same y 218**,
     auto-selects `invoice-kusut.pdf` (`?doc=DOC-0026`), history active + preview 1 `Belum diproses` row, primary
     `Jalankan agen · 1 baris`; during the run 4 steps are visible; completion auto-switches the right pane to
     `Hasil agen` (`1 jurnal disusun dari 1 baris · 0 otomatis · 1 menunggu persetujuan · 0 cocok`, primary dark
     `Tinjau 1 draf` → `/review`), center shows the compact mint summary + `Lihat hasil` (click switches back to the
     result tab); header updates to `Tinjau 4 draf`. Real mouse clicks switch `Dokumen ↔ Hasil agen` tabs; selecting
     a history doc returns to `Dokumen`. Corrupt `.docx` replacement shows `Gagal membaca dokumen` and keeps the
-    previous card; text-sample ingest clears the card, auto-selects `mutasi-bca-des-2026.csv` (`?doc=DOC-0027`,
-    4 preview rows) and leaves the dropzone after returning to **Unggah file**.
+    previous card; choosing `Mutasi PDF` replaces the card (`PDF · 6 baris siap diproses`), auto-selects
+    `mutasi-bank-tabel.pdf` (`?doc=DOC-0027`) and previews 5 rows under the 5-row cap; no text or paste path exists.
   - **Compact (1280 workspace 892; 390 workspace 358):** `Riwayat | Unggah | Hasil` tabs, default `Unggah`;
-    1280 dropzone and success card both **842×201 at y 247**; 390 dropzone **316×201 at y 415**, body 1265,
-    overflow 0. Real tab clicks preserve upload card/mode/content across `Unggah ↔ Riwayat ↔ Hasil`; selecting a
+    1280 dropzone and success card both **842×201 at y 247**; 390 dropzone and success card **316×201 at y 393**,
+    overflow 0. Real tab clicks preserve upload card/selection across `Unggah ↔ Riwayat ↔ Hasil`; selecting a
     history doc auto-switches to `Hasil`; running the agent auto-switches to `Hasil` with count `1` and result CTA;
     390 deep link `?doc=DOC-0021` opens `Hasil` directly with 5 preview rows (one `h1`, 0 unnamed/nested, overflow
     0); compact library drawer is 390 full-width, selecting a doc closes it and opens `Hasil` (`?doc=DOC-0025`).
@@ -558,24 +557,29 @@ What the mock engine really does:
     layout, Typst PDF fixtures end to end, rotated PDF rejection) + `rows.test.mts` (4 tests) +
     `upload-summary.test.mts` (3 tests) + `box-view.test.mts` (4 tests: 1040px threshold, 5-row preview cap,
     1440/1920 rail clamp, stored width parse) + a
-    sample/fixture byte-equality test bring the suite to **49 node tests**. The **Coba contoh** chips under the
-    dropzone (`Invoice PDF`, `Mutasi PDF`, `Struk pindai (OCR)`) fetch `/samples/*.pdf` into a `File` and run the
-    same ingest path: the first two landed in 1.2s and OCR scan in 9.0s; `Jalankan agen · 7 baris` then produced
-    7 journals (1 auto-posted, 6 pending, 0 matched) with zero console errors.
+    sample/fixture byte-equality test bring the suite to **49 node tests**. The four realistic **Coba contoh**
+    chips under the dropzone (`Invoice PDF`, `Mutasi PDF`, `Faktur PPN (OCR)`, `Struk foto (OCR)`) fetch
+    `/samples` PDFs + the JPG receipt into a `File` and run the same ingest path: `Invoice PDF` landed in ~1.2s
+    (1 row), `Mutasi PDF` in ~1.4s (6 rows), and the two OCR samples in ~9–14s (`Faktur PPN (OCR)` → Rp27.500.000
+    incl. PPN Rp3.025.025; `Struk foto (OCR)` → JPG receipt `Gambar (OCR) · 1 baris`, Rp10.050.000 · `NOTA-1205`);
+    `Jalankan agen · 9 baris` then produced 9 journals (1 auto-posted, 8 pending, 0 matched) with zero console
+    errors. The old paste-text toggle and TXT/CSV sample cards are gone: at 1440 the workbench has no `Tempel
+    teks` toggle, `#doc-filename`/`#doc-content` form, or visible `CSV/TXT/JSON`/`Dokumen contoh` copy
+    (`hasTempel false`, `hasCsvTxt false`), while the dropzone copy reads `PDF · foto/scan JPG/PNG/WebP (OCR) ·
+    Word DOC/DOCX · Excel XLS/XLSX`; CSV/TXT/JSON files are still accepted by the parser/formats silently.
   - **Upload success card (1440 / 1280 compact / 390)** — after `Invoice PDF`, the dropzone is replaced by a
-    native `<button>` at the same height and y (1440 default rail: **350×201 at y 258**; 1440 max rail: **310×201**
-    at y 258; 1280 compact: **842×201 at y 247**;
-    390: **316×201 at y 415**; no nested buttons) with a `file-text` icon + extension badge `PDF`, filename
-    `invoice-kusut.pdf`, meta `PDF · 1 baris siap diproses`, action `Unggah file lain`, and chip label
-    `Coba contoh lain:`; `Dokumen masuk ke AI Box` toast remains the only announcement. Replacing via the hidden
-    file input with `mutasi-bank-tabel.pdf` updates the card to `PDF · 6 baris siap diproses`; choosing
-    `Struk pindai (OCR)` disables the card and shows the staged overlay (`Menyiapkan halaman 1/1 untuk OCR…`,
-    `Menjalankan OCR pada 1 halaman…`) then settles on `struk-scan-keriput.pdf · PDF (OCR) · 1 baris`. A corrupt
-    `.docx` replacement shows `Gagal membaca dokumen` and keeps the previous card unchanged. A successful
-    *Tempel teks* sample upload clears the card so returning to **Unggah file** shows the dropzone; a reload also
-    resets to the dropzone. At 390px a 57-character filename truncates inside the card (`clientWidth 266`,
-    `scrollWidth 442`, `title` keeps the full name), and the 135×32 `Unggah file lain` action stays inside the
-    card; zero console errors.
+    native `<button>` at the same height and y (1440 default rail: **350×201 at y 218**; 1440 max rail:
+    **310×201**; 1280 compact: **842×201 at y 247**; 390: **316×201 at y 393**; no nested buttons) with a
+    `file-text` icon + extension badge `PDF`, filename `invoice-kusut.pdf`, meta `PDF · 1 baris siap diproses`,
+    action `Unggah file lain`, and chip label `Coba contoh lain:`; `Dokumen masuk ke AI Box` toast remains the
+    only announcement. Replacing via the hidden file input with `mutasi-bank-tabel.pdf` updates the card to
+    `PDF · 6 baris siap diproses`; choosing `Faktur PPN (OCR)` shows the staged overlay (`Menyiapkan halaman 1/1
+    untuk OCR…`, `Menjalankan OCR pada 1 halaman…`) then settles on `faktur-ppn-miring.pdf · PDF (OCR) · 1
+    baris`; choosing `Struk foto (OCR)` does the same and settles on `struk-scan-keriput.jpg · Gambar (OCR) · 1
+    baris` with JPG badge. A corrupt `.docx` replacement shows `Gagal membaca dokumen` and keeps the previous
+    card unchanged. A reload resets to the dropzone. At 390px a 57-character filename truncates inside the card
+    (`clientWidth 266`, `scrollWidth 442`, `title` keeps the full name), and the 135×32 `Unggah file lain` action
+    stays inside the card; two-row sample chips fit at 1440/390 with zero overflow and zero console errors.
   - **Fixture provenance**: Typst sources under `frontend/test/fixtures/typst/`, HTML/Office generators under
     `frontend/test/fixtures/`, reproduction commands and expected parses in
     [`frontend/test/fixtures/README.md`](frontend/test/fixtures/README.md). The OCR route returned 200 and

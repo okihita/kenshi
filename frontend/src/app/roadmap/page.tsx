@@ -7,7 +7,7 @@ import { Badge, Button, Card, PageHeader, buttonStyles } from "@/components/ui";
 import { useToast } from "@/components/toast";
 
 const ACCOUNTING_FEATURES = [
-  "AI Box: mutasi bank, tagihan vendor, faktur, JSON",
+  "AI Box: PDF, foto struk (OCR), Word, Excel — mutasi bank, faktur, tagihan vendor",
   "Klasifikasi dengan aturan + alasan, keyakinan, sumber",
   "Pencocokan invoice ↔ bank (nominal, arah, tanggal, referensi)",
   "Draf jurnal seimbang, PPN Masukan & Keluaran dari dokumen",

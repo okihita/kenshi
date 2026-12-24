@@ -2,9 +2,8 @@
 
 import { useRef, useState } from "react";
 import { Icon } from "@/components/icons";
-import { Button, Card, Input, SectionTitle, Textarea, cx } from "@/components/ui";
+import { Button, Card, SectionTitle, cx } from "@/components/ui";
 import CountStat from "@/components/reactbits/CountStat";
-import RubberSegment from "@/components/reactbits/RubberSegment";
 import StatusMark from "@/components/reactbits/StatusMark";
 import { useToast } from "@/components/toast";
 import { notifyDataChanged } from "@/lib/hooks";
@@ -18,44 +17,26 @@ import { summarizeUpload, type UploadSummary } from "@/lib/upload-summary";
 import { sendJSON } from "@/lib/api";
 import type { IngestResult, RunResult } from "@/lib/api";
 
-const SAMPLES: Array<{ label: string; filename: string; hint: string; content: string }> = [
+const SAMPLE_FILES: Array<{ label: string; filename: string; path: string; type: string }> = [
+  { label: "Invoice PDF", filename: "invoice-kusut.pdf", path: "/samples/invoice-kusut.pdf", type: "application/pdf" },
   {
-    label: "Mutasi bank",
-    filename: "mutasi-bca-des-2026.csv",
-    hint: "4 baris bank",
-    content: `tanggal;keterangan;mutasi
-2026-12-02;SETTLEMENT GOFOOD 1201;4.500.000
-2026-12-05;TRANSFER KE UD BIJI KOPI GAYO 1205;-9.900.000
-2026-12-09;SEWA RUKO JL BRAGA DES;-7.500.000
-2026-12-12;TRANSFER KE ANDI 0921;-250.000`,
+    label: "Mutasi PDF",
+    filename: "mutasi-bank-tabel.pdf",
+    path: "/samples/mutasi-bank-tabel.pdf",
+    type: "application/pdf",
   },
   {
-    label: "Tagihan vendor",
-    filename: "invoice-biji-kopi-1205.txt",
-    hint: "dicocokkan ke bank",
-    content: `vendor: UD Biji Kopi Gayo
-invoice_no: INV-BBG-1205
-date: 2026-12-05
-total: Rp 9.900.000
-description: Pembelian biji kopi Arabika Gayo 50 kg`,
+    label: "Faktur PPN (OCR)",
+    filename: "faktur-ppn-miring.pdf",
+    path: "/samples/faktur-ppn-miring.pdf",
+    type: "application/pdf",
   },
   {
-    label: "Faktur + PPN",
-    filename: "faktur-kantor-des.txt",
-    hint: "PPN Keluaran",
-    content: `customer: PT Kopi Kantor
-invoice_no: INV-KK-1202
-tanggal: 2026-12-02
-total: Rp 27.500.000
-ppn: Rp 3.025.000
-deskripsi: Paket kopi kantor Desember`,
+    label: "Struk foto (OCR)",
+    filename: "struk-scan-keriput.jpg",
+    path: "/samples/struk-scan-keriput.jpg",
+    type: "image/jpeg",
   },
-];
-
-const SAMPLE_FILES = [
-  { label: "Invoice PDF", filename: "invoice-kusut.pdf", path: "/samples/invoice-kusut.pdf" },
-  { label: "Mutasi PDF", filename: "mutasi-bank-tabel.pdf", path: "/samples/mutasi-bank-tabel.pdf" },
-  { label: "Struk pindai (OCR)", filename: "struk-scan-keriput.pdf", path: "/samples/struk-scan-keriput.pdf" },
 ];
 
 const AGENT_STEPS = [
@@ -86,15 +67,12 @@ export function BoxWorkbench({
   onShowResult: () => void;
 }) {
   const toast = useToast();
-  const [mode, setMode] = useState<"file" | "text">("file");
   const [dragActive, setDragActive] = useState(false);
   const [ingesting, setIngesting] = useState(false);
   const [ingestStage, setIngestStage] = useState("Membaca dokumen…");
-  // Session-only receipt for the last successful file upload: replaces the
-  // dropzone with a compact file card until another file/paste replaces it.
+  // Session-only receipt for the last successful upload: replaces the
+  // dropzone with a compact file card until another file replaces it.
   const [lastUpload, setLastUpload] = useState<UploadSummary | null>(null);
-  const [filename, setFilename] = useState("");
-  const [content, setContent] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [running, setRunning] = useState(false);
@@ -158,7 +136,7 @@ export function BoxWorkbench({
       const response = await fetch(sample.path);
       if (!response.ok) throw new Error("Contoh dokumen tidak dapat diambil.");
       const blob = await response.blob();
-      const file = new File([blob], sample.filename, { type: "application/pdf" });
+      const file = new File([blob], sample.filename, { type: sample.type });
       await ingestFile(file);
     } catch (e) {
       setIngesting(false);
@@ -170,39 +148,13 @@ export function BoxWorkbench({
     }
   };
 
-  const ingestText = async () => {
-    if (!filename.trim() || !content.trim()) return;
-    setIngesting(true);
-    try {
-      const res = await sendJSON<IngestResult>("/api/documents", "POST", { filename: filename.trim(), content });
-      toast.push({
-        tone: "success",
-        title: "Dokumen masuk ke AI Box",
-        description: `${res.document.filename} · ${res.items.length} baris siap diproses.`,
-      });
-      setFilename("");
-      setContent("");
-      setLastUpload(null);
-      notifyDataChanged();
-      onIngested(res.document.id);
-    } catch (e) {
-      toast.push({
-        tone: "error",
-        title: "Gagal membaca dokumen",
-        description: e instanceof Error ? e.message : "Terjadi kesalahan saat membaca dokumen.",
-      });
-    } finally {
-      setIngesting(false);
-    }
-  };
-
   const onPickFile = (file: File | undefined | null) => {
     if (!file) return;
     if (!isSupportedDocumentFilename(file.name)) {
       toast.push({
         tone: "error",
         title: "Format belum didukung",
-        description: "Gunakan PDF, DOC/DOCX, XLS/XLSX, gambar PNG/JPG/WebP, CSV, TXT, atau JSON.",
+        description: "Gunakan PDF, gambar JPG/PNG/WebP, Word DOC/DOCX, atau Excel XLS/XLSX.",
       });
       return;
     }
@@ -278,34 +230,15 @@ export function BoxWorkbench({
   return (
     <section data-slot="box-workbench" className="min-w-0">
       <Card className="p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <SectionTitle>Masukkan dokumen</SectionTitle>
-            <p className="mt-1 text-[12px] text-muted">
-              Satu dokumen bisa berisi banyak baris. Baris dibaca sekali, lalu diproses agen.
-            </p>
-          </div>
-          <RubberSegment
-            items={[
-              { value: "file", label: "Unggah file" },
-              { value: "text", label: "Tempel teks" },
-            ]}
-            value={mode}
-            onChange={(v) => setMode(v === "text" ? "text" : "file")}
-            size="sm"
-            trackColor="#e3e8e7"
-            thumbColor="#ffffff"
-            textColor="#56677a"
-            activeTextColor="#0d2137"
-            radius={8}
-            className="shrink-0"
-            aria-label="Mode masukan dokumen"
-          />
+        <div>
+          <SectionTitle>Masukkan dokumen</SectionTitle>
+          <p className="mt-1 text-[12px] text-muted">
+            Unggah PDF, foto dokumen, atau file kantor. Satu dokumen bisa berisi banyak baris; baris dibaca
+            sekali, lalu diproses agen.
+          </p>
         </div>
 
-        {mode === "file" ? (
-          <>
-            <input
+        <input
               ref={inputRef}
               type="file"
               accept={DOCUMENT_ACCEPT}
@@ -426,7 +359,7 @@ export function BoxWorkbench({
                   </span>
                 </p>
                 <p className="mt-1.5 text-[12px] text-muted">
-                  PDF · Word DOC/DOCX · Excel XLS/XLSX · gambar PNG/JPG/WebP (OCR) · CSV, TXT, JSON
+                  PDF · foto/scan JPG/PNG/WebP (OCR) · Word DOC/DOCX · Excel XLS/XLSX
                 </p>
                 {ingesting ? (
                   <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-lg bg-card/95 text-[13px] font-medium text-ink">
@@ -451,73 +384,6 @@ export function BoxWorkbench({
                 </button>
               ))}
             </div>
-          </>
-        ) : (
-          <div className="mt-5 space-y-4">
-            <div>
-              <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-muted">
-                <Icon name="file-text" className="h-3.5 w-3.5" />
-                Dokumen contoh
-              </p>
-              <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                {SAMPLES.map((s) => (
-                  <button
-                    key={s.label}
-                    type="button"
-                    onClick={() => {
-                      setFilename(s.filename);
-                      setContent(s.content);
-                    }}
-                    className="cursor-pointer rounded-lg border border-line bg-paper/50 px-3 py-2.5 text-left transition-colors hover:border-forest/35 hover:bg-card active:translate-y-px"
-                    title={s.hint}
-                  >
-                    <span className="block text-[12px] font-medium text-ink">{s.label}</span>
-                    <span className="mt-0.5 block font-mono text-[10.5px] text-muted">{s.hint}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label htmlFor="doc-filename" className="mb-1.5 block text-[11.5px] font-medium text-muted">
-                Nama file
-              </label>
-              <Input
-                id="doc-filename"
-                value={filename}
-                onChange={(e) => setFilename(e.target.value)}
-                placeholder="mis. mutasi-bca-des-2026.csv"
-                className="h-10 font-mono text-[12.5px] placeholder:font-sans"
-              />
-            </div>
-            <div>
-              <label htmlFor="doc-content" className="mb-1.5 block text-[11.5px] font-medium text-muted">
-                Isi dokumen
-              </label>
-              <Textarea
-                id="doc-content"
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                rows={7}
-                spellCheck={false}
-                placeholder={"tanggal;keterangan;mutasi\n2026-12-02;SETTLEMENT GOFOOD 1201;4.500.000\n...\n\natau:\nvendor: UD Biji Kopi Gayo\ntotal: Rp 9.900.000"}
-                className="resize-y font-mono text-[12px]"
-              />
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <span className="text-[11.5px] text-muted">
-                {content.trim() ? `${content.trim().split("\n").filter((l) => l.trim()).length} baris teks` : "Pilih contoh atau tempel isi dokumen."}
-              </span>
-              <Button
-                onClick={ingestText}
-                disabled={!filename.trim() || !content.trim()}
-                loading={ingesting}
-                icon="inbox"
-              >
-                Masukkan ke AI Box
-              </Button>
-            </div>
-          </div>
-        )}
 
         <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-4 text-[11.5px] text-muted">
           <span className="inline-flex items-center gap-1.5">

@@ -41,7 +41,7 @@ number in the demo dataset is fictional.
 
 | Stage | What happens | Where |
 |---|---|---|
-| **AI Box** | Upload or paste bank statements (CSV), vendor bills / receipts (key-value text or JSON), sales invoices. Indonesian date and rupiah formats are parsed (`9.360.000`, `Rp 9.360.000,00`, `12 Okt 2026`, `12/10/2026`, debit/credit columns or signed `Mutasi`). The Next.js frontend additionally accepts PDF, DOC/DOCX, XLS/XLSX and images by extracting text in the browser and posting `{filename, content}` (see the note below the environment table). | `POST /api/documents`, `/box` |
+| **AI Box** | Upload realistic documents — PDFs, photos/scans (OCR), Word and Excel — of bank statements, vendor bills/receipts and sales invoices; the UI offers four built-in PDF/JPG sample chips (`Invoice PDF`, `Mutasi PDF`, `Faktur PPN (OCR)`, `Struk foto (OCR)`). The API/parser still accepts CSV/TXT/JSON or pasted key-value text for edge cases. Indonesian date and rupiah formats are parsed (`9.360.000`, `Rp 9.360.000,00`, `12 Okt 2026`, `12/10/2026`, debit/credit columns or signed `Mutasi`). The Next.js frontend extracts PDF/DOC/DOCX/XLS/XLSX and image text in the browser and posts `{filename, content}` (see the note below the environment table). | `POST /api/documents`, `/box` |
 | **Agent** | Classifies each line into the chart of accounts, reconciles bank lines against invoices (same direction + exact amount + ≤ 7 days + shared tokens or invoice number), drafts a balanced journal with quoted sources, confidence and reasoning (optional stated PPN is split into PPN Masukan/Keluaran). Optional LLM only for items the rules are unsure about. | `POST /api/agent/run`, `/box` |
 | **Gate** | Auto-posts only when **amount ≤ approval limit AND confidence ≥ confidence threshold**. Everything else waits as a draft for a human. | `/review`, `PATCH /api/company` |
 | **Ledger** | Posted journals become append-only ledger lines. Every journal is re-validated (≥ 2 lines, known accounts, one-sided lines, total debit = total credit) before posting. | `internal/ledger`, `/ledger` |
@@ -111,16 +111,17 @@ table layouts. The committed hard-parse fixtures and regeneration commands are i
 2. **AI Box** — progressive workspace: **Riwayat** on the left (280px default; drag its handle to resize, saved in
    `kenshi.box.historyWidth.v1`, double-click resets), **Unggah & proses** in the middle, **Analisis & hasil** on
    the right at ≥1040px container width; below that the same panels become `Riwayat | Unggah | Hasil` tabs. In
-   **Unggah**, click **Mutasi bank** / **Tagihan vendor** / **Faktur + PPN** (total Rp27.5M including
-   Rp3.025.025 PPN) then **Masukkan ke AI Box** — the new document is auto-selected in Riwayat/right preview and
-   becomes the newest row (`?doc=DOC-…`); press **Jalankan agen · N baris**. While running the four steps expand;
-   on completion the right pane switches to **Hasil agen** with drafted / auto-posted / pending / matched counts
-   and a primary `Tinjau N draf` link, while the workbench collapses to a compact summary (`Lihat hasil`). The
-   right preview shows the first 5 parsed rows; `Lihat semua baris` opens raw source quotes. `Semua dokumen`
-   opens the searchable/filterable library drawer and `Semua baris` opens the full paginated Baris terbaca drawer.
-   The PPN sample produces a 3-line accrual draft (Dr Piutang Usaha / Cr Penjualan / Cr PPN Keluaran); approve it
-   and the *Rekap PPN* card in `/ledger` shows Rp3.025.025 PPN Keluaran — kurang bayar. (In the seeded state every
-   row is already processed; new December samples create new drafts.)
+   **Unggah**, click the realistic `Coba contoh` PDF/JPG chips — `Invoice PDF` (vendor bill Rp10.050.000), `Mutasi
+   PDF` (6 bank rows), `Faktur PPN (OCR)` (Rp27.5M including Rp3.025.025 PPN) and `Struk foto (OCR)` (JPG receipt
+   photo) — each uploads directly (no paste-text form) and is auto-selected in Riwayat/right preview
+   (`?doc=DOC-…`); press **Jalankan agen · N baris**. While running the four steps expand; on completion the right
+   pane switches to **Hasil agen** with drafted / auto-posted / pending / matched counts and a primary
+   `Tinjau N draf` link, while the workbench collapses to a compact summary (`Lihat hasil`). The right preview
+   shows the first 5 parsed rows; `Lihat semua baris` opens raw source quotes. `Semua dokumen` opens the
+   searchable/filterable library drawer and `Semua baris` opens the full paginated Baris terbaca drawer. The
+   Faktur PPN (OCR) sample produces a 3-line accrual draft (Dr Piutang Usaha / Cr Penjualan / Cr PPN Keluaran):
+   approve it and the *Rekap PPN* card in `/ledger` shows Rp3.025.025 PPN Keluaran — kurang bayar. (In the seeded
+   state every row is already processed; new December samples create new drafts.)
 3. **Persetujuan** — three drafts wait for you:
    - `INV-KN-3390` vendor bill (Rp1.85M, confidence 87%) — accrual: Dr Kemasan & Perlengkapan / Cr Utang Usaha;
    - `TRANSFER KE ANDI 0921` (Rp350k, confidence 55%) — the agent openly flags what it does not know;

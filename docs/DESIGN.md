@@ -73,14 +73,14 @@ emoji in the interface. The AI assistant is marked by a square **K** monogram ra
 
 ## 3. React Bits components (tactile layer)
 
-Six components from [React Bits](https://reactbits.dev) (vendored under `src/components/reactbits/`, license notes
-there) provide physical-feeling micro-interactions while staying inside the ledger palette:
+Five components from [React Bits](https://reactbits.dev) (vendored under `src/components/reactbits/`, license notes
+there) provide physical-feeling micro-interactions while staying inside the ledger palette (`RubberSegment` is
+still vendored but has no current call site after AI Box intake became file-only):
 
 | Component | Where | Interaction |
 |---|---|---|
 | `CountUp` via `CountStat` | AI Box: stat tiles (Siap diproses / Menunggu Anda) and agent result tiles | Integer counters count up on mount, then settle on the exact number by wall clock even in headless/reduced-motion contexts |
 | `CountMoney` | Ringkasan: balance hero, revenue, COGS, net profit | Renders the exact `formatIDR` string on first paint — rupiah never animates through wrong intermediate figures |
-| `RubberSegment` | AI Box intake mode | Rubber-band thumb switches "Unggah file" ↔ "Tempel teks" |
 | `StatusMark` | AI Box agent steps | Animated pending/run/done/fail marks with localized screen-reader text |
 | `HoldButton` | Persetujuan reverse modal | Press and hold ~1.1s to confirm a journal reversal; releasing or blurring cancels |
 | `SlideCommit` | Pengaturan reset modal | Slide handle to the end to confirm resetting the demo; shows success state before reload |
@@ -162,11 +162,11 @@ shadcn's `InputGroup` send button (see §5).
   radius; links use `buttonStyles()`), **Card** (shadcn Card, 10px radius), **Badge** (shadcn Badge + tone/dot/icon
   classes), **Skeleton** (shadcn Skeleton + `.skeleton` shimmer), **Segmented** (shadcn `Tabs`/`TabsList`/
   `TabsTrigger` with 2px forest underline + count chips and Radix arrow-key roving — review tabs, audit actors,
-  ledger tabs, statement tabs, Kepatuhan hub; the AI Box mode switch keeps `RubberSegment`), **Modal** → shadcn
+  ledger tabs, statement tabs, Kepatuhan hub), **Modal** → shadcn
   `Dialog` (role dialog, focus trap, scroll lock, ESC/backdrop close, sticky footer), **Drawer** → shadcn `Sheet`
   (540px right sheet, same footer, z 55), **Divider** → `Separator`. **Forms:** Input, Textarea, Select,
   RadioGroup/RadioGroupItem, Slider and Label are re-exported shadcn components used directly across the app and
-  compliance layer (Box paste editor, ledger/audit/mapping search, settings profile, Reject modal, policy options,
+  compliance layer (Box library search, ledger/audit/mapping search, settings profile, Reject modal, policy options,
   confidence threshold, assistant composer). **CommandPalette** is shadcn `Command`/`CommandInput`/`CommandList`/
   `CommandGroup`/`CommandItem` (cmdk) keeping the existing substring filter, quick-ask Enter flow (opens the Tanya
   panel and asks), `persetujuan` navigation, ESC/backdrop close and body-scroll lock.
@@ -270,8 +270,10 @@ shadcn's `InputGroup` send button (see §5).
   drawer: search (`Cari nama, ID, atau jenis…`, multi-token, clear button + Esc), kind filter with counts,
   newest/oldest/name sort, 6 / 12 / 24 per page, range + accessible pagination, filtered-empty state with
   `Hapus filter`; selecting a row selects the document, closes the drawer and leaves `?doc=`.
-  **Unggah & proses** combines intake and agent in one card. Intake keeps the three paste samples, three
-  **Coba contoh** PDF chips (`Invoice PDF`, `Mutasi PDF`, `Struk pindai (OCR)` fetching `/samples/*.pdf`), and
+  **Unggah & proses** combines intake and agent in one card. Intake is file-only and realistic: four
+  **Coba contoh** chips (`Invoice PDF`, `Mutasi PDF`, `Faktur PPN (OCR)`, `Struk foto (OCR)`) fetch `/samples`
+  PDFs + a JPG receipt (no paste-text toggle or TXT/CSV sample cards; CSV/TXT/JSON remain accepted by the
+  parser/extractor for edge uploads but are not advertised), and
   browser-side extraction (`pdfjs-dist` via `pdf-layout.ts`, `mammoth`, SheetJS `xlsx`, `@file-viewer/doc`);
   images, image-only PDFs and unparseable PDFs fall back to the server-only Command Code vision
   `POST /llm/ocr` (JPEG ≤1600px, transcription-only prompt, one retry, no image persistence, 503 + localized
@@ -279,8 +281,8 @@ shadcn's `InputGroup` send button (see §5).
   so nothing jumps: the success card is a real `<button>` with `file-text` icon + uppercase extension badge
   (`PDF`, `DOCX`, `XLSX`…), truncated filename (full in `title`), format label + row count (`PDF (OCR) · 1 baris
   siap diproses`), optional filtered extraction note, and an `Unggah file lain` pill; clicking/dropping replaces
-  the upload (staged overlay/spinner runs on the card), a failed replacement keeps the previous card, a successful
-  paste clears it, and reload resets to the dropzone. Agent: two stat tiles (Siap diproses / Menunggu Anda),
+  the upload (staged overlay/spinner runs on the card), a failed replacement keeps the previous card, and reload
+  resets to the dropzone. Agent: two stat tiles (Siap diproses / Menunggu Anda),
   one collapsible disclosure (`4 langkah agen & aturan otomatis`) holding the four `StatusMark` rows and the
   auto-post rule sentence; the steps expand automatically only while the run is in flight. One primary button
   (`Jalankan agen · N baris`; secondary disabled when 0). A completed run shows only a compact mint summary

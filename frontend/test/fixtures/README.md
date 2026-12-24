@@ -69,7 +69,8 @@ intermediate only. The in-app "Coba contoh" chips under the AI Box dropzone serv
 
 ```bash
 cp test/fixtures/files/invoice-kusut.pdf test/fixtures/files/mutasi-bank-tabel.pdf \
-   test/fixtures/files/struk-scan-keriput.pdf public/samples/
+   test/fixtures/files/struk-scan-keriput.pdf test/fixtures/files/faktur-ppn-miring.pdf \
+   test/fixtures/files/struk-scan-keriput.jpg public/samples/
 ```
 
 ## Browser QA notes

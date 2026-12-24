@@ -56,7 +56,7 @@ export const GUIDE_STEPS: readonly GuideStepDef[] = [
     ordinal: 1,
     title: "Masukkan dokumen pertama",
     description:
-      "Buka AI Box dan pakai salah satu contoh (mutasi bank, tagihan vendor, atau faktur) atau tempel teks sendiri.",
+      "Buka AI Box, pilih salah satu contoh nyata (invoice PDF, mutasi PDF, faktur PPN, atau foto struk), atau unggah dokumen sendiri.",
     href: "/box",
     cta: "Buka AI Box",
   },
