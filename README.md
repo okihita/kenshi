@@ -93,7 +93,7 @@ kepatuhan → tanya & audit.**
 | **Tanya** | `/ask` | Chat UI with a greeting, quick prompts, free-form input, animated answers and an intent badge. Answers are computed from posted journals only, always cite `JR-…` journals (chips open the journal drawer), show the scope line (`Dihitung dari N jurnal posted · …`) and deep-link actions (`Buka PPN`, `Tinjau 3 draf`), and mention pending drafts. The same thread is available on any page through the collapsible **Tanya buku panel** (sidebar Tanya, `⌘J`/Ctrl+J, mobile top-bar chat icon, ⌘K quick questions); page context tunes its suggestions and chips. Write requests (“tolong setujui draf…”, “buatkan jurnal…”) and unrelated topics are refused read-only. Deep linkable: `/ask?q=Kenapa%20margin%20November%20turun%3F`. Empty-data cases answer “belum ada”, never guess. |
 | **Jejak audit** | `/audit` | Full trail by day (Hari ini / Kemarin / dates), filterable by actor (Anda / Agen / Sistem) and free-text search with a clear button; a contextual `Reset filter` appears whenever a search or actor filter is active; each event opens a detail modal with entity, action and technical JSON. |
 | **Cara kerja** | `/cara-kerja` | System-design page for reviewers: a **Mermaid flowchart (left → right)** of the accounting workflow (AI Box → agen → gerbang persetujuan → posting/buku besar append-only → laporan/SAK EP/tanya/audit, plus 24h reversal) and a second **Mermaid LR** map of the architecture (UI → typed API adapter → mock vs Go + SQLite; optional server-only `/llm/chat` → Command Code), each with its Mermaid source under “Lihat kode Mermaid”, plus four honest-limit cards (deterministic first, not LangGraph/tool-calling/RAG, mock vs Go parity, server-side key). |
-| **Pengaturan** | `/settings` | Company profile, **“Kerangka & pelaporan”** (SAK EP ↔ SAK EMKM, purpose, transition date, preparer/penanggung jawab; saves via `PATCH /api/compliance/profile`), approval rules (same shared form as the review modal), the 21-account chart with PPN tags, and “Reset data demo” with confirmation. |
+| **Pengaturan** | `/settings` | A responsive **2-column workspace** (container query at ≥860px: main column + fixed 340px rail, no empty grid cells): **“Kerangka & pelaporan”** (SAK EP ↔ SAK EMKM radio cards, purpose, transition date, preparer/penanggung jawab in a 4-up field row, framework notes, links to Laporan/Kepatuhan/Transisi, pinned save footer; saves via `PATCH /api/compliance/profile`) beside **Profil bisnis** (identity card, evenly stretched detail rows, workspace summary Dokumen/Jurnal/Draf menunggu); **Aturan persetujuan** (shared form with Review modal, pinned save row) beside **Data demo** (storage facts, privacy callout, badges, reset button + confirmation modal) — rows stretch to matching card heights and fill their width; **Bagan akun** spans the full width below in five account-type columns with PPN tags. Below 860px the layout flows single-column (Profile first, destructive Data demo last). |
 | **Peta jalan** | `/roadmap` | Accounting is live; Penggajian & Persediaan are “soon” previews with a local “Saya tertarik” state — mirroring Keibi's accounting → payroll → inventory roadmap. |
 | **Laporan keuangan** | `/laporan` | SAK EP reports computed from posted journals: **Laba rugi, Posisi keuangan, Perubahan ekuitas, Arus kas, Rekonsiliasi fiskal** tabs with tie-out status. Source-count buttons open a line drawer → journal drawer. “Tanya laporan ini” opens a grounded AI drawer with citations. EMKM hides equity and cash-flow tabs. Deep-linkable with `?tab=`. |
 | **Kepatuhan** | `/kepatuhan` | **Ringkasan** scorecard + “Perlu perhatian Anda” exception rows with deep links + collapsible “Semua pemeriksaan”; **Catatan** disclosure register (AI draft → edit → human confirm, or not-applicable with reason); **Kebijakan** register (guarded updates; tax regime toggle); **Pemetaan** searchable COA→statement table with clear-icon search and count badge. Period-closed states lock all mutations. |
@@ -357,6 +357,23 @@ What the mock engine really does:
   and reopens sequential steps (3/6 → 4/6) with audit; desktop reporting group, command-palette reporting commands,
   mobile primary tabs and `Lainnya` sheet navigate correctly. Dataset arithmetic was also probed offline: every
   statement ties, cash flow closes to bank Rp278.870.000, PP 23 = Rp2.450.000 and Pasal 31E = Rp25.725.700.
+- **Settings responsive workspace (dev + production):** root `@container` grid uses container queries (not
+  viewport breakpoints) so a docked Tanya panel collapses it correctly. At **1440×900**: columns `696px 340px`
+  (x 304 / 1016, full 1052 content); row1 Kerangka & Profil both **527px** (y 135–662), row2 Aturan & Data demo
+  both **486px** (y 678–1164), row3 Bagan akun full width **412px** (y 1180–1592) with 5 group columns
+  `188×302` (previously 3 columns leaving a blank cell; old layout was 2311px tall with 607px/429px holes beside
+  Profile/Aturan). Page now **1640px** (`scrollMax 740` vs 1411). Profile detail rows stretch evenly
+  (45/63/45/46) and workspace stats read 25/83/3; Framework header 65px with quiet borderless Laporan/Kepatuhan
+  links, fields 4-up at `149.5px`, radio cards `317×134`, footer bottom gap 1px; Data demo footer bottom gap 1px.
+  At **1920×1080**: `1176/340` cols, rows **525 / 486 / 394**, page 1619 (`scrollMax 539`). At **1280×900**:
+  `536/340` cols, rows **664 / 513 / 466**, page 1858 (`scrollMax 958` vs 2608 before), overflow 0. With **Tanya
+  docked at 1440** (container 716px): single column `716px`, order Profile → Framework → Rules → Bagan → Data demo,
+  overflow 0. At **390**: single `358px` column, order Profile (480) → Framework (1009) → Rules (670) → Bagan
+  (845) → Data demo (457), overflow 0; header wraps actions under text (125px) instead of squeezing. Interactions:
+  edit preparer → save enables, PATCH toast + state `Rina Uji`, save returns disabled once the refresh settles;
+  approval preset Rp2 jt →
+  save toast, localStorage limit 2,000,000, settles disabled; reset modal opens `Reset data demo?`; shared
+  `ApprovalRulesForm` in `/review` modal (576×481, fillHeight false) remains unchanged. No console errors.
 - Browser-exercised legacy flows (production build): sample ingest → agent run → draft; approve, reject (chip +
   reason) and reverse (countdown + reversal notice); rule edit (preset → save → chip refresh); ledger tabs, search,
   journal drawer, CSV export; PPN sample → 3-line draft → approval → PPN recap populated; Ask via deep link, typed

@@ -366,11 +366,25 @@ shadcn's `InputGroup` send button (see §5).
 - **Jejak audit:** underline actor tabs + search with clear icon and contextual `Reset filter`, grouped day cards where each day is a **log table**: time column,
   actor column, event badge + summary + `action · entity/id` meta, chevron; clicking opens a modal with summary,
   four metadata tiles and a dark JSON block. Default 60 events with a "Tampilkan 60 lagi" footer.
-- **Pengaturan:** profile card (K tile, identity rows, data-source badge), **"Kerangka & pelaporan"** card
-  (`ComplianceProfileForm`: framework cards SAK EP / SAK EMKM, purpose, transition date, preparer/penanggung
-  jawab, links to Laporan/Kepatuhan/Transisi), shared `ApprovalRulesForm` (limit field + presets, confidence
-  slider, live-before/after preview), chart of accounts grouped by type with PPN tags, demo data card with reset
-  button → confirmation modal using **SlideCommit** ("Geser untuk reset") and explicit replacement counts.
+- **Pengaturan:** responsive 2-column workspace driven by a root `@container` query (`@min-[860px]` →
+  `minmax(0,1fr) 340px`, single column below; `@min-[1000px]` fields 4-up and accounts 5-up). Explicit `order`
+  classes keep mobile reading order Profile → “Kerangka & pelaporan” → Aturan persetujuan → Bagan akun → Data
+  demo, while the wide grid places **“Kerangka & pelaporan”** (main left, 1fr) beside **Profile** (340px rail),
+  **Aturan persetujuan** beside **Data demo**, and **Bagan akun** full width below — no empty grid cells and
+  rows stretch to equal heights. Profile card: K tile, identity rows in a `flex-1` `dl` whose rows grow evenly to
+  fill the card, data-source badge, and a bottom **Ringkasan ruang kerja** block (Dokumen / Jurnal / Draf menunggu
+  from `/api/overview`, amber pending only when > 0) separated by a hairline. **“Kerangka & pelaporan”**
+  (`ComplianceProfileForm`, `className` hook): header uses `flex-1` text + quiet borderless Laporan/Kepatuhan
+  links + SAK badge; framework radio cards SAK EP / SAK EMKM sit full width; the purpose/transition/preparer/
+  approver fields use a 2-up grid that becomes 4-up in a ≥1000px container; year-end/period facts, note and
+  Transisi link follow; fieldset is a flex column with a spacer and `mt-auto` footer pinning the save row to the
+  bottom (no trailing dead space). Shared `ApprovalRulesForm` gains optional `fillHeight` (Settings only: flex
+  column + `mt-auto` save row; Review modal stays `space-y-5`): limit field + presets, confidence slider,
+  live-before/after preview. **Data demo** in the 340px rail: localStorage facts paragraph, bordered privacy
+  callout with shield (no-key vs `KENSHI_LLM_API_KEY` behaviour), three neutral badges, and a `mt-auto` footer
+  with full-width reset button + reload note. Chart of accounts grouped by type in 5 equal columns (5-up at
+  ≥860px container, 3/2/1 below) with 12px rows, compact 10px codes and PPN tags; demo data reset button →
+  confirmation modal using **SlideCommit** (“Geser untuk reset”) and explicit replacement counts.
 - **Peta jalan:** navy "Akuntansi · Fase 01" card listing shipped features; two white "Segera hadir" cards for
   Penggajian (BPJS, PPh 21 TER) and Persediaan (FIFO/avg, opname) with interest buttons; closing card states the two
   product invariants (no number without a source; no change without approval).
