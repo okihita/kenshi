@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "./icons";
@@ -43,7 +43,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
 function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { open: assistantOpen, openPanel } = useAssistant();
+  const { open: assistantOpen, openPanel, panelWidth } = useAssistant();
   const railVisible = railVisibleForPath(pathname);
   const { data: overview } = useApi<Overview>("/api/overview");
   const { data: compliance } = useApi<ComplianceOverview>("/api/compliance/overview");
@@ -121,7 +121,10 @@ function Shell({ children }: { children: ReactNode }) {
   }, [moreOpen]);
 
   return (
-    <div className="min-h-screen">
+    <div
+      className="min-h-screen"
+      style={{ "--assistant-width": `${panelWidth}px` } as CSSProperties}
+    >
       {/* ------------------------------------------------- Desktop sidebar */}
       <aside
         id="app-sidebar"
@@ -416,9 +419,9 @@ function Shell({ children }: { children: ReactNode }) {
           "app-shell-content",
           sidebarCollapsed ? "md:pl-16" : "md:pl-[264px]",
           // Closed: reserve the 44px collapsed rail. Open at xl (≥1280): dock
-          // the 380px panel beside the content instead of covering it.
+          // the resizable panel (--assistant-width) beside the content instead of covering it.
           railVisible && !assistantOpen && "md:pr-11",
-          assistantOpen && "xl:pr-[380px]",
+          assistantOpen && "assistant-open",
         )}
       >
         <main className="w-full min-w-0 px-4 pb-28 pt-5 sm:px-6 sm:pt-7 md:pb-12 lg:px-8 lg:pt-8 xl:px-10">

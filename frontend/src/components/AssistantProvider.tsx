@@ -16,6 +16,13 @@ import { useApi } from "@/lib/hooks";
 import { refineGroundedAnswer } from "@/lib/llm";
 import { railVisibleForPath, routeLabelForPath } from "@/lib/assistant";
 import {
+  ASSISTANT_PANEL_DEFAULT_WIDTH,
+  ASSISTANT_PANEL_WIDTH_STORAGE_KEY,
+  clampAssistantPanelWidth,
+  maxAssistantPanelWidth,
+  parseStoredAssistantPanelWidth,
+} from "@/lib/assistant-panel";
+import {
   createGuideStore,
   dismissGuideSummary as dismissGuideSummaryState,
   guideStepForPath,
@@ -50,10 +57,19 @@ export const ASSISTANT_GREETING =
 
 /**
  * At ≥1280px the panel is docked: it pushes the main column inward
- * (`padding-right: 380px`) instead of covering it. Below 1280 it is an overlay
- * drawer/sheet (see docs/ASK_PANEL.md §6.2 / §8).
+ * (`--assistant-width`, 380px default, user-resizable 320–480px) instead of
+ * covering it. Below 1280 it is an overlay drawer/sheet (see docs/ASK_PANEL.md §6.2 / §8).
  */
 export const ASSISTANT_DOCK_QUERY = "(min-width: 1280px)";
+
+function persistAssistantPanelWidth(width: number) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(ASSISTANT_PANEL_WIDTH_STORAGE_KEY, String(width));
+  } catch {
+    // private mode / storage disabled: keep the in-memory width
+  }
+}
 
 interface AssistantValue {
   messages: AssistantMessage[];
@@ -67,6 +83,16 @@ interface AssistantValue {
   togglePanel: () => void;
   /** true at ≥1280px: the open panel docks beside the content, never on top of it */
   dockedViewport: boolean;
+  /** Effective docked width in px (stored preference clamped to this viewport) */
+  panelWidth: number;
+  /** Largest allowed width at the current viewport so the main column stays usable */
+  panelMaxWidth: number;
+  /** Update the docked width; optionally persist it to localStorage */
+  setPanelWidth: (width: number, persist?: boolean) => void;
+  /** Persist the current width preference (called on pointer release) */
+  commitPanelWidth: () => void;
+  /** Reset the width to the 380px default and persist it */
+  resetPanelWidth: () => void;
   context: AskContext;
   setPageContext: (patch: Partial<AskContext> | null) => void;
   /** "ask" = grounded chat, "guide" = deterministic onboarding steps */
@@ -94,6 +120,12 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   const [panelMode, setPanelModeState] = useState<AssistantPanelMode>("ask");
   const [dockedViewport, setDockedViewport] = useState(false);
   const [pagePatch, setPagePatch] = useState<Partial<AskContext> | null>(null);
+  const [panelWidthPreference, setPanelWidthPreference] = useState(ASSISTANT_PANEL_DEFAULT_WIDTH);
+  const panelWidthPreferenceRef = useRef(ASSISTANT_PANEL_DEFAULT_WIDTH);
+  const [viewportWidth, setViewportWidth] = useState(0);
+  const viewportWidthRef = useRef(0);
+  const panelWidth = clampAssistantPanelWidth(panelWidthPreference, viewportWidth);
+  const panelMaxWidth = maxAssistantPanelWidth(viewportWidth);
 
   // Guide state lives here so the Ringkasan card, the panel tab and auto-open
   // all share one view derived from real audit events (no LLM involved).
@@ -167,6 +199,34 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   const guideLoading = !guideHydrated || (guideEvents === null && auditApi.loading);
   const guideError = guideEvents === null && auditApi.error ? auditApi.error : null;
 
+  // Restore the saved docked panel width and keep the viewport clamp current.
+  // The panel is closed on load, so there is no pre-paint width flash to pin.
+  useEffect(() => {
+    const readViewport = () => {
+      const next = window.innerWidth;
+      viewportWidthRef.current = next;
+      setDockedViewport(window.matchMedia(ASSISTANT_DOCK_QUERY).matches);
+      setViewportWidth((prev) => (prev === next ? prev : next));
+    };
+    readViewport();
+    window.addEventListener("resize", readViewport);
+    const id = window.setTimeout(() => {
+      let stored: number | null = null;
+      try {
+        stored = parseStoredAssistantPanelWidth(window.localStorage.getItem(ASSISTANT_PANEL_WIDTH_STORAGE_KEY));
+      } catch {
+        // storage disabled: fall back to the default width
+      }
+      const next = stored ?? ASSISTANT_PANEL_DEFAULT_WIDTH;
+      panelWidthPreferenceRef.current = next;
+      setPanelWidthPreference(next);
+    }, 0);
+    return () => {
+      window.removeEventListener("resize", readViewport);
+      window.clearTimeout(id);
+    };
+  }, []);
+
   // Track the dock threshold (1280px) — above it the panel pushes the content.
   useEffect(() => {
     const mq = window.matchMedia(ASSISTANT_DOCK_QUERY);
@@ -174,6 +234,24 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
     apply();
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
+  }, []);
+
+  const setPanelWidth = useCallback((width: number, persist = false) => {
+    const next = clampAssistantPanelWidth(width, viewportWidthRef.current);
+    panelWidthPreferenceRef.current = next;
+    setPanelWidthPreference(next);
+    if (persist) persistAssistantPanelWidth(next);
+  }, []);
+
+  const commitPanelWidth = useCallback(() => {
+    persistAssistantPanelWidth(panelWidthPreferenceRef.current);
+  }, []);
+
+  const resetPanelWidth = useCallback(() => {
+    const next = clampAssistantPanelWidth(ASSISTANT_PANEL_DEFAULT_WIDTH, viewportWidthRef.current);
+    panelWidthPreferenceRef.current = next;
+    setPanelWidthPreference(next);
+    persistAssistantPanelWidth(next);
   }, []);
 
   const setPageContext = useCallback((patch: Partial<AskContext> | null) => {
@@ -338,6 +416,11 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       closePanel,
       togglePanel,
       dockedViewport,
+      panelWidth,
+      panelMaxWidth,
+      setPanelWidth,
+      commitPanelWidth,
+      resetPanelWidth,
       context,
       setPageContext,
       panelMode,
@@ -360,6 +443,11 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       closePanel,
       togglePanel,
       dockedViewport,
+      panelWidth,
+      panelMaxWidth,
+      setPanelWidth,
+      commitPanelWidth,
+      resetPanelWidth,
       context,
       setPageContext,
       panelMode,

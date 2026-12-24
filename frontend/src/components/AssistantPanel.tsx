@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon } from "@/components/icons";
@@ -10,6 +16,7 @@ import GuidePanel from "@/components/GuidePanel";
 import { JournalDrawer } from "@/components/JournalDetail";
 import { useAssistant } from "@/components/AssistantProvider";
 import { contextLabelForContext, railVisibleForPath, suggestionsForContext } from "@/lib/assistant";
+import { ASSISTANT_PANEL_MIN_WIDTH } from "@/lib/assistant-panel";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/shadcn/marker";
 import { Button } from "@/components/shadcn/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
@@ -19,12 +26,147 @@ const HEADER_BUTTON =
   "w-9 rounded-lg border-line bg-card px-0 text-ink-soft shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(13,33,55,0.06)] hover:border-forest/40 hover:bg-[#fbfcfd]";
 
 /**
+ * Left-edge resize handle for the docked panel. Kept as its own component so
+ * closing the panel (or dropping back to the overlay mode) unmounts it and
+ * guarantees the body cursor / transition lock are released.
+ */
+function PanelResizer({
+  width,
+  maxWidth,
+  onResize,
+  onCommit,
+  onReset,
+}: {
+  width: number;
+  maxWidth: number;
+  onResize: (width: number) => void;
+  onCommit: () => void;
+  onReset: () => void;
+}) {
+  const [resizing, setResizing] = useState(false);
+  const dragRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null);
+
+  // While dragging, lock the cursor/text selection and pause the shell's
+  // 240ms padding glide so the main column tracks the pointer immediately.
+  useEffect(() => {
+    if (!resizing) return;
+    const root = document.documentElement;
+    root.setAttribute("data-assistant-resizing", "1");
+    const previousCursor = document.body.style.cursor;
+    const previousSelect = document.body.style.userSelect;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    return () => {
+      dragRef.current = null;
+      root.removeAttribute("data-assistant-resizing");
+      document.body.style.cursor = previousCursor;
+      document.body.style.userSelect = previousSelect;
+    };
+  }, [resizing]);
+
+  const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    dragRef.current = { pointerId: e.pointerId, startX: e.clientX, startWidth: width };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // synthetic pointer events have no active capture
+    }
+    setResizing(true);
+  };
+
+  const moveResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    // The panel's left edge moves with the pointer: dragging left widens it.
+    onResize(drag.startWidth + (drag.startX - e.clientX));
+  };
+
+  const finishResize = (e: ReactPointerEvent<HTMLDivElement>, persist: boolean) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dragRef.current = null;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore synthetic capture
+    }
+    setResizing(false);
+    if (persist) onCommit();
+  };
+
+  const onLostResizeCapture = () => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    setResizing(false);
+    onCommit();
+  };
+
+  const onResizeKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? 8 : 16;
+    let next: number | null = null;
+    if (e.key === "ArrowLeft") next = Math.min(width + step, maxWidth);
+    else if (e.key === "ArrowRight") next = Math.max(width - step, ASSISTANT_PANEL_MIN_WIDTH);
+    else if (e.key === "Home") next = ASSISTANT_PANEL_MIN_WIDTH;
+    else if (e.key === "End") next = maxWidth;
+    else return;
+    e.preventDefault();
+    // At a limit (including a stored wider width clamped by this viewport),
+    // don't overwrite the saved preference.
+    if (next === width) return;
+    onResize(next);
+    onCommit();
+  };
+
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Atur lebar panel Tanya"
+      aria-controls="assistant-panel"
+      aria-valuenow={width}
+      aria-valuemin={ASSISTANT_PANEL_MIN_WIDTH}
+      aria-valuemax={maxWidth}
+      aria-valuetext={`${width} piksel`}
+      tabIndex={0}
+      title="Tarik untuk mengatur lebar panel (klik dua kali untuk reset)"
+      data-slot="assistant-resizer"
+      data-dragging={resizing ? "true" : undefined}
+      onPointerDown={startResize}
+      onPointerMove={moveResize}
+      onPointerUp={(e) => finishResize(e, true)}
+      onPointerCancel={(e) => finishResize(e, true)}
+      onLostPointerCapture={onLostResizeCapture}
+      onKeyDown={onResizeKey}
+      onDoubleClick={(e) => {
+        e.preventDefault();
+        onReset();
+      }}
+      className="group absolute inset-y-0 left-0 z-20 flex w-3 -translate-x-1/2 cursor-col-resize touch-none select-none items-stretch justify-center focus-visible:outline-none"
+    >
+      <span
+        aria-hidden="true"
+        className={cx(
+          "w-[3px] rounded-full transition-colors",
+          resizing
+            ? "bg-forest/55"
+            : "bg-transparent group-hover:bg-forest/35 group-focus-visible:bg-forest/55",
+        )}
+      />
+    </div>
+  );
+}
+
+/**
  * The global "Tanya buku" assistant surface.
  *
  * - Closed: a 44px collapsed rail at the right edge (desktop routes except /ask).
- * - Open at ≥1280px: **docked** — a 380px side panel that pushes the main content
+ * - Open at ≥1280px: **docked** — a 380px default side panel, user-resizable
+ *   320–480px (saved in `kenshi.assistant.width.v1`), that pushes the main content
  *   inward (no backdrop, not modal) so the page stays readable beside it.
- * - Open below 1280px: overlay drawer (400px) / full-width mobile sheet with backdrop.
+ * - Open below 1280px: overlay drawer (400px) / full-width mobile sheet with backdrop
+ *   (fixed, never resizable — the saved width only applies when docked).
  *
  * Geometry and breakpoints: docs/ASK_PANEL.md §6.2 / §8.
  */
@@ -42,6 +184,11 @@ export default function AssistantPanel() {
     panelMode,
     setPanelMode,
     guide,
+    panelWidth,
+    panelMaxWidth,
+    setPanelWidth,
+    commitPanelWidth,
+    resetPanelWidth,
   } = useAssistant();
   const pathname = usePathname() ?? "/";
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -116,13 +263,23 @@ export default function AssistantPanel() {
         role="dialog"
         aria-modal={docked ? undefined : true}
         aria-label="Tanya buku"
+        data-docked={docked ? "true" : undefined}
         className={cx(
           "fixed inset-y-0 right-0 z-[45] flex flex-col border-l border-line-strong bg-card",
           docked
-            ? "w-[380px] assistant-panel-docked"
+            ? "assistant-panel-docked"
             : "w-full animate-fade-in shadow-[-12px_0_36px_-18px_rgba(8,28,47,0.35)] sm:w-[400px]",
         )}
       >
+        {docked ? (
+          <PanelResizer
+            width={panelWidth}
+            maxWidth={panelMaxWidth}
+            onResize={(width) => setPanelWidth(width)}
+            onCommit={commitPanelWidth}
+            onReset={resetPanelWidth}
+          />
+        ) : null}
         <header className="flex items-center gap-2.5 border-b border-line px-4 py-3">
           <AssistantAvatar />
           <div className="min-w-0 flex-1">
