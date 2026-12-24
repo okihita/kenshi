@@ -27,7 +27,7 @@ export function BoxHistory({
   return (
     <aside data-slot="box-history" className="min-w-0">
       <Card className="flex flex-col overflow-hidden p-0">
-        <div className="flex items-start justify-between gap-2 border-b border-line px-4 py-3.5">
+        <div className="flex items-start justify-between gap-2 border-b border-line px-3.5 py-3.5">
           <div className="min-w-0">
             <h2 className="text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">Riwayat</h2>
             <p className="mt-0.5 text-[11.5px] text-muted">
@@ -45,13 +45,13 @@ export function BoxHistory({
         </div>
 
         {error ? (
-          <div className="p-4">
+          <div className="p-3.5">
             <ErrorBox message={error} onRetry={onRetry} />
           </div>
         ) : loading ? (
           <div className="space-y-2 p-3">
             {[0, 1, 2, 3, 4].map((i) => (
-              <Skeleton key={i} className="h-[48px] rounded-md" />
+              <Skeleton key={i} className="h-[44px] rounded-md" />
             ))}
           </div>
         ) : documents.length === 0 ? (
@@ -63,7 +63,7 @@ export function BoxHistory({
         ) : (
           <ul
             aria-label="Riwayat dokumen"
-            className="max-h-[560px] min-h-[180px] space-y-0.5 overflow-y-auto p-2"
+            className="max-h-[560px] min-h-[180px] space-y-0.5 overflow-y-auto p-1.5"
           >
             {documents.map((d) => {
               const active = selectedDocId === d.id;
@@ -77,7 +77,7 @@ export function BoxHistory({
                     aria-current={active ? "true" : undefined}
                     data-selected={active ? "true" : undefined}
                     className={cx(
-                      "group relative flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35",
+                      "group relative flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35",
                       active
                         ? "bg-paper text-ink ring-1 ring-line-strong"
                         : "hover:bg-paper/70",
@@ -88,7 +88,7 @@ export function BoxHistory({
                     ) : null}
                     <span
                       className={cx(
-                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-md border",
+                        "flex h-7 w-7 shrink-0 items-center justify-center rounded-md border",
                         tone === "sky"
                           ? "border-sky-line bg-sky-soft text-sky-ink"
                           : tone === "violet"
@@ -105,7 +105,7 @@ export function BoxHistory({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span
-                        className="block truncate font-mono text-[11.5px] font-medium text-ink"
+                        className="block truncate font-mono text-[12px] font-medium text-ink"
                         title={d.filename}
                       >
                         {d.filename}

@@ -108,9 +108,10 @@ table layouts. The committed hard-parse fixtures and regeneration commands are i
 
 1. **Ringkasan** — seeded company *CV Kopi Lereng Merbabu*: revenue Rp88.0M in Nov vs Rp90.0M in Oct, gross margin
    80.8% vs 84.9%, bank balance Rp136.48M, 3 drafts pending (Rp9.7M), recent audit entries.
-2. **AI Box** — progressive workspace: **Riwayat** on the left, **Unggah & proses** in the middle, **Analisis &
-   hasil** on the right at ≥1040px container width; below that the same panels become `Riwayat | Unggah | Hasil`
-   tabs. In **Unggah**, click **Mutasi bank** / **Tagihan vendor** / **Faktur + PPN** (total Rp27.5M including
+2. **AI Box** — progressive workspace: **Riwayat** on the left (280px default; drag its handle to resize, saved in
+   `kenshi.box.historyWidth.v1`, double-click resets), **Unggah & proses** in the middle, **Analisis & hasil** on
+   the right at ≥1040px container width; below that the same panels become `Riwayat | Unggah | Hasil` tabs. In
+   **Unggah**, click **Mutasi bank** / **Tagihan vendor** / **Faktur + PPN** (total Rp27.5M including
    Rp3.025.025 PPN) then **Masukkan ke AI Box** — the new document is auto-selected in Riwayat/right preview and
    becomes the newest row (`?doc=DOC-…`); press **Jalankan agen · N baris**. While running the four steps expand;
    on completion the right pane switches to **Hasil agen** with drafted / auto-posted / pending / matched counts

@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { BoxAnalysis, type AnalysisTab } from "@/components/box/BoxAnalysis";
@@ -49,7 +57,18 @@ import {
   type RowPageSize,
   type RowStatusFilter,
 } from "@/lib/rows";
-import { boxLayoutForWidth, type BoxLayout } from "@/lib/box-view";
+import {
+  BOX_ANALYSIS_WIDTH,
+  BOX_HISTORY_DEFAULT_WIDTH,
+  BOX_HISTORY_MIN_WIDTH,
+  BOX_HISTORY_WIDTH_STORAGE_KEY,
+  BOX_WIDE_MIN_WIDTH,
+  boxLayoutForWidth,
+  clampBoxHistoryWidth,
+  maxBoxHistoryWidth,
+  parseStoredBoxHistoryWidth,
+  type BoxLayout,
+} from "@/lib/box-view";
 import type { Document, Overview, RunResult, SourceItem } from "@/lib/api";
 
 const NO_DOCUMENTS: Document[] = [];
@@ -67,6 +86,13 @@ export default function BoxPage() {
 
   const workspaceRef = useRef<HTMLDivElement>(null);
   const [boxLayout, setBoxLayout] = useState<BoxLayout>("wide");
+  const [workspaceWidth, setWorkspaceWidth] = useState(0);
+  // Riwayat rail width: default 280px, draggable on wide layouts and saved as a
+  // user preference; compact tabs ignore it until a wide container returns.
+  const [historyWidth, setHistoryWidth] = useState(BOX_HISTORY_DEFAULT_WIDTH);
+  const [resizingHistory, setResizingHistory] = useState(false);
+  const historyWidthRef = useRef(BOX_HISTORY_DEFAULT_WIDTH);
+  const historyDragRef = useRef<{ pointerId: number; offset: number } | null>(null);
   const [compactTab, setCompactTab] = useState<CompactTab>("workbench");
   const [analysisTab, setAnalysisTab] = useState<AnalysisTab>("doc");
   const [runResult, setRunResult] = useState<RunResult | null>(null);
@@ -132,13 +158,33 @@ export default function BoxPage() {
   const hasRowFilter = rowStatus !== "all";
   const selectedDoc = selectedDocId ? (documents.find((d) => d.id === selectedDocId) ?? null) : null;
   const docItems = selectedDoc ? items.filter((it) => it.document_id === selectedDoc.id) : [];
+  const maxHistoryWidth = maxBoxHistoryWidth(workspaceWidth);
+  const effectiveHistoryWidth = clampBoxHistoryWidth(historyWidth, workspaceWidth);
+
+  const persistHistoryWidth = (value: number) => {
+    try {
+      window.localStorage.setItem(BOX_HISTORY_WIDTH_STORAGE_KEY, String(value));
+    } catch {
+      // Storage can be unavailable (private mode/quota); the width still works for this session.
+    }
+  };
 
   // Container width decides between the three zones and the compact tabbed
   // layout — the sidebar and Tanya panel change available width, not the viewport.
   useIsoLayoutEffect(() => {
     const el = workspaceRef.current;
     if (!el) return;
-    const update = () => setBoxLayout(boxLayoutForWidth(el.clientWidth));
+    const update = () => {
+      const width = el.clientWidth;
+      setWorkspaceWidth(width);
+      setBoxLayout(boxLayoutForWidth(width));
+      // If the layout flips to compact mid-drag, end the drag and keep the width.
+      if (width < BOX_WIDE_MIN_WIDTH && historyDragRef.current) {
+        historyDragRef.current = null;
+        setResizingHistory(false);
+        persistHistoryWidth(historyWidthRef.current);
+      }
+    };
     update();
     // ResizeObserver covers sidebar/Tanya-panel toggles without a window resize;
     // the resize listener also works where rAF-driven observers are throttled.
@@ -153,6 +199,34 @@ export default function BoxPage() {
     }
     return () => window.removeEventListener("resize", update);
   }, []);
+
+  // Restore the saved Riwayat rail width before paint (SSR keeps the default).
+  useIsoLayoutEffect(() => {
+    try {
+      const stored = parseStoredBoxHistoryWidth(window.localStorage.getItem(BOX_HISTORY_WIDTH_STORAGE_KEY));
+      if (stored !== null) setHistoryWidth(stored);
+    } catch {
+      // ignore unavailable storage
+    }
+  }, []);
+
+  useIsoLayoutEffect(() => {
+    historyWidthRef.current = effectiveHistoryWidth;
+  }, [effectiveHistoryWidth]);
+
+  // While dragging the handle, keep the whole page from selecting text or
+  // showing a text cursor.
+  useEffect(() => {
+    if (!resizingHistory) return;
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    return () => {
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+    };
+  }, [resizingHistory]);
 
   // Restore URL state after mount (localStorage-safe timer, same pattern as
   // other client-only restores; SSR keeps the defaults).
@@ -346,6 +420,68 @@ export default function BoxPage() {
     setDocPage(1);
   };
 
+  const applyHistoryWidth = (raw: number, persist: boolean) => {
+    const workspace = workspaceRef.current?.clientWidth ?? workspaceWidth;
+    const next = clampBoxHistoryWidth(raw, workspace);
+    historyWidthRef.current = next;
+    setHistoryWidth(next);
+    if (persist) persistHistoryWidth(next);
+  };
+
+  const handleHistoryPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (boxLayout !== "wide") return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const workspace = workspaceRef.current;
+    if (!workspace) return;
+    e.currentTarget.focus({ preventScroll: true });
+    e.currentTarget.setPointerCapture(e.pointerId);
+    historyDragRef.current = {
+      pointerId: e.pointerId,
+      offset: e.clientX - workspace.getBoundingClientRect().left - effectiveHistoryWidth,
+    };
+    setResizingHistory(true);
+  };
+
+  const handleHistoryPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = historyDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const workspace = workspaceRef.current;
+    if (!workspace) return;
+    const next = clampBoxHistoryWidth(
+      e.clientX - workspace.getBoundingClientRect().left - drag.offset,
+      workspace.clientWidth,
+    );
+    historyWidthRef.current = next;
+    setHistoryWidth(next);
+  };
+
+  const endHistoryResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = historyDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    historyDragRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    setResizingHistory(false);
+    persistHistoryWidth(historyWidthRef.current);
+  };
+
+  const handleHistoryKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? 8 : 16;
+    let next: number | null = null;
+    if (e.key === "ArrowLeft") next = effectiveHistoryWidth - step;
+    else if (e.key === "ArrowRight") next = effectiveHistoryWidth + step;
+    else if (e.key === "Home") next = BOX_HISTORY_MIN_WIDTH;
+    else if (e.key === "End") next = maxHistoryWidth;
+    else return;
+    e.preventDefault();
+    applyHistoryWidth(next, true);
+  };
+
+  const resetHistoryWidth = () => {
+    applyHistoryWidth(BOX_HISTORY_DEFAULT_WIDTH, true);
+  };
+
   // Selecting a document fills the right analysis zone; on compact widths it
   // switches to the Hasil tab so the choice has a visible outcome.
   const selectDocument = (id: string) => {
@@ -467,19 +603,63 @@ export default function BoxPage() {
         <div
           key="box-zones"
           data-layout={boxLayout}
+          data-history-width={Math.round(effectiveHistoryWidth)}
+          style={
+            boxLayout === "wide"
+              ? { gridTemplateColumns: `${effectiveHistoryWidth}px minmax(0, 1fr) ${BOX_ANALYSIS_WIDTH}px` }
+              : undefined
+          }
           className={cx(
             boxLayout === "wide"
               ? // lg fallback stacks as one column until the layout effect measures
                 // the container, avoiding horizontal overflow on small screens.
-                "grid grid-cols-1 items-start gap-4 lg:grid-cols-[232px_minmax(0,1fr)_340px]"
+                "grid grid-cols-1 items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)_340px]"
               : "flex flex-col gap-4",
           )}
         >
           <div
+            id="box-history-zone"
             data-slot="zone-history"
-            className={cx("min-w-0", boxLayout === "compact" && compactTab !== "history" && "hidden")}
+            className={cx("relative min-w-0", boxLayout === "compact" && compactTab !== "history" && "hidden")}
           >
             {historyPanel}
+            {boxLayout === "wide" ? (
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Atur lebar panel Riwayat"
+                aria-controls="box-history-zone"
+                aria-valuemin={BOX_HISTORY_MIN_WIDTH}
+                aria-valuemax={maxHistoryWidth}
+                aria-valuenow={Math.round(effectiveHistoryWidth)}
+                aria-valuetext={`${Math.round(effectiveHistoryWidth)} piksel`}
+                tabIndex={0}
+                data-slot="box-history-resizer"
+                data-dragging={resizingHistory ? "true" : undefined}
+                title="Seret untuk mengubah lebar Riwayat · klik dua kali untuk mengatur ulang"
+                onPointerDown={handleHistoryPointerDown}
+                onPointerMove={handleHistoryPointerMove}
+                onPointerUp={endHistoryResize}
+                onPointerCancel={endHistoryResize}
+                onLostPointerCapture={endHistoryResize}
+                onKeyDown={handleHistoryKeyDown}
+                onDoubleClick={resetHistoryWidth}
+                className={cx(
+                  "group/handle absolute inset-y-0 -right-4 z-20 flex w-4 cursor-col-resize touch-none select-none items-center justify-center rounded-md focus-visible:outline-none",
+                  resizingHistory && "bg-forest/[0.04]",
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cx(
+                    "pointer-events-none h-12 w-1 rounded-full transition-colors",
+                    resizingHistory
+                      ? "bg-forest"
+                      : "bg-line-strong/65 group-hover/handle:bg-forest/55 group-focus-visible/handle:bg-forest group-focus-visible/handle:ring-2 group-focus-visible/handle:ring-forest/25 group-focus-visible/handle:ring-offset-2 group-focus-visible/handle:ring-offset-paper",
+                  )}
+                />
+              </div>
+            ) : null}
           </div>
           <div
             data-slot="zone-workbench"

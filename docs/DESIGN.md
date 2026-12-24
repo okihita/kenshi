@@ -244,14 +244,24 @@ shadcn's `InputGroup` send button (see §5).
   activity log, plus quick questions. Closed-month logic compares against the last closed month; the running month
   is flagged `berjalan`.
 - **AI Box (progressive workspace):** three zones on a wide container (≥1040px, e.g. 1440 with Tanya closed):
-  **Riwayat** 232px, **Unggah & proses** flexible, **Analisis & hasil** 340px, all top-aligned and calm on first
-  paint. Container width is measured (`box-view.ts` + `ResizeObserver` + window-resize fallback), not viewport,
-  because sidebar/Tanya change available width. Below 1040px the same three panels become `Riwayat | Unggah |
+  **Riwayat** 280px default (draggable 232–360px, clamped so the workbench keeps ≥360px and the right pane keeps
+  340px), **Unggah & proses** flexible, **Analisis & hasil** 340px, all top-aligned and calm on first paint.
+  Container width is measured (`box-view.ts` + `ResizeObserver` + window-resize fallback), not viewport,
+  because sidebar/Tanya change available width. The rail's right edge carries a 16px hit-area `role="separator"`
+  grab handle in the gap (4px line pill, hover/focus/drag forest colour, `aria-label="Atur lebar panel Riwayat"`,
+  `aria-valuemin/max/now/valuetext`): pointer drag resets `data-dragging`, sets body cursor `col-resize` and
+  `userSelect:none`, clamps live, and persists on release to `kenshi.box.historyWidth.v1`; keyboard
+  ArrowLeft/Right ±16px (Shift ±8px), Home/End to limits, double-click resets to 280px; the stored value is
+  restored before paint on load, and on narrower screens the displayed width clamps to the current workspace
+  while the preference is kept for wider screens. Below 1040px the same three panels become `Riwayat | Unggah |
   Hasil` `Segmented` tabs with inactive panels hidden (upload mode/card/content and selection survive tab and
-  layout switches); narrowing while a document/result is focused opens `Hasil`, and a deep-linked `?doc=` opens
-  `Hasil` on compact. The wide grid falls back to one column below `lg:` before measurement so small screens never
-  overflow. **Riwayat** is a compact newest-first list (filename; `Kind · n baris · short date`; kind icon tone;
-  selected row ring + `aria-current="true"`), header count + `Semua dokumen`. The full library lives in a 540px
+  layout switches, no handle shown); narrowing while a document/result is focused opens `Hasil`, and a
+  deep-linked `?doc=` opens `Hasil` on compact. The wide grid falls back to one column below `lg:` before
+  measurement so small screens never overflow. **Riwayat** is a compact newest-first list (filename; `Kind ·
+  n baris · short date`; kind icon tone; selected row ring + `aria-current="true"`), header count + `Semua
+  dokumen`; internal spacing is tight and aligned: header/icon inset 15px, 28px icon tile, 8px gap, list `p-1.5`,
+  rows `px-2 py-2` (filename 12px, meta 11px), giving a 51px filename inset and 188px filename column at the
+  default 280px rail (266px column at 390px). The full library lives in a 540px
   drawer: search (`Cari nama, ID, atau jenis…`, multi-token, clear button + Esc), kind filter with counts,
   newest/oldest/name sort, 6 / 12 / 24 per page, range + accessible pagination, filtered-empty state with
   `Hapus filter`; selecting a row selects the document, closes the drawer and leaves `?doc=`.
