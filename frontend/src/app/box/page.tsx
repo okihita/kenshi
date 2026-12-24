@@ -87,6 +87,8 @@ export default function BoxPage() {
   const workspaceRef = useRef<HTMLDivElement>(null);
   const [boxLayout, setBoxLayout] = useState<BoxLayout>("wide");
   const [workspaceWidth, setWorkspaceWidth] = useState(0);
+  // Document Y of the workspace top, so the wide rail can end at the browser bottom.
+  const [workspaceTop, setWorkspaceTop] = useState(0);
   // Riwayat rail width: default 280px, draggable on wide layouts and saved as a
   // user preference; compact tabs ignore it until a wide container returns.
   const [historyWidth, setHistoryWidth] = useState(BOX_HISTORY_DEFAULT_WIDTH);
@@ -176,7 +178,9 @@ export default function BoxPage() {
     if (!el) return;
     const update = () => {
       const width = el.clientWidth;
+      const top = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY));
       setWorkspaceWidth(width);
+      setWorkspaceTop((prev) => (prev === top ? prev : top));
       setBoxLayout(boxLayoutForWidth(width));
       // If the layout flips to compact mid-drag, end the drag and keep the width.
       if (width < BOX_WIDE_MIN_WIDTH && historyDragRef.current) {
@@ -621,9 +625,18 @@ export default function BoxPage() {
           <div
             id="box-history-zone"
             data-slot="zone-history"
+            style={
+              boxLayout === "wide"
+                ? {
+                    // Browser-tall rail: from the workspace top down to 16px above the viewport bottom.
+                    height: `calc(100dvh - ${(workspaceTop > 0 ? workspaceTop : 114) + 16}px)`,
+                    // Offset main's md:pb-12 (48px) so a tall rail never adds a stray page scrollbar.
+                    marginBottom: -48,
+                  }
+                : undefined
+            }
             className={cx(
               "relative min-w-0",
-              boxLayout === "wide" && "self-stretch",
               boxLayout === "compact" && compactTab !== "history" && "hidden",
             )}
           >
