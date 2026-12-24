@@ -56,6 +56,7 @@ export function BoxWorkbench({
   onIngested,
   onRunComplete,
   onShowResult,
+  fillHeight = false,
 }: {
   unprocessed: number;
   pending: number;
@@ -65,6 +66,7 @@ export function BoxWorkbench({
   onIngested: (documentId: string) => void;
   onRunComplete: (result: RunResult) => void;
   onShowResult: () => void;
+  fillHeight?: boolean;
 }) {
   const toast = useToast();
   const [dragActive, setDragActive] = useState(false);
@@ -228,8 +230,8 @@ export function BoxWorkbench({
   );
 
   return (
-    <section data-slot="box-workbench" className="min-w-0">
-      <Card className="p-5 sm:p-6">
+    <section data-slot="box-workbench" className={cx("min-w-0", fillHeight && "h-full")}>
+      <Card className={cx("p-5 sm:p-6", fillHeight && "flex h-full flex-col")}>
         <div>
           <SectionTitle>Masukkan dokumen</SectionTitle>
           <p className="mt-1 text-[12px] text-muted">
@@ -385,7 +387,7 @@ export function BoxWorkbench({
               ))}
             </div>
 
-        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-4 text-[11.5px] text-muted">
+        <div className={cx("mt-5 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-4 text-[11.5px] text-muted", fillHeight && "mb-5")}>
           <span className="inline-flex items-center gap-1.5">
             <Icon name="shield" className="h-3.5 w-3.5 text-forest" />
             Mode demo: file dibaca di browser; halaman pindai/gambar dikirim ke /llm/ocr untuk OCR dan tidak disimpan.
@@ -396,7 +398,7 @@ export function BoxWorkbench({
           </span>
         </div>
 
-        <div className="mt-5 border-t border-line pt-5">
+        <div className={cx("border-t border-line pt-5", fillHeight ? "mt-auto" : "mt-5")}>
           <SectionTitle>Agen</SectionTitle>
           <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">
             Empat langkah tetap. Tidak ada angka tanpa sumber; kalau ragu, keyakinan turun dan draf menunggu Anda.

@@ -551,6 +551,7 @@ export default function BoxPage() {
       onIngested={handleIngested}
       onRunComplete={handleRunComplete}
       onShowResult={showResult}
+      fillHeight={boxLayout === "wide"}
     />
   );
   const analysisPanel = (
@@ -567,6 +568,7 @@ export default function BoxPage() {
         if (selectedDoc) setDocDrawerOpen(true);
       }}
       onOpenAllRows={() => setRowsOpen(true)}
+      fillHeight={boxLayout === "wide"}
     />
   );
 
@@ -611,32 +613,31 @@ export default function BoxPage() {
           data-history-width={Math.round(effectiveHistoryWidth)}
           style={
             boxLayout === "wide"
-              ? { gridTemplateColumns: `${effectiveHistoryWidth}px minmax(0, 1fr) ${BOX_ANALYSIS_WIDTH}px` }
+              ? {
+                  gridTemplateColumns: `${effectiveHistoryWidth}px minmax(0, 1fr) ${BOX_ANALYSIS_WIDTH}px`,
+                  // Shared row height: at least from the workspace top down to
+                  // 16px above the viewport bottom, growing if the workbench needs
+                  // more. All three columns stretch to it so no card stops short.
+                  minHeight: `calc(100dvh - ${(workspaceTop > 0 ? workspaceTop : 114) + 16}px)`,
+                  // Offset main's md:pb-12 (48px) down to the 16px bottom gap.
+                  marginBottom: -32,
+                }
               : undefined
           }
           className={cx(
             boxLayout === "wide"
               ? // lg fallback stacks as one column until the layout effect measures
                 // the container, avoiding horizontal overflow on small screens.
-                "grid grid-cols-1 items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)_340px]"
+                "grid grid-cols-1 items-stretch gap-4 lg:grid-cols-[280px_minmax(0,1fr)_340px]"
               : "flex flex-col gap-4",
           )}
         >
           <div
             id="box-history-zone"
             data-slot="zone-history"
-            style={
-              boxLayout === "wide"
-                ? {
-                    // Browser-tall rail: from the workspace top down to 16px above the viewport bottom.
-                    height: `calc(100dvh - ${(workspaceTop > 0 ? workspaceTop : 114) + 16}px)`,
-                    // Offset main's md:pb-12 (48px) so a tall rail never adds a stray page scrollbar.
-                    marginBottom: -48,
-                  }
-                : undefined
-            }
             className={cx(
               "relative min-w-0",
+              boxLayout === "wide" && "h-full",
               boxLayout === "compact" && compactTab !== "history" && "hidden",
             )}
           >
@@ -681,13 +682,21 @@ export default function BoxPage() {
           </div>
           <div
             data-slot="zone-workbench"
-            className={cx("min-w-0", boxLayout === "compact" && compactTab !== "workbench" && "hidden")}
+            className={cx(
+              "min-w-0",
+              boxLayout === "wide" && "h-full",
+              boxLayout === "compact" && compactTab !== "workbench" && "hidden",
+            )}
           >
             {workbenchPanel}
           </div>
           <div
             data-slot="zone-analysis"
-            className={cx("min-w-0", boxLayout === "compact" && compactTab !== "analysis" && "hidden")}
+            className={cx(
+              "min-w-0",
+              boxLayout === "wide" && "h-full",
+              boxLayout === "compact" && compactTab !== "analysis" && "hidden",
+            )}
           >
             {analysisPanel}
           </div>
