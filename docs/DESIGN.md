@@ -269,11 +269,15 @@ shadcn's `InputGroup` send button (see §5).
   deep-linked `?doc=` opens `Hasil` on compact. The wide grid falls back to one column below `lg:` before
   measurement so small screens never overflow. **Riwayat** is a compact newest-first list (filename; `Kind ·
   n baris · short date`; kind icon tone; selected row ring + `aria-current="true"`), header count + `Semua
-  dokumen`; on wide layouts the rail card is **browser-tall** (from the workspace top to 16px above the browser
-  bottom via `calc(100dvh - top - 16px)`, independent of workbench content height, with the list `flex-1
-  min-h-0` scrolling internally, the resize handle spanning the full rail, and a `-48px` bottom margin offsetting
-  main's `md:pb-12` so the tall rail adds no stray page scrollbar); in compact tabs it keeps its natural capped
-  scroller. Internal spacing is tight and aligned: header/icon
+  dokumen`; on wide layouts **all three cards** (Riwayat, Unggah & proses, Analisis & hasil) stretch to one
+  equal-height grid row of at least `calc(100dvh - workspace top - 16px)` — the row grows with the workbench
+  if its content needs more height, and a `-32px` bottom margin turns main's `md:pb-12` into a 16px gap.
+  Riwayat's list is `flex-1 min-h-0` scrolling internally and its resize handle spans the full rail;
+  Unggah & proses is a full-height flex column that keeps the upload cluster at the top and pins the `Agen`
+  footer to the bottom (the footnote gains a matching bottom gap); Analisis & hasil centers its empty prompt
+  in the free space, while document preview and agent result content keep the top and pin their footer
+  actions (`Lihat semua baris`, `Tinjau N draf` + note) to the bottom. In compact tabs all three keep their
+  natural height and capped scrollers (no handle). Internal spacing is tight and aligned: header/icon
   inset 15px, 28px icon tile, 8px gap, list `p-1.5`,
   rows `px-2 py-2` (filename 12px, meta 11px), giving a 51px filename inset and 188px filename column at the
   default 280px rail (266px column at 390px). The full library lives in a 540px
