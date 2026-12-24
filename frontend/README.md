@@ -44,12 +44,12 @@ snapshot fields and fallback rules; OCR limits and fixture provenance are in
 
 | Pages | Path |
 |---|---|
-| Ringkasan (dashboard; includes Panduan “Langkah berikutnya” card + first-run auto-open guide) | `/` |
+| Ringkasan (dashboard; keyboard/touch-accessible monthly chart with inline mobile detail; includes Panduan “Langkah berikutnya” card + first-run auto-open guide) | `/` |
 | AI Box (progressive `Riwayat | Unggah & proses | Analisis & hasil` workspace at ≥1040px with draggable, saved 232–360px browser-tall Riwayat rail, compact tabs below that; realistic file-only ingest incl. PDF/DOC/DOCX/XLS/XLSX/images + OCR fallback, four `Coba contoh` PDF/JPG sample chips (no paste-text form) + upload success card; collapsible agent steps/result tabs; `Semua dokumen` + `Baris terbaca` drawers) | `/box` |
-| Persetujuan (drafts, rules, posted history, 24h undo) | `/review` |
-| Buku besar (Laba rugi, Neraca saldo, Buku besar, PPN) | `/ledger` |
+| Persetujuan (drafts with A/R focus shortcuts + focus handoff, URL-backed `?tab=` tabs, clean-queue actions, rules, posted history, 24h undo) | `/review` |
+| Buku besar (Laba rugi, Neraca saldo, Buku besar with sortable columns + keyboard rows + search clear, PPN) | `/ledger` |
 | Tanya (grounded Q&A with journal citations; docked ≥1280, 380px default resizable 320–480px saved in `kenshi.assistant.width.v1`, overlay/mobile below 1280) | `/ask` |
-| Jejak audit | `/audit` |
+| Jejak audit (day trail, actor tabs + search with clear and Reset filter, detail modal) | `/audit` |
 | Cara kerja (Mermaid LR accounting flowchart + system map, Mermaid source disclosure, honest limits) | `/cara-kerja` |
 | Pengaturan (profile, SAK EP/EMKM framework card, rules, chart of accounts, reset) | `/settings` |
 | Peta jalan (accounting live; payroll & inventory soon) | `/roadmap` |
@@ -82,7 +82,8 @@ components/reactbits/  CountUp/CountMoney, RubberSegment, StatusMark, HoldButton
 lib/            api.ts (typed adapter: mock default ↔ NEXT_PUBLIC_USE_API=1 real API), hooks.ts, format.ts,
                 labels.ts (semantic tones), nav.ts (primary + SAK EP reporting items), llm.ts (optional
                 Command Code refinement client), guide.ts (deterministic Panduan steps + local store),
-                documents.ts (AI Box document search/kind/sort/slice + page sizes), box-view.ts (1040px wide-layout
+                documents.ts (AI Box document search/kind/sort/slice + page sizes), ledger-view.ts (ledger column
+                sort directions + stable ties), review-view.ts (review `?tab=` deep-link helpers), box-view.ts (1040px wide-layout
                 threshold, 5-row preview cap, draggable Riwayat rail clamp + stored-width parse), assistant-panel.ts
                 (docked Tanya width default 380, 320–480 clamp keeping ≥500px main at 1280, stored-width parse), rows.ts (Baris terbaca
                 status filter + page slice), document-intake.ts (PDF/DOCX/DOC/XLS/XLSX/image extraction +
@@ -94,7 +95,7 @@ lib/mock/       engine.ts (in-browser backend + API router), compliance.ts (SAK 
                 pipeline.ts (parse → classify → reconcile → draft), catalog.ts (accounts, defaults)
 test/           register.mjs (TS loader) + assistant.test.mts + system-diagram.test.mts + guide.test.mts +
                 documents.test.mts + intake.test.mts + rows.test.mts + upload-summary.test.mts +
-                box-view.test.mts + assistant-panel.test.mts + fixtures/ (Typst/DOCX/DOC/XLS/XLSX hard-parse files; reproduction +
+                box-view.test.mts + assistant-panel.test.mts + ledger-view.test.mts + review-view.test.mts + fixtures/ (Typst/DOCX/DOC/XLS/XLSX hard-parse files; reproduction +
                 expected results in fixtures/README.md)
 ```
 

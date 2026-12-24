@@ -228,13 +228,15 @@ shadcn's `InputGroup` send button (see §5).
   page layout; `ReportAssistantDrawer` keeps its statement-scoped conversation on the same chat primitives.
 - **SAK EP compliance components** (`src/components/compliance/`) — `PolicyRegister` (collapsible cards, shadcn
   `RadioGroup` options, apply button), `DisclosureRegister` (cards with facts, AI draft block, shadcn `Textarea`,
-  confirm / not-applicable), `MappingTable` (search + table). `ComplianceProfileForm` (in `src/components/`) uses
+  confirm / not-applicable), `MappingTable` (search with clear icon + table). `ComplianceProfileForm` (in `src/components/`) uses
   role-radio cards with arrow-key support plus shadcn `Select`/`Input` fields. `ReportAssistantDrawer` reuses
   `Drawer` + the shadcn chat primitives (MessageScroller/Message/Bubble/Attachment/InputGroup). `HoldButton`
   (React Bits) is reused for press-and-hold **Tutup periode**. The dashboard compliance strip is a server-safe
   section in `app/page.tsx`; it renders only after the mock overview resolves.
 - **Charts** (`src/components/charts.tsx`) — `Sparkline`, `MonthlyBarsChart` (pure CSS/SVG columns, zero measuring
-  observers so it renders in prerender/SSR), and a residual `DonutChart` (no page currently uses it). Ledger expense
+  observers so it renders in prerender/SSR; each month is a real `<button>` with an accessible name including
+  penjualan/biaya/laba bersih, `aria-pressed` pinning for click/keyboard focus, hover tooltip on desktop and an
+  inline detail panel on mobile), and a residual `DonutChart` (no page currently uses it). Ledger expense
   composition is a horizontal **stacked bar** + list, not a donut. **System-design diagrams** use Mermaid 13 only
   (`mermaid` dep, lazily imported by `src/components/system/MermaidDiagram.tsx`, sources in
   `src/lib/system-diagram.ts`) — Mermaid only, no graph library or chart runtime.
@@ -312,16 +314,21 @@ shadcn's `InputGroup` send button (see §5).
   `frontend/test/fixtures/README.md`.
 - **Persetujuan:** header "Persetujuan" with one factual sentence explaining the approval + 24h reversal rule, a
   compact rules bar ("Otomatis jika nominal ≤ Rp… dan keyakinan ≥ 90%", "Ubah aturan", pending count & total,
-  reversible count), underline tabs, then draft cards in two panes: evidence (ID chip, date, reasoning box labelled
-  "Dasar klasifikasi", proposed lines, source quotes) and decision rail (ring, amount, two threshold checks, why,
-  primary/secondary buttons). Reject opens a modal with reason chips + textarea; reverse opens a modal with
+  reversible count), underline tabs backed by `?tab=drafts|posted|reversed|rejected` (`drafts` keeps URL clean),
+  then draft cards in two panes: evidence (ID chip, date, reasoning box labelled "Dasar klasifikasi", proposed
+  lines, source quotes) and decision rail (ring, amount, two threshold checks, why, primary/secondary buttons).
+  Each card is focusable (`aria-keyshortcuts="A R"`): A approves and moves focus to the next draft (clean queue
+  focuses its primary link), R opens the reject modal; the visible rail hint documents both. The clean-queue
+  empty state offers `Masukkan dokumen` (`/box`) and `Buka Buku besar` (`/ledger`). Reject opens a modal with reason chips + textarea; reverse opens a modal with
   append-only explanation, amount + countdown tiles and a press-and-hold **HoldButton**. Rejected and reversed
   tabs render compact history rows with reversal links and reverse buttons.
 - **Buku besar:** title + plain subtitle, underline tabs (Laba rugi / Neraca saldo / Buku besar / PPN) with a
   caption line. P&L: chart card (legend, net profit badge, three totals) + composition card (stacked bar, total,
   six expense rows with amount & percent) + monthly table (columns, latest row highlighted, running month badge).
-  Trial balance: balanced banner + grouped sticky-thead table. Ledger: search box, account filter, export CSV,
-  row drawer. PPN: three metric cards (Keluaran / Masukan / Posisi) or an explanatory empty state with steps.
+  Trial balance: balanced banner + grouped sticky-thead table. Ledger: search box with clear icon, account filter, export CSV,
+  **sortable column headers** (Tanggal / Jurnal / Keterangan / Akun / Debit / Kredit buttons with `aria-sort` and
+  asc/desc chevron; ties keep API order; sorting resets pagination and drives CSV order), keyboard-focusable rows
+  (`tabIndex=0`, Enter/Space opens the drawer with a visible ring), row drawer. PPN: three metric cards (Keluaran / Masukan / Posisi) or an explanatory empty state with steps.
 - **Tanya buku:** chat card with a book icon header (`AssistantAvatar` + "Asisten buku besar", unbranded) and
   status dot, shadcn message thread: user bubbles navy right-aligned, assistant bubbles paper-tint outline with
   intent badge, book avatar and "Asisten" header, scope Marker (`Dihitung dari … jurnal posted · Jun 2026–Nov
@@ -336,7 +343,7 @@ shadcn's `InputGroup` send button (see §5).
   **Cara menjawab** (numbered, cited, no invented numbers). Deep link `?q=` asks immediately. The same thread
   powers the global **Tanya buku panel** (§4) with page-context chips, read-only guard refusals
   (`guard_action`, `guard_scope`) and the `pending` intent; full PRD in [`ASK_PANEL.md`](ASK_PANEL.md).
-- **Jejak audit:** underline actor tabs + search, grouped day cards where each day is a **log table**: time column,
+- **Jejak audit:** underline actor tabs + search with clear icon and contextual `Reset filter`, grouped day cards where each day is a **log table**: time column,
   actor column, event badge + summary + `action · entity/id` meta, chevron; clicking opens a modal with summary,
   four metadata tiles and a dark JSON block. Default 60 events with a "Tampilkan 60 lagi" footer.
 - **Pengaturan:** profile card (K tile, identity rows, data-source badge), **"Kerangka & pelaporan"** card
@@ -413,7 +420,8 @@ shadcn's `InputGroup` send button (see §5).
   radios use `role="radiogroup"`/`role="radio"` + `aria-checked` with arrow-key switching; policy options use a
   shadcn/Radix `RadioGroup` in a `fieldset`/`legend`; nav links use `aria-current="page"`; modals/drawers use
   shadcn `Dialog`/`Sheet` (`role="dialog"` + `aria-modal` + focus trap); the command palette is cmdk
-  (`role="combobox"` input + `role="listbox"` options); charts expose `role="img"` + an Indonesian label; toasts
+  (`role="combobox"` input + `role="listbox"` options); charts expose a labelled `role="group"` of month buttons
+  on Ringkasan (Mermaid diagrams keep `role="img"` + an Indonesian description); toasts
   and React Bits status regions use `role="status"`.
 - Keyboard: ESC closes modal/drawer/palette and the mobile `Lainnya` sheet; palette supports ↑↓/Enter/ESC; dropzone
   responds to Enter/Space; `HoldButton` also supports Space/Enter hold (keyup confirms after the hold threshold),
@@ -444,6 +452,5 @@ shadcn's `InputGroup` send button (see §5).
 
 ### Ideas not built yet
 
-Approve-all-above-threshold bulk action with undo snackbar; column sorting in the ledger; month-over-month overlay
-chart; saved Ask threads; keyboard shortcuts in Review (A / R); real file preview (PDF/image); English UI toggle;
-dark theme; e-mail/WA sharing of monthly reports.
+Approve-all-above-threshold bulk action with undo snackbar; month-over-month overlay chart; saved Ask threads;
+real file preview (PDF/image); English UI toggle; dark theme; e-mail/WA sharing of monthly reports.

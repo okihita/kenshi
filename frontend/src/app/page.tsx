@@ -275,8 +275,8 @@ export default function DashboardPage() {
             <div>
               <SectionTitle>Penjualan vs biaya</SectionTitle>
               <p className="mt-1 text-[12px] text-muted">
-                {months.length} bulan terakhir{hasOpenMonth ? " (termasuk bulan berjalan)" : ""} · arahkan kursor untuk
-                rincian
+                {months.length} bulan terakhir{hasOpenMonth ? " (termasuk bulan berjalan)" : ""} · arahkan kursor
+                atau ketuk batang untuk rincian
               </p>
             </div>
             <div className="flex items-center gap-4 text-[11.5px] text-muted">
