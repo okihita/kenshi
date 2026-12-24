@@ -534,6 +534,7 @@ export default function BoxPage() {
       onRetry={docsApi.reload}
       onSelect={selectDocument}
       onOpenLibrary={() => setLibraryOpen(true)}
+      fillHeight={boxLayout === "wide"}
     />
   );
   const workbenchPanel = (
@@ -620,7 +621,11 @@ export default function BoxPage() {
           <div
             id="box-history-zone"
             data-slot="zone-history"
-            className={cx("relative min-w-0", boxLayout === "compact" && compactTab !== "history" && "hidden")}
+            className={cx(
+              "relative min-w-0",
+              boxLayout === "wide" && "self-stretch",
+              boxLayout === "compact" && compactTab !== "history" && "hidden",
+            )}
           >
             {historyPanel}
             {boxLayout === "wide" ? (
