@@ -39,9 +39,11 @@ engine, and every answer cites journals or says "belum ada".
    citation chips that open the existing `JournalDrawer`, `actions` deep links, pending-draft notices,
    visible refusals for write requests and out-of-scope questions.
 5. No layout regressions and no occlusion: at ≥1280px the open panel is **docked** and pushes the main
-   column inward 380px (the content stays readable and interactive beside it); below 1280px it is an
-   overlay drawer / full-width mobile sheet (never a FAB over the bottom tabs). The closed state keeps a
-   44px collapsed rail on desktop routes.
+   column inward (380px default, user-resizable 320–480px from its left-edge separator, saved in
+   `kenshi.assistant.width.v1`, clamped so the main column keeps ≥500px at 1280; content stays readable
+   and interactive beside it); below 1280px it is an overlay drawer / full-width mobile sheet (never a FAB
+   over the bottom tabs) and the saved width/handle do not apply. The closed state keeps a 44px collapsed
+   rail on desktop routes.
 6. Deterministic, dependency-free tests (`node --test`) over the answer engine, context/suggestion
    mapping, guardrails, actions, audit metadata, and scope labels.
 
@@ -73,10 +75,11 @@ engine, and every answer cites journals or says "belum ada".
 3. **One thread, two sizes.** `/ask` is the expanded workspace view of the same thread; the panel is the
    compact in-place view. The sidebar "Tanya" item opens the panel instead of navigating (on `/ask` it
    navigates normally).
-4. **The content stays visible.** At ≥1280px opening the panel shifts/shrinks the main column by 380px
-   (`padding-right: 380px`) instead of laying the panel on top of it — no backdrop, the page stays
-   clickable, and the panel remains open across navigation. Below 1280px (where 380px would leave the
-   content under ~320px wide) it falls back to an overlay drawer/sheet.
+4. **The content stays visible.** At ≥1280px opening the panel shifts/shrinks the main column by its
+   current width — 380px default, user-resizable 320–480px (`padding-right: var(--assistant-width, 380px)`)
+   — instead of laying the panel on top of it; no backdrop, the page stays clickable, and the panel remains
+   open across navigation. Below 1280px (where docking would leave the content too narrow) it falls back to
+   an overlay drawer/sheet and ignores the saved width.
 5. **Calm chrome on shadcn chat primitives.** Same forest/paper tokens; answers are compact shadcn
    `Bubble` surfaces (user navy right, assistant paper-tint outline left) inside a `MessageScroller` —
    not oversized floating chat bubbles — with no glow, no sparkle icons; motion is fade/press as elsewhere.
@@ -103,7 +106,7 @@ is also hidden on `/ask`.
 |---|---|---|---|
 | `< 640` | Closed: labeled top-bar pill only. Open: full-width sheet (`inset-y-0 right-0 w-full`). | none | only when open |
 | `640–1279` | Closed: 44px collapsed rail (hidden on `/ask`). Open: overlay drawer, 400 px wide (rail hidden while open). | closed: `padding-right: 44px` on the content wrapper; open: none (overlay) | open: yes |
-| `≥ 1280` | Closed: 44px rail. Open: **docked** 380 px side panel (rail hidden while open). | closed: `padding-right: 44px`; open: `padding-right: 380px` — the main column is pushed/shrunk inward for **all** widths ≥1280 | no |
+| `≥ 1280` | Closed: 44px rail. Open: **docked** side panel, 380px default, resizable 320–480px (dynamic max keeps ≥500px main; 436 max at 1280, 480 from 1324; rail hidden while open). | closed: `padding-right: 44px`; open: `padding-right: var(--assistant-width, 380px)` — the main column is pushed/shrunk inward for **all** widths ≥1280 | no |
 
 - The collapsed rail is a persistent trigger, not a second panel: its only action is `openPanel()`. It is
   rendered only when the panel is closed and `railVisibleForPath(pathname)` is true (`/` … all routes except
@@ -114,9 +117,21 @@ is also hidden on `/ask`.
   still stacks above the panel (z-45).
 - Below 1280 the open panel is an overlay drawer with backdrop; mobile (<640) is a full-width sheet with
   backdrop. Both are `aria-modal`.
+- The docked width is a **persisted user preference** (`kenshi.assistant.width.v1`, read on mount; the panel
+  opens closed so there is no pre-paint width flash). The left-edge handle is a focusable
+  `role="separator"` (`aria-orientation="vertical"`, `aria-controls="assistant-panel"`,
+  `aria-valuenow/min/max`, `aria-valuetext="N piksel"`, `data-slot="assistant-resizer"`): pointer drag (left
+  widens), ArrowLeft/ArrowRight ±16px (Shift ±8px), Home = 320, End = current max, double-click resets 380.
+  Width commits to localStorage on pointer release / keyboard step (not on every pointer move); if the
+  viewport clamps a wider stored value (e.g. 480 → 436 at 1280) the stored preference is preserved and
+  restored when the viewport grows. `--assistant-width` on the shell root drives both the panel width and the
+  content wrapper reservation; while dragging, `html[data-assistant-resizing="1"]` disables the 240ms
+  padding transition and body `cursor`/`user-select` lock to `col-resize`/`none`. Below 1280 the handle is not
+  rendered and overlay width (400px / full-width) is unaffected.
 - Panel header's close control is a collapse affordance on desktop (`chevron-right` icon, ≥md) and `x` on
   mobile; both call `closePanel()` and return to the rail state (or nothing on `/ask`). There is no pin
-  toggle or persisted pin preference anymore — docking is the default at ≥1280.
+  toggle or persisted open preference — docking is the default at ≥1280, and the width preference lives in
+  `kenshi.assistant.width.v1`.
 - Navigating (clicking a link, an action link, or the sidebar) **keeps a docked panel open** and simply
   re-scopes its context line to the new page; an overlay panel closes on navigation. Navigating to `/ask`
   always closes the panel and drops both reservations (the full-page thread takes over).
@@ -282,8 +297,8 @@ Computed for every answer including guards:
   the store after mount, creates the baseline on first visit, and reloads the audit after chat questions
   (`ask()` calls the hook’s reload) or any page broadcast (`notifyDataChanged`, including report drawer questions)
   so step state updates without a reload. On a fresh demo, once audit data is ready and the path is `/`, it waits
-  600ms, sets `auto_opened:true`, and opens the panel with `panelMode="guide"` (docked 380px at ≥1280; overlay/
-  sheet below). It never auto-opens again on that browser; only Ringkasan triggers auto-open. `GuideSummaryCard`
+  600ms, sets `auto_opened:true`, and opens the panel with `panelMode="guide"` (docked at its saved/default
+  width at ≥1280, 320–480px; overlay/sheet below). It never auto-opens again on that browser; only Ringkasan triggers auto-open. `GuideSummaryCard`
   on `/` mirrors `guide` (“Langkah berikutnya: …”, `Panduan · n/5`, progress bar, `Buka panduan`, quiet ×); after
   completion it shows a mint strip “Panduan selesai — 5 dari 5 langkah tercatat di aplikasi.” with `Ulangi panduan`.
 - **Presentation.** Calm progress, not game mechanics: no points, streaks, leaderboards, confetti or badges
@@ -345,29 +360,34 @@ width):
   the wrapper's `padding-left` follows (264 ↔ 64), so all content-width numbers here are conservative — a
   collapsed sidebar only widens the content (1280 collapsed + docked panel: main 836px, zero overflow).
 - **Overlay range (768–1279)**: the open panel is a 400 px right drawer with backdrop and reserves no width
-  (`xl:pr-[380px]` does not match, `md:pr-11` is off while open); at 1024 the main column keeps 696 px and
-  `docOverflow 0`.
-- **Docked (≥1280)**: the open panel is 380 px fixed right and the content wrapper reserves
-  `padding-right: 380px` (`xl:pr-[380px]`) — the main column is pushed/shrunk inward instead of covered.
-  Content width: `viewport − 264 − 380 − 80` → 1280: 556 px; 1440: 716 px; 1600: 876 px; 1920: 1196 px.
-  The panel's left edge meets the main column's right edge (`gap 0`), no backdrop is rendered and
-  `aria-modal` is omitted; `docOverflow 0`, `mainOverflow 0` at 1280/1440/1600.
-  - Consequence at 1280–1440: the ledger trial-balance table scrolls **inside its own**
-    `overflow-x-auto` wrapper (DOM at 1280: 680/554) while the rest of the page stays visible; by 1440 the
+  (the `.assistant-open` padding rule only matches inside `@media (min-width: 1280px)`, and `md:pr-11` is off
+  while open); the saved docked width is ignored and no resize handle renders. At 1024 the main column keeps
+  696 px and `docOverflow 0`.
+- **Docked (≥1280)**: the open panel is fixed right with width `var(--assistant-width, 380px)` (from
+  `kenshi.assistant.width.v1`, 380 default, 320–480 user range) and the content wrapper reserves exactly the
+  same `--assistant-width` via `padding-right` — the main column is pushed/shrunk inward instead of covered,
+  gap 0, no backdrop, `aria-modal` omitted. The dynamic max is
+  `viewport − 264 sidebar − 80 main padding − 500 main minimum` → 1280: **436**; 1324+: **480**.
+  At the 380 default, content width `viewport − 264 − 380 − 80` → 1280: 556 px; 1440: 716 px; 1600: 876 px;
+  1920: 1196 px. At the 320 minimum: 616 px at 1280/1440; at the 480 max: 616 px at 1440, 1096 px at 1920.
+  `docOverflow 0`, `mainOverflow 0` at 1280/1440/1600/1920. Drag/keyboard persist the width; viewport
+  clamping never overwrites a wider stored preference.
+  - Consequence at 1280–1440: at the default 380px width the ledger trial-balance table scrolls **inside its
+    own** `overflow-x-auto` wrapper (DOM at 1280: 680/554) while the rest of the page stays visible; by 1440 the
     table fits (DOM `hOverflow []`) and 1600 keeps the 820px mapping table inside its card without scroll.
-    That internal table scroll while the panel is docked at 1280 is the accepted trade-off for never
-    covering the content; it disappears when the panel collapses to the rail.
-  - Why not dock below 1280: at 1024, `1024 − 264 − 64 − 380 = 316` px of content — too narrow to be useful,
-    so 768–1279 uses the overlay drawer.
+    That internal table scroll at 1280 default is accepted to keep the panel useful by default; the user can
+    narrow the panel to 320px (main 616px at 1280) or collapse it to the 44px rail.
+  - Why not dock below 1280: at 1024 even the 320px minimum plus sidebar/padding leaves only 360px of content;
+    docking would be too cramped, so 768–1279 uses the overlay drawer.
 - z-index: sidebar 40, collapsed rail 30 < backdrop 44 < panel 45 < JournalDrawer 55 < Modal 60 < command
   palette 70 < toast 80. Citation drawers therefore open above the panel and return to it on close.
 - Sheet on mobile: `w-full`, header has close; panel content scrolls; no changes to bottom tabs
   (still six cells) or `pb-28`. Rail is `hidden` below 768px; the labeled **Tanya** pill (79 px wide)
   sits in the sticky top bar and was DOM-verified to fit at 756 and 390 (top-bar overflow 0, workspace name
   truncates).
-- Navigation: a docked panel survives route changes (the wrapper keeps `xl:pr-[380px]`, `usePageAskContext`
-  re-scopes the context strip); an overlay panel closes on navigation; `/ask` always closes the panel and
-  drops both the 44px and 380px reservations (`padding-right: 0`).
+- Navigation: a docked panel survives route changes (the wrapper keeps the `--assistant-width` reservation,
+  `usePageAskContext` re-scopes the context strip); an overlay panel closes on navigation; `/ask` always
+  closes the panel and drops both the 44px and `--assistant-width` reservations (`padding-right: 0`).
 
 ## 9. Accessibility and keyboard
 
@@ -397,14 +417,15 @@ width):
 
 Runner: `npm test` → `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test --import ./test/register.mjs test/*.test.mts`
 (Node ≥22.18 native type stripping; zero dependencies). The loader (`test/register.mjs`) resolves `@/` and
-extensionless TS imports. 49 tests total: `test/assistant.test.mts` (12 tests over pure functions in
+extensionless TS imports. 51 tests total: `test/assistant.test.mts` (12 tests over pure functions in
 `src/lib/assistant.ts`, the mock engine and chat snapshot), `test/system-diagram.test.mts` (2 tests),
 `test/guide.test.mts` (7 tests for the Panduan resolver), `test/documents.test.mts` (5 tests for the AI Box
 document library search/filter/sort/pagination helpers), `test/intake.test.mts` (11 tests for multi-format
 document intake + PDF fixtures), `test/rows.test.mts` (4 tests for Baris terbaca filtering/paging),
 `test/upload-summary.test.mts` (3 tests for the upload success card helpers), `test/box-view.test.mts` (4 tests
-for the progressive AI Box layout threshold, preview cap, draggable Riwayat rail clamp and stored width parse)
-and a fixture byte-equality test. Assistant coverage:
+for the progressive AI Box layout threshold, preview cap, draggable Riwayat rail clamp and stored width parse),
+`test/assistant-panel.test.mts` (2 tests for the docked Tanya panel width default 380 / 320–480 clamp keeping
+≥500px main at 1280–1920 and stored-width parse) and a fixture byte-equality test. Assistant coverage:
 
 1. `routeLabelForPath` / `contextLabelForContext` / `railVisibleForPath`: route labels, trailing slash,
    `/kepatuhan/tutup` before the `/kepatuhan` prefix, ledger tab labels, laporan `tax` → "Rekonsiliasi
@@ -440,12 +461,25 @@ and a fixture byte-equality test. Assistant coverage:
 
 DOM/browser checks (recorded in the delivery report): closed 44 px rail at 1280/1440 (vertical label,
 `aria-controls`, wrapper `padding-right: 44px`, doc/main overflow 0, ledger tables non-scrolling); rail click
-at 1280/1440/1600 opens the **docked** 380 px panel — no backdrop, no `aria-modal`, wrapper
-`padding-right: 380px`, `docOverflow 0`, `mainOverflow 0`, main right edge = panel left edge (`gap 0`);
-ledger trial balance scrolls only inside its wrapper at 1280 (680/554), fits by 1440/1600; clicking a ledger
+at 1280/1440/1600 opens the **docked** panel (380 px default; no backdrop, no `aria-modal`, wrapper
+`padding-right: 380px` via `--assistant-width`, `docOverflow 0`, `mainOverflow 0`, main right edge = panel left
+edge (`gap 0`)); **resizable width** — the separator handle at the panel's left edge (12px hit area,
+`aria-valuenow 380/min 320/max 480`, `aria-controls="assistant-panel"`) drags 380→420 at 1440 with the panel
+reflowing to x 1020 / main 756 / padding 420 / gap 0, `html[data-assistant-resizing="1"]`, body
+`col-resize` + `user-select:none`, padding transition `none` during the drag; release stores
+`kenshi.assistant.width.v1="420"` and reload+reopen restores 420 (padding 420, gap 0). Home→320 / End→480 /
+ArrowLeft/ArrowRight (±16, Shift ±8) each persist; ArrowLeft at the cap leaves the stored width untouched;
+double-click resets 380 (stored "380"). At 1280 a stored 480 clamps to 436 (`aria-valuemax 436`, main content
+500px, stored "480" preserved), growing to 1440 restores 480, shrinking back re-clamps 436; dragging clamps
+436 max / 320 min. At 1920 with panel 480 the AI Box workspace 1096px remains `wide`; at 320 docked Tanya and
+Panduan have zero horizontal overflow (panel 319/319). Crossing 1024 live switches to the 400px overlay (no
+`data-docked`, no handle, `aria-modal="true"`, backdrop, padding-right 0, stored width kept) and back to 1440
+redocks at the stored width; 390 keeps the full-width overlay with no handle; closing mid-drag clears
+`data-assistant-resizing` and restores body cursor/selection;
+ledger trial balance scrolls only inside its wrapper at 1280 default (680/554), fits by 1440/1600; clicking a ledger
 tab in main while docked still works (SWR to `?tab=tb`, context becomes "Buku besar · Neraca saldo");
-sidebar navigation keeps the docked panel open and re-scopes context (`/review` → "Persetujuan", `padding-right:
-380px` preserved); header collapse / Esc / ⌘J return to the rail; below 1280 (1024) the panel is the 400 px
+sidebar navigation keeps the docked panel open and re-scopes context (`/review` → "Persetujuan",
+`--assistant-width` reservation preserved); header collapse / Esc / ⌘J return to the rail; below 1280 (1024) the panel is the 400 px
 overlay with backdrop + `aria-modal="true"` and no reserved width; `/ask` hides the rail, reserves
 `padding-right: 0`, and ⌘J does not open a panel; 756/390 show the labeled **Tanya** pill (79 px, top-bar
 overflow 0, 6 bottom tabs, workspace name truncates) which opens the 400 px/full-width overlay sheet with
@@ -478,6 +512,14 @@ Dock follow-up on `feature/ask-dock`:
     toggle, `kenshi.assistant.pinned` and the pin icon removed)
 11. `docs: document the docked Tanya panel` (DESIGN.md, README, this PRD)
 
+Resizable-width follow-up on `feature/assistant-resizable-panel`:
+
+12. `feat(shell): make the docked Tanya panel resizable and persisted` (left-edge separator 320–480px,
+    default 380, dynamic max keeping ≥500px main at 1280, `kenshi.assistant.width.v1`,
+    `--assistant-width` shared by panel + content reservation, drag/keyboard/double-click reset,
+    transition/cursor lock during drag, overlay untouched)
+13. `docs: document the resizable Tanya panel` (DESIGN.md, README, this PRD, frontend README)
+
 Merge `--no-ff` into `develop`; no push.
 
 ## 13. Risks and follow-ups
@@ -489,6 +531,7 @@ Merge `--no-ff` into `develop`; no push.
 - **ReportAssistantDrawer** can adopt `AskThread` once compliance citations and ledger citations share
   a shape.
 - **Saved threads** (session persistence) is explicitly out of scope; add only with a privacy story.
-- **Docked width at 1280–1440**: docking always reserves 380px, so data tables (ledger trial balance) scroll
-  horizontally inside their own wrapper at those widths. Accepted to keep content visible; a future pass could
-  let the user resize the docked panel or collapse it further.
+- **Docked width at 1280–1440**: docking reserves the user's panel width (380px default), so data tables
+  (ledger trial balance) still scroll horizontally inside their own wrapper at those widths. Accepted to keep
+  the panel useful by default; the resizable handle lets users reclaim space down to 320px (main 616px at
+  1280) and the dynamic max never lets main drop below 500px at 1280.
