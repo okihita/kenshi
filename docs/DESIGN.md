@@ -259,9 +259,11 @@ shadcn's `InputGroup` send button (see §5).
   deep-linked `?doc=` opens `Hasil` on compact. The wide grid falls back to one column below `lg:` before
   measurement so small screens never overflow. **Riwayat** is a compact newest-first list (filename; `Kind ·
   n baris · short date`; kind icon tone; selected row ring + `aria-current="true"`), header count + `Semua
-  dokumen`; on wide layouts the rail card stretches to the full grid-row height (same top/bottom as the taller
-  workbench card, with the list `flex-1 min-h-0` scrolling internally and the resize handle spanning the whole
-  rail); in compact tabs it keeps its natural capped scroller. Internal spacing is tight and aligned: header/icon
+  dokumen`; on wide layouts the rail card is **browser-tall** (from the workspace top to 16px above the browser
+  bottom via `calc(100dvh - top - 16px)`, independent of workbench content height, with the list `flex-1
+  min-h-0` scrolling internally, the resize handle spanning the full rail, and a `-48px` bottom margin offsetting
+  main's `md:pb-12` so the tall rail adds no stray page scrollbar); in compact tabs it keeps its natural capped
+  scroller. Internal spacing is tight and aligned: header/icon
   inset 15px, 28px icon tile, 8px gap, list `p-1.5`,
   rows `px-2 py-2` (filename 12px, meta 11px), giving a 51px filename inset and 188px filename column at the
   default 280px rail (266px column at 390px). The full library lives in a 540px
