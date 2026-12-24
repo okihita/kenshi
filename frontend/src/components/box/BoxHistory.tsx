@@ -3,7 +3,7 @@
 import { Icon } from "@/components/icons";
 import { Card, EmptyState, ErrorBox, Skeleton, cx } from "@/components/ui";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { docKindTone, kindLabel } from "@/lib/labels";
+import { kindLabel } from "@/lib/labels";
 import type { Document } from "@/lib/api";
 
 /** Left zone: compact newest-first document history; the full searchable library lives in a drawer. */
@@ -40,10 +40,10 @@ export function BoxHistory({
           <button
             type="button"
             onClick={onOpenLibrary}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-line bg-card px-2 py-1 text-[11px] font-medium text-ink transition-colors hover:border-forest/35 hover:bg-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-md px-1 py-0.5 text-[11px] font-medium text-muted transition-colors hover:text-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35"
           >
             Semua dokumen
-            <Icon name="chevron-right" className="h-3 w-3 text-muted" />
+            <Icon name="chevron-right" className="h-3 w-3" />
           </button>
         </div>
 
@@ -73,7 +73,6 @@ export function BoxHistory({
           >
             {documents.map((d) => {
               const active = selectedDocId === d.id;
-              const tone = docKindTone(d.kind);
               return (
                 <li key={d.id}>
                   <button
@@ -85,8 +84,8 @@ export function BoxHistory({
                     className={cx(
                       "group relative flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35",
                       active
-                        ? "bg-paper text-ink ring-1 ring-line-strong"
-                        : "hover:bg-paper/70",
+                        ? "bg-lime-soft/60 text-ink"
+                        : "hover:bg-paper/60",
                     )}
                   >
                     {active ? (
@@ -94,14 +93,10 @@ export function BoxHistory({
                     ) : null}
                     <span
                       className={cx(
-                        "flex h-7 w-7 shrink-0 items-center justify-center rounded-md border",
-                        tone === "sky"
-                          ? "border-sky-line bg-sky-soft text-sky-ink"
-                          : tone === "violet"
-                            ? "border-violet-line bg-violet-soft text-violet-ink"
-                            : tone === "amber"
-                              ? "border-amber-line bg-amber-soft text-amber-ink"
-                              : "border-line bg-paper text-ink-soft",
+                        "flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors",
+                        active
+                          ? "bg-card text-forest"
+                          : "bg-paper/45 text-muted group-hover:text-ink-soft",
                       )}
                     >
                       <Icon
@@ -125,7 +120,12 @@ export function BoxHistory({
                     </span>
                     <Icon
                       name="chevron-right"
-                      className="h-3.5 w-3.5 shrink-0 text-muted/35 transition group-hover:text-forest"
+                      className={cx(
+                        "h-3.5 w-3.5 shrink-0 transition-opacity",
+                        active
+                          ? "text-forest/70 opacity-100"
+                          : "text-muted/40 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
+                      )}
                     />
                   </button>
                 </li>

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Icon } from "@/components/icons";
-import { Button, Card, SectionTitle, cx } from "@/components/ui";
+import { Button, Card, Kicker, SectionTitle, cx } from "@/components/ui";
 import CountStat from "@/components/reactbits/CountStat";
 import StatusMark from "@/components/reactbits/StatusMark";
 import { useToast } from "@/components/toast";
@@ -270,14 +270,14 @@ export function BoxWorkbench({
                   if (!ingesting) onPickFile(e.dataTransfer.files?.[0]);
                 }}
                 className={cx(
-                  "group relative mt-5 flex min-h-[201px] w-full cursor-pointer flex-col items-center justify-center rounded-lg border px-6 py-4 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35 disabled:cursor-wait",
+                  "group relative mt-5 flex min-h-[201px] w-full cursor-pointer flex-col items-center justify-center rounded-xl border px-6 py-4 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-wait",
                   dragActive
-                    ? "border-forest bg-lime-soft"
-                    : "border-line bg-card hover:border-forest/40 hover:bg-paper/40",
+                    ? "border-forest bg-lime-soft/60"
+                    : "border-line bg-paper/30 hover:border-forest/25 hover:bg-paper/50",
                 )}
               >
-                <span className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-line bg-paper/60 text-forest">
-                  <Icon name="file-text" className="h-5 w-5" />
+                <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-card text-forest ring-1 ring-line">
+                  <Icon name="file-text" className="h-4 w-4" />
                   <span
                     data-slot="upload-file-ext"
                     className="absolute -bottom-1.5 -right-1.5 rounded border border-line bg-card px-1 py-px font-mono text-[8.5px] font-semibold leading-tight tracking-wide text-muted"
@@ -292,8 +292,8 @@ export function BoxWorkbench({
                 >
                   {lastUpload.filename}
                 </span>
-                <span data-slot="upload-file-meta" className="mt-1 block text-[12px] text-muted">
-                  <span className="font-medium text-forest">{lastUpload.formatLabel}</span> · {lastUpload.rowCount} baris
+                <span data-slot="upload-file-meta" className="mt-1 block text-[11.5px] text-muted">
+                  <span className="font-medium text-ink-soft">{lastUpload.formatLabel}</span> · {lastUpload.rowCount} baris
                   siap diproses
                 </span>
                 {lastUpload.note ? (
@@ -307,13 +307,13 @@ export function BoxWorkbench({
                 ) : null}
                 <span
                   data-slot="upload-file-action"
-                  className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-card px-3 text-[12px] font-medium text-ink transition-colors group-hover:border-forest/35 group-hover:bg-paper/60"
+                  className="mt-2.5 inline-flex items-center gap-1.5 text-[11.5px] font-medium text-muted transition-colors group-hover:text-forest"
                 >
-                  <Icon name="upload" className="h-3.5 w-3.5 text-forest" />
+                  <Icon name="upload" className="h-3.5 w-3.5" />
                   Unggah file lain
                 </span>
                 {ingesting ? (
-                  <span className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-lg bg-card/95 text-[13px] font-medium text-ink">
+                  <span className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-xl bg-card/95 text-[13px] font-medium text-ink">
                     <span className="h-5 w-5 animate-spin rounded-full border-2 border-forest/25 border-t-forest" />
                     {ingestStage}
                   </span>
@@ -345,33 +345,33 @@ export function BoxWorkbench({
                   if (!ingesting) onPickFile(e.dataTransfer.files?.[0]);
                 }}
                 className={cx(
-                  "group relative mt-5 flex min-h-[201px] cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed px-6 py-10 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35",
+                  "group relative mt-5 flex min-h-[201px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-6 py-10 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/40 focus-visible:ring-offset-2 focus-visible:ring-offset-card",
                   dragActive
-                    ? "border-forest bg-lime-soft"
-                    : "border-line-strong bg-paper/50 hover:border-forest/40 hover:bg-paper",
+                    ? "border-forest bg-lime-soft/70"
+                    : "border-forest/30 bg-lime-soft/45 hover:border-forest/50 hover:bg-lime-soft/65",
                 )}
               >
-                <span className="flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-card text-forest">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-card text-forest shadow-[0_1px_2px_rgba(13,33,55,0.06)] ring-1 ring-forest/10">
                   <Icon name="upload" className="h-5 w-5" />
                 </span>
-                <p className="mt-3.5 text-[15px] font-semibold leading-tight text-ink">
+                <p className="mt-3.5 text-[15.5px] font-semibold leading-tight text-ink">
                   Seret file ke sini, atau{" "}
-                  <span className="font-semibold text-forest underline decoration-forest/40 decoration-2 underline-offset-4">
+                  <span className="font-semibold text-forest underline decoration-forest/35 decoration-1 underline-offset-4">
                     pilih file
                   </span>
                 </p>
-                <p className="mt-1.5 text-[12px] text-muted">
+                <p className="mt-1.5 text-[11.5px] text-muted">
                   PDF · foto/scan JPG/PNG/WebP (OCR) · Word DOC/DOCX · Excel XLS/XLSX
                 </p>
                 {ingesting ? (
-                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-lg bg-card/95 text-[13px] font-medium text-ink">
+                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-xl bg-card/95 text-[13px] font-medium text-ink">
                     <span className="h-5 w-5 animate-spin rounded-full border-2 border-forest/25 border-t-forest" />
                     {ingestStage}
                   </div>
                 ) : null}
               </div>
             )}
-            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="text-[11.5px] text-muted">{lastUpload ? "Coba contoh lain:" : "Coba contoh:"}</span>
               {SAMPLE_FILES.map((sample) => (
                 <button
@@ -380,66 +380,70 @@ export function BoxWorkbench({
                   disabled={ingesting}
                   title={`Unggah contoh ${sample.filename}`}
                   onClick={() => void ingestSampleFile(sample)}
-                  className="cursor-pointer rounded-md border border-line bg-paper/50 px-2.5 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-forest/35 hover:bg-card active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-9 cursor-pointer items-center rounded-sm px-0.5 text-[11.5px] font-normal text-muted underline decoration-line-strong/70 underline-offset-[3px] transition-colors hover:text-forest hover:decoration-forest/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-7"
                 >
                   {sample.label}
                 </button>
               ))}
             </div>
 
-        <div className={cx("mt-5 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-4 text-[11.5px] text-muted", fillHeight && "mb-5")}>
-          <span className="inline-flex items-center gap-1.5">
-            <Icon name="shield" className="h-3.5 w-3.5 text-forest" />
-            Mode demo: file dibaca di browser; halaman pindai/gambar dikirim ke /llm/ocr untuk OCR dan tidak disimpan.
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Icon name="clock" className="h-3.5 w-3.5" />
-            Diproses sekali, idempoten per baris.
-          </span>
-        </div>
+            <div
+              className={cx(
+                "mt-3 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] leading-relaxed text-muted/85",
+                fillHeight && "mb-5",
+              )}
+            >
+              <span>
+                Mode demo: file dibaca di browser; halaman pindai/gambar dikirim ke /llm/ocr untuk OCR dan tidak disimpan.
+              </span>
+              <span>Diproses sekali, idempoten per baris.</span>
+            </div>
 
         <div className={cx("border-t border-line pt-5", fillHeight ? "mt-auto" : "mt-5")}>
-          <SectionTitle>Agen</SectionTitle>
-          <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">
+          <Kicker className="text-[10.5px] uppercase tracking-[0.08em]">Agen</Kicker>
+          <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
             Empat langkah tetap. Tidak ada angka tanpa sumber; kalau ragu, keyakinan turun dan draf menunggu Anda.
           </p>
 
-          <div className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line">
-            <div className="bg-paper/50 px-3.5 py-3">
-              <p className="text-[11px] font-medium text-muted">Siap diproses</p>
-              <p className="tnum mt-1.5 text-[24px] font-semibold leading-none text-ink">
+          <div className="mt-4 flex flex-wrap items-baseline gap-x-6 gap-y-1">
+            <span className="inline-flex items-baseline gap-1.5">
+              <span className="tnum text-[20px] font-semibold leading-none text-ink">
                 <CountStat key={`ready-${unprocessed}`} value={unprocessed} />
-              </p>
-              <p className="mt-1 text-[11px] text-muted">baris belum masuk jurnal</p>
-            </div>
-            <div className="bg-paper/50 px-3.5 py-3">
-              <p className="text-[11px] font-medium text-muted">Menunggu Anda</p>
-              <p className="tnum mt-1.5 text-[24px] font-semibold leading-none text-amber-ink">
+              </span>
+              <span className="text-[11.5px] text-muted">siap diproses</span>
+            </span>
+            <span className="inline-flex items-baseline gap-1.5">
+              <span
+                className={cx(
+                  "tnum text-[20px] font-semibold leading-none",
+                  pending > 0 ? "text-amber-ink" : "text-ink-soft",
+                )}
+              >
                 <CountStat key={`pending-${pending}`} value={pending} />
-              </p>
-              <p className="mt-1 text-[11px] text-muted">draf perlu persetujuan</p>
-            </div>
+              </span>
+              <span className="text-[11.5px] text-muted">menunggu Anda</span>
+            </span>
           </div>
 
           {running ? (
             <div className="mt-4">{stepsList}</div>
           ) : (
-            <div className="mt-4">
+            <div className="mt-2">
               <button
                 type="button"
                 onClick={() => setDetailsOpen((v) => !v)}
                 aria-expanded={detailsOpen}
                 aria-controls="agent-step-details"
-                className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-line bg-paper/35 px-3 py-2.5 text-left text-[12px] font-medium text-ink transition-colors hover:border-forest/30 hover:bg-paper/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md py-1.5 text-left text-[11.5px] font-medium text-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35"
               >
                 <span>{runResult ? "4 langkah selesai · detail & aturan otomatis" : "4 langkah agen & aturan otomatis"}</span>
                 <Icon
                   name="chevron-right"
-                  className={cx("h-3.5 w-3.5 shrink-0 text-muted transition-transform", detailsOpen && "rotate-90")}
+                  className={cx("h-3 w-3 shrink-0 transition-transform", detailsOpen && "rotate-90")}
                 />
               </button>
               {detailsOpen ? (
-                <div id="agent-step-details" className="mt-3">
+                <div id="agent-step-details" className="mt-2">
                   {stepsList}
                   <p className="mt-3 text-[11px] leading-relaxed text-muted">
                     Aturan otomatis: nominal ≤ {approvalLimit !== undefined ? formatIDR(approvalLimit) : "Rp1.000.000"} dan
@@ -478,9 +482,9 @@ export function BoxWorkbench({
               onClick={handleRun}
               disabled={ingesting || unprocessed === 0 || running}
               loading={running}
-              icon="zap"
-              variant={unprocessed === 0 ? "secondary" : "primary"}
-              className="flex-1"
+              icon={unprocessed === 0 ? undefined : "zap"}
+              variant={unprocessed === 0 ? "ghost" : "primary"}
+              className={cx("flex-1", unprocessed === 0 && "text-muted")}
               size="lg"
             >
               {running

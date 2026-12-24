@@ -30,7 +30,6 @@ import {
   SelectValue,
   Skeleton,
   Segmented,
-  buttonStyles,
   cx,
 } from "@/components/ui";
 import { Pagination } from "@/components/Pagination";
@@ -578,8 +577,11 @@ export default function BoxPage() {
         title="AI Box"
         description="Unggah dokumen, jalankan agen, lalu tinjau hasilnya di satu tempat."
         actions={
-          <Link href="/review" className={buttonStyles("secondary", "md")}>
-            <Icon name="check-circle" className="h-4 w-4" />
+          <Link
+            href="/review"
+            className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[12px] font-medium text-muted transition-colors hover:text-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35 focus-visible:ring-offset-2 focus-visible:ring-offset-paper"
+          >
+            <Icon name="check-circle" className="h-3.5 w-3.5" />
             {pending > 0 ? `Tinjau ${pending} draf` : "Lihat persetujuan"}
           </Link>
         }
