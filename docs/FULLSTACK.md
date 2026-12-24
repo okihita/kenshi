@@ -108,12 +108,18 @@ table layouts. The committed hard-parse fixtures and regeneration commands are i
 
 1. **Ringkasan** — seeded company *CV Kopi Lereng Merbabu*: revenue Rp88.0M in Nov vs Rp90.0M in Oct, gross margin
    80.8% vs 84.9%, bank balance Rp136.48M, 3 drafts pending (Rp9.7M), recent audit entries.
-2. **AI Box** — documents and parsed rows are listed. Click **Contoh: mutasi bank** / **Contoh: tagihan vendor** /
-   **Contoh: faktur penjualan + PPN** (total Rp16.65M including Rp1.65M PPN), then **Masukkan ke AI Box** →
-   **Jalankan agen**. The run card reports items processed, journals created, auto-posted, pending, and matched. The
-   PPN sample produces a 3-line accrual draft (Dr Piutang Usaha / Cr Penjualan / Cr PPN Keluaran); approve it and the
-   *Rekap PPN* card in `/ledger` shows Rp1.65M PPN Keluaran — kurang bayar. (In the seeded state every row is already
-   processed; new December samples create new drafts.)
+2. **AI Box** — progressive workspace: **Riwayat** on the left, **Unggah & proses** in the middle, **Analisis &
+   hasil** on the right at ≥1040px container width; below that the same panels become `Riwayat | Unggah | Hasil`
+   tabs. In **Unggah**, click **Mutasi bank** / **Tagihan vendor** / **Faktur + PPN** (total Rp27.5M including
+   Rp3.025.025 PPN) then **Masukkan ke AI Box** — the new document is auto-selected in Riwayat/right preview and
+   becomes the newest row (`?doc=DOC-…`); press **Jalankan agen · N baris**. While running the four steps expand;
+   on completion the right pane switches to **Hasil agen** with drafted / auto-posted / pending / matched counts
+   and a primary `Tinjau N draf` link, while the workbench collapses to a compact summary (`Lihat hasil`). The
+   right preview shows the first 5 parsed rows; `Lihat semua baris` opens raw source quotes. `Semua dokumen`
+   opens the searchable/filterable library drawer and `Semua baris` opens the full paginated Baris terbaca drawer.
+   The PPN sample produces a 3-line accrual draft (Dr Piutang Usaha / Cr Penjualan / Cr PPN Keluaran); approve it
+   and the *Rekap PPN* card in `/ledger` shows Rp3.025.025 PPN Keluaran — kurang bayar. (In the seeded state every
+   row is already processed; new December samples create new drafts.)
 3. **Persetujuan** — three drafts wait for you:
    - `INV-KN-3390` vendor bill (Rp1.85M, confidence 87%) — accrual: Dr Kemasan & Perlengkapan / Cr Utang Usaha;
    - `TRANSFER KE ANDI 0921` (Rp350k, confidence 55%) — the agent openly flags what it does not know;

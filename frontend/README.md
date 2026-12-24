@@ -45,7 +45,7 @@ snapshot fields and fallback rules; OCR limits and fixture provenance are in
 | Pages | Path |
 |---|---|
 | Ringkasan (dashboard; includes Panduan “Langkah berikutnya” card + first-run auto-open guide) | `/` |
-| AI Box (multi-format ingest incl. PDF/DOC/DOCX/XLS/XLSX/images + OCR fallback + 3 sample PDF chips + upload success card, agent run, paginated/filterable document library, paginated/filterable Baris terbaca) | `/box` |
+| AI Box (progressive `Riwayat | Unggah & proses | Analisis & hasil` workspace at ≥1040px, compact tabs below that; multi-format ingest incl. PDF/DOC/DOCX/XLS/XLSX/images + OCR fallback + 3 sample PDF chips + upload success card; collapsible agent steps/result tabs; `Semua dokumen` + `Baris terbaca` drawers) | `/box` |
 | Persetujuan (drafts, rules, posted history, 24h undo) | `/review` |
 | Buku besar (Laba rugi, Neraca saldo, Buku besar, PPN) | `/ledger` |
 | Tanya (grounded Q&A with journal citations) | `/ask` |
@@ -76,12 +76,14 @@ components/     AppShell, CommandPalette, AssistantPanel, AssistantAvatar, AskTh
                 chat primitives), charts.tsx (CSS/SVG, no chart libs), JournalDetail (lines/sources/drawer),
                 ApprovalRulesForm, ComplianceProfileForm, ReportAssistantDrawer, toast.tsx, icons.tsx
 components/compliance/  DisclosureRegister (AI draft/edit/confirm), PolicyRegister, MappingTable
+components/box/  BoxHistory (Riwayat rail), BoxWorkbench (upload + success card + agent), BoxAnalysis (preview + result tabs)
 components/system/  MermaidDiagram.tsx (client-only Mermaid LR diagrams for /cara-kerja)
 components/reactbits/  CountUp/CountMoney, RubberSegment, StatusMark, HoldButton, SlideCommit (+ README)
 lib/            api.ts (typed adapter: mock default ↔ NEXT_PUBLIC_USE_API=1 real API), hooks.ts, format.ts,
                 labels.ts (semantic tones), nav.ts (primary + SAK EP reporting items), llm.ts (optional
                 Command Code refinement client), guide.ts (deterministic Panduan steps + local store),
-                documents.ts (AI Box document search/kind/sort/slice + page sizes), rows.ts (Baris terbaca
+                documents.ts (AI Box document search/kind/sort/slice + page sizes), box-view.ts (1040px wide-layout
+                threshold + 5-row preview cap), rows.ts (Baris terbaca
                 status filter + page slice), document-intake.ts (PDF/DOCX/DOC/XLS/XLSX/image extraction +
                 OCR client), pdf-layout.ts (pdf.js text-item row/tab rebuilder), pagination.ts (clamp +
                 ellipsis tokens), upload-summary.ts (format labels, extension badge + upload-card note),
@@ -90,8 +92,9 @@ lib/mock/       engine.ts (in-browser backend + API router), compliance.ts (SAK 
                 mapping/transition/close/ask), seed.ts (Jun–Nov 2026 dataset + seed v4 compliance state),
                 pipeline.ts (parse → classify → reconcile → draft), catalog.ts (accounts, defaults)
 test/           register.mjs (TS loader) + assistant.test.mts + system-diagram.test.mts + guide.test.mts +
-                documents.test.mts + intake.test.mts + rows.test.mts + upload-summary.test.mts + fixtures/
-                (Typst/DOCX/DOC/XLS/XLSX hard-parse files; reproduction + expected results in fixtures/README.md)
+                documents.test.mts + intake.test.mts + rows.test.mts + upload-summary.test.mts +
+                box-view.test.mts + fixtures/ (Typst/DOCX/DOC/XLS/XLSX hard-parse files; reproduction +
+                expected results in fixtures/README.md)
 ```
 
 - **Design system:** [`../docs/DESIGN.md`](../docs/DESIGN.md) — tokens, typography, layout rules, components,

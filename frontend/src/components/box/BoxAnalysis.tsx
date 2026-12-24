@@ -1,0 +1,241 @@
+"use client";
+
+import Link from "next/link";
+import { Icon } from "@/components/icons";
+import CountStat from "@/components/reactbits/CountStat";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorBox,
+  Kicker,
+  SectionTitle,
+  Segmented,
+  Skeleton,
+  buttonStyles,
+  cx,
+} from "@/components/ui";
+import { previewRows } from "@/lib/box-view";
+import { formatDate, formatIDR } from "@/lib/format";
+import { docKindTone, kindLabel } from "@/lib/labels";
+import type { Document, RunResult, SourceItem } from "@/lib/api";
+
+export type AnalysisTab = "doc" | "result";
+
+/** Right zone: contextual document preview and the latest agent outcome. */
+export function BoxAnalysis({
+  selectedDoc,
+  docItems,
+  itemsLoading,
+  itemsError,
+  onRetryItems,
+  runResult,
+  activeTab,
+  onTabChange,
+  onOpenDocRows,
+  onOpenAllRows,
+}: {
+  selectedDoc: Document | null;
+  docItems: SourceItem[];
+  itemsLoading: boolean;
+  itemsError: string | null;
+  onRetryItems: () => void;
+  runResult: RunResult | null;
+  activeTab: AnalysisTab;
+  onTabChange: (tab: AnalysisTab) => void;
+  onOpenDocRows: () => void;
+  onOpenAllRows: () => void;
+}) {
+  const tab: AnalysisTab = runResult && activeTab === "result" ? "result" : "doc";
+  const preview = previewRows(docItems);
+
+  return (
+    <aside data-slot="box-analysis" className="min-w-0">
+      <Card className="p-5">
+        <SectionTitle
+          aside={
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              icon="file-text"
+              onClick={onOpenAllRows}
+              title="Lihat semua baris terbaca"
+            >
+              Semua baris
+            </Button>
+          }
+        >
+          Analisis &amp; hasil
+        </SectionTitle>
+
+        {runResult ? (
+          <Segmented<AnalysisTab>
+            value={tab}
+            onChange={onTabChange}
+            className="mt-3"
+            options={[
+              { value: "doc", label: "Dokumen" },
+              { value: "result", label: "Hasil agen" },
+            ]}
+          />
+        ) : null}
+
+        {tab === "result" && runResult ? (
+          <div data-slot="agent-result" className="mt-4 space-y-3">
+            <div className="rounded-lg border border-mint-line bg-mint p-4">
+              <div className="flex items-center gap-2 text-[13px] font-semibold text-mint-ink">
+                <Icon name="check-circle" className="h-4 w-4" />
+                {runResult.drafts_created > 0
+                  ? `${runResult.drafts_created} jurnal disusun dari ${runResult.processed_items} baris`
+                  : "Tidak ada baris baru untuk diproses"}
+              </div>
+              <div className="tnum mt-3 grid grid-cols-3 gap-2 border-t border-mint-line pt-3">
+                <div>
+                  <p className="text-[22px] font-semibold leading-none text-mint-ink">
+                    <CountStat
+                      key={`auto-${runResult.auto_posted}-${runResult.processed_items}`}
+                      value={runResult.auto_posted}
+                    />
+                  </p>
+                  <p className="mt-1 text-[10.5px] leading-tight text-mint-ink/75">otomatis diposting</p>
+                </div>
+                <div>
+                  <p className="text-[22px] font-semibold leading-none text-mint-ink">
+                    <CountStat
+                      key={`pend-${runResult.pending_approval}-${runResult.processed_items}`}
+                      value={runResult.pending_approval}
+                    />
+                  </p>
+                  <p className="mt-1 text-[10.5px] leading-tight text-mint-ink/75">menunggu persetujuan</p>
+                </div>
+                <div>
+                  <p className="text-[22px] font-semibold leading-none text-mint-ink">
+                    <CountStat
+                      key={`match-${runResult.matched}-${runResult.processed_items}`}
+                      value={runResult.matched}
+                    />
+                  </p>
+                  <p className="mt-1 text-[10.5px] leading-tight text-mint-ink/75">cocok dengan dokumen</p>
+                </div>
+              </div>
+            </div>
+            {runResult.pending_approval > 0 ? (
+              <Link
+                href="/review"
+                className={buttonStyles("primary", "md", "w-full justify-center")}
+              >
+                Tinjau {runResult.pending_approval} draf
+                <Icon name="arrow-right" className="h-4 w-4" />
+              </Link>
+            ) : (
+              <p className="rounded-lg border border-line bg-paper/50 px-3 py-2.5 text-[11.5px] text-muted">
+                Tidak ada draf yang menunggu persetujuan.
+              </p>
+            )}
+            <p className="text-[11px] leading-relaxed text-muted">
+              Sumber angka, keyakinan, dan alasan klasifikasi tersimpan di setiap draf pada halaman Persetujuan.
+            </p>
+          </div>
+        ) : !selectedDoc ? (
+          <EmptyState
+            className="mt-4 border-0 bg-transparent px-2 py-8"
+            icon="file-text"
+            title={runResult ? "Pilih dokumen" : "Belum ada analisis"}
+            description={
+              runResult
+                ? "Pilih dokumen di riwayat untuk melihat baris yang dibaca, atau buka tab Hasil agen."
+                : "Pilih dokumen di riwayat atau unggah dokumen baru. Hasil analisis dan ringkasan agen muncul di sini."
+            }
+          />
+        ) : (
+          <div data-slot="document-analysis" className="mt-4">
+            <p className="truncate text-[14px] font-semibold leading-snug text-ink" title={selectedDoc.filename}>
+              {selectedDoc.filename}
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <Badge tone={docKindTone(selectedDoc.kind)}>{kindLabel(selectedDoc.kind)}</Badge>
+              <Badge tone="neutral">{selectedDoc.item_count} baris</Badge>
+              <Badge tone="neutral" icon="clock">
+                {formatDate(selectedDoc.uploaded_at)}
+              </Badge>
+            </div>
+            <p className="mt-1.5 font-mono text-[10.5px] text-muted">{selectedDoc.id}</p>
+
+            <div className="mt-4 border-t border-line pt-4">
+              <div className="mb-2 flex items-center justify-between">
+                <Kicker>Baris yang dibaca</Kicker>
+                <span className="text-[11.5px] text-muted">{selectedDoc.item_count} baris</span>
+              </div>
+              {itemsError ? (
+                <ErrorBox message={itemsError} onRetry={onRetryItems} />
+              ) : itemsLoading && !docItems.length ? (
+                <div className="space-y-2">
+                  {[0, 1, 2].map((i) => (
+                    <Skeleton key={i} className="h-16 rounded-lg" />
+                  ))}
+                </div>
+              ) : docItems.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-line-strong bg-paper/40 px-4 py-4 text-[12.5px] text-muted">
+                  Rincian baris tidak tersedia — tampilan ini memuat 200 baris terbaru.
+                </p>
+              ) : (
+                <>
+                  <ul aria-label="Pratinjau baris dokumen" className="space-y-2">
+                    {preview.rows.map((it) => (
+                      <li key={it.id} className="rounded-lg border border-line bg-paper/40 p-3">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] text-muted">{formatDate(it.date)}</span>
+                          {!it.processed ? (
+                            <Badge tone="amber" dot>
+                              Belum diproses
+                            </Badge>
+                          ) : it.journal_id ? (
+                            <Link
+                              href="/review"
+                              className="font-mono text-[10.5px] font-semibold text-forest hover:underline"
+                            >
+                              {it.journal_id}
+                            </Link>
+                          ) : null}
+                          <span
+                            className={cx(
+                              "tnum ml-auto whitespace-nowrap text-[12.5px] font-semibold",
+                              it.direction === "in" ? "text-forest" : "text-ink",
+                            )}
+                          >
+                            {it.direction === "in" ? "+" : "−"}
+                            {formatIDR(it.amount)}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 truncate text-[12.5px] font-medium text-ink" title={it.description}>
+                          {it.description}
+                        </p>
+                        {it.reference ? (
+                          <p className="mt-0.5 truncate font-mono text-[10.5px] text-muted">{it.reference}</p>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                  {preview.hidden > 0 ? (
+                    <p className="mt-2 text-[11px] text-muted">+ {preview.hidden} baris lainnya</p>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={onOpenDocRows}
+                    className="mt-3 w-full"
+                  >
+                    Lihat semua baris
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </Card>
+    </aside>
+  );
+}

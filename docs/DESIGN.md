@@ -243,36 +243,48 @@ shadcn's `InputGroup` send button (see §5).
   and compact P&L table, then "Menanti keputusan Anda" (confidence tags, amounts, total waiting footer) beside
   activity log, plus quick questions. Closed-month logic compares against the last closed month; the running month
   is flagged `berjalan`.
-- **AI Box:** two columns — intake (file dropzone or paste editor with three sample chips) and agent (two stat
-  tiles, four step rows with `StatusMark`, run button, mint result panel). Intake accepts **PDF, DOC/DOCX**,
-  **XLS/XLSX**, **PNG/JPG/WebP images**, CSV, TXT and JSON; extraction is browser-side (`pdfjs-dist` text layer via
-  `pdf-layout.ts` + `mammoth` + SheetJS `xlsx` + `@file-viewer/doc`), and images, image-only PDFs or a PDF whose
-  text layer cannot be parsed fall back to **Command Code vision OCR** through the server-only `POST /llm/ocr`
-  route (scanned pages rasterised as JPEG ≤1600px, OCR prompt asks for faithful text only, one retry on empty/5xx;
-  the API key stays in server env). The dropzone overlay shows the live stage (`Mengambil teks PDF…`,
-  `Menyiapkan halaman 1/1 untuk OCR…`, `Menjalankan OCR…`, `Menyusun baris jurnal…`) and import toasts state the
-  extraction format (`PDF`, `PDF (OCR)`, `Word (DOC)`, `Word (DOCX)`, `Excel`, `Gambar (OCR)`, `Teks`). Footer copy
-  is explicit that scans/images go to `/llm/ocr` for OCR and are not stored. Under the dropzone, three compact
-  **Coba contoh** chips (`Invoice PDF`, `Mutasi PDF`, `Struk pindai (OCR)`) fetch `/samples/*.pdf` as a `File` and
-  run the same ingest path (the OCR chip shows the scanned sample end to end); they are disabled while an ingest is
-  in flight and stay visually separate from the drag-and-drop target. After a successful file upload the dropzone
-  is replaced by a same-height (201px) **success card**: a real `<button>` containing a `file-text` icon with an
-  uppercase extension badge (`PDF`, `DOCX`, `XLSX`…), truncated filename (full name in `title`), format label +
-  row count (`PDF (OCR) · 1 baris siap diproses`), an optional filtered extraction note, and an `Unggah file lain`
-  action pill. Clicking the card or dropping a file on it replaces the upload (the staged white overlay and spinner
-  run on the card); a failed replacement keeps the previous card, a successful paste clears it, and a reload returns
-  to the dropzone. Documents sit in a paginated library
-  (6 / 12 / 24 per page, default 6) with a search field (`Cari nama, ID, atau jenis…`, multi-token, clear button
-  + Esc), kind filter with counts, newest/oldest/name sort, a range line (`Menampilkan 1–6 dari 25 dokumen`) with
-  `aria-live`, accessible `Prev / 1…N / Next` pagination (ellipsis beyond 7 pages) and a distinct filtered-empty
-  state with `Hapus filter`. Rows are 57px single-line metadata (`Kind · n baris · short date`, full date in
-  `title`; mono ID appears only at 2xl); the open document drawer is deep-linkable via `?doc=DOC-…` and the
-  library view is mirrored in `docQ / docKind / docSort / docPer / docPage`. Documents open a drawer with parsed
-  rows and `raw` quotes. **Baris terbaca** is paginated too (8 / 16 / 32 per page, default 8) with a status
-  filter (Semua status / Belum diproses / Sudah diproses), range line, accessible `Paginasi baris terbaca`
-  nav, URL state `rowStatus / rowPer / rowPage` and clamping on stale page links; new uploads reset the row view
-  to page 1 / Semua status / 8 per page. Table headers are numbered columns; statuses: Belum diproses / Cocok /
-  Dokumen / Bank. Fixtures and parser shapes live in `frontend/test/fixtures/README.md`.
+- **AI Box (progressive workspace):** three zones on a wide container (≥1040px, e.g. 1440 with Tanya closed):
+  **Riwayat** 232px, **Unggah & proses** flexible, **Analisis & hasil** 340px, all top-aligned and calm on first
+  paint. Container width is measured (`box-view.ts` + `ResizeObserver` + window-resize fallback), not viewport,
+  because sidebar/Tanya change available width. Below 1040px the same three panels become `Riwayat | Unggah |
+  Hasil` `Segmented` tabs with inactive panels hidden (upload mode/card/content and selection survive tab and
+  layout switches); narrowing while a document/result is focused opens `Hasil`, and a deep-linked `?doc=` opens
+  `Hasil` on compact. The wide grid falls back to one column below `lg:` before measurement so small screens never
+  overflow. **Riwayat** is a compact newest-first list (filename; `Kind · n baris · short date`; kind icon tone;
+  selected row ring + `aria-current="true"`), header count + `Semua dokumen`. The full library lives in a 540px
+  drawer: search (`Cari nama, ID, atau jenis…`, multi-token, clear button + Esc), kind filter with counts,
+  newest/oldest/name sort, 6 / 12 / 24 per page, range + accessible pagination, filtered-empty state with
+  `Hapus filter`; selecting a row selects the document, closes the drawer and leaves `?doc=`.
+  **Unggah & proses** combines intake and agent in one card. Intake keeps the three paste samples, three
+  **Coba contoh** PDF chips (`Invoice PDF`, `Mutasi PDF`, `Struk pindai (OCR)` fetching `/samples/*.pdf`), and
+  browser-side extraction (`pdfjs-dist` via `pdf-layout.ts`, `mammoth`, SheetJS `xlsx`, `@file-viewer/doc`);
+  images, image-only PDFs and unparseable PDFs fall back to the server-only Command Code vision
+  `POST /llm/ocr` (JPEG ≤1600px, transcription-only prompt, one retry, no image persistence, 503 + localized
+  message without a key). Footer states file/OCR handling. Dropzone and success card share **min-height 201px**
+  so nothing jumps: the success card is a real `<button>` with `file-text` icon + uppercase extension badge
+  (`PDF`, `DOCX`, `XLSX`…), truncated filename (full in `title`), format label + row count (`PDF (OCR) · 1 baris
+  siap diproses`), optional filtered extraction note, and an `Unggah file lain` pill; clicking/dropping replaces
+  the upload (staged overlay/spinner runs on the card), a failed replacement keeps the previous card, a successful
+  paste clears it, and reload resets to the dropzone. Agent: two stat tiles (Siap diproses / Menunggu Anda),
+  one collapsible disclosure (`4 langkah agen & aturan otomatis`) holding the four `StatusMark` rows and the
+  auto-post rule sentence; the steps expand automatically only while the run is in flight. One primary button
+  (`Jalankan agen · N baris`; secondary disabled when 0). A completed run shows only a compact mint summary
+  (`N jurnal disusun · auto · menunggu` + `Lihat hasil`), avoiding a duplicate big result card.
+  **Analisis & hasil** starts as a quiet prompt (`Belum ada analisis`); a selected/uploaded document shows meta
+  badges + `DOC-…` and a **5-row preview** of compact cards (date, journal/unprocessed marker, amount, description,
+  reference; `+ N baris lainnya`) with `Lihat semua baris` opening the 540px detail drawer with raw `<pre>`
+  quotes. The header `Semua baris` opens the **760px Baris terbaca drawer** (status filter, 8 / 16 / 32 per page,
+  range, min-w 640 table, pagination, clamping; mobile drawer full-width with the table scrolling inside its own
+  wrapper). After a run, a `Dokumen | Hasil agen` `Segmented` switch appears in the right pane; the result view
+  shows the mint counts (auto-posted / pending / matched), the source-explanation note and a primary
+  `Tinjau N draf` link to `/review`. Clicking a history row returns to `Dokumen`. Fresh `/box` exposes no global
+  search/table/filter controls. URL state: `doc` selects the analysis document; `lib=1` / `rows=1` open drawers;
+  `docQ/docKind/docSort/docPer/docPage` and `rowStatus/rowPer/rowPage` are mirrored only while their drawer is
+  open. Legacy deep links (`?docSort=oldest&docPer=12&docPage=2`, `?rowStatus=processed&rowPer=16&rowPage=2`) open
+  the respective drawer with filters restored and add the `lib`/`rows` flag; closing cleans their params; stale
+  `doc` clears itself. A fresh ingest clears old filters/pages and any prior run summary, auto-selects the new
+  document (`?doc=`), and keeps the workbench visible. Fixtures and parser shapes live in
+  `frontend/test/fixtures/README.md`.
 - **Persetujuan:** header "Persetujuan" with one factual sentence explaining the approval + 24h reversal rule, a
   compact rules bar ("Otomatis jika nominal ≤ Rp… dan keyakinan ≥ 90%", "Ubah aturan", pending count & total,
   reversible count), underline tabs, then draft cards in two panes: evidence (ID chip, date, reasoning box labelled
