@@ -35,6 +35,7 @@ export function BoxAnalysis({
   onTabChange,
   onOpenDocRows,
   onOpenAllRows,
+  fillHeight = false,
 }: {
   selectedDoc: Document | null;
   docItems: SourceItem[];
@@ -46,13 +47,14 @@ export function BoxAnalysis({
   onTabChange: (tab: AnalysisTab) => void;
   onOpenDocRows: () => void;
   onOpenAllRows: () => void;
+  fillHeight?: boolean;
 }) {
   const tab: AnalysisTab = runResult && activeTab === "result" ? "result" : "doc";
   const preview = previewRows(docItems);
 
   return (
-    <aside data-slot="box-analysis" className="min-w-0">
-      <Card className="p-5">
+    <aside data-slot="box-analysis" className={cx("min-w-0", fillHeight && "h-full")}>
+      <Card className={cx("p-5", fillHeight && "flex h-full flex-col")}>
         <SectionTitle
           aside={
             <Button
@@ -83,7 +85,10 @@ export function BoxAnalysis({
         ) : null}
 
         {tab === "result" && runResult ? (
-          <div data-slot="agent-result" className="mt-4 space-y-3">
+          <div
+            data-slot="agent-result"
+            className={cx("mt-4 space-y-3", fillHeight && "flex flex-1 flex-col")}
+          >
             <div className="rounded-lg border border-mint-line bg-mint p-4">
               <div className="flex items-center gap-2 text-[13px] font-semibold text-mint-ink">
                 <Icon name="check-circle" className="h-4 w-4" />
@@ -121,36 +126,43 @@ export function BoxAnalysis({
                 </div>
               </div>
             </div>
-            {runResult.pending_approval > 0 ? (
-              <Link
-                href="/review"
-                className={buttonStyles("primary", "md", "w-full justify-center")}
-              >
-                Tinjau {runResult.pending_approval} draf
-                <Icon name="arrow-right" className="h-4 w-4" />
-              </Link>
-            ) : (
-              <p className="rounded-lg border border-line bg-paper/50 px-3 py-2.5 text-[11.5px] text-muted">
-                Tidak ada draf yang menunggu persetujuan.
+            <div className={cx("space-y-3", fillHeight && "mt-auto")}>
+              {runResult.pending_approval > 0 ? (
+                <Link
+                  href="/review"
+                  className={buttonStyles("primary", "md", "w-full justify-center")}
+                >
+                  Tinjau {runResult.pending_approval} draf
+                  <Icon name="arrow-right" className="h-4 w-4" />
+                </Link>
+              ) : (
+                <p className="rounded-lg border border-line bg-paper/50 px-3 py-2.5 text-[11.5px] text-muted">
+                  Tidak ada draf yang menunggu persetujuan.
+                </p>
+              )}
+              <p className="text-[11px] leading-relaxed text-muted">
+                Sumber angka, keyakinan, dan alasan klasifikasi tersimpan di setiap draf pada halaman Persetujuan.
               </p>
-            )}
-            <p className="text-[11px] leading-relaxed text-muted">
-              Sumber angka, keyakinan, dan alasan klasifikasi tersimpan di setiap draf pada halaman Persetujuan.
-            </p>
+            </div>
           </div>
         ) : !selectedDoc ? (
-          <EmptyState
-            className="mt-4 border-0 bg-transparent px-2 py-8"
-            icon="file-text"
-            title={runResult ? "Pilih dokumen" : "Belum ada analisis"}
-            description={
-              runResult
-                ? "Pilih dokumen di riwayat untuk melihat baris yang dibaca, atau buka tab Hasil agen."
-                : "Pilih dokumen di riwayat atau unggah dokumen baru. Hasil analisis dan ringkasan agen muncul di sini."
-            }
-          />
+          <div className={cx(fillHeight ? "flex flex-1 flex-col justify-center" : "contents")}>
+            <EmptyState
+              className="mt-4 border-0 bg-transparent px-2 py-8"
+              icon="file-text"
+              title={runResult ? "Pilih dokumen" : "Belum ada analisis"}
+              description={
+                runResult
+                  ? "Pilih dokumen di riwayat untuk melihat baris yang dibaca, atau buka tab Hasil agen."
+                  : "Pilih dokumen di riwayat atau unggah dokumen baru. Hasil analisis dan ringkasan agen muncul di sini."
+              }
+            />
+          </div>
         ) : (
-          <div data-slot="document-analysis" className="mt-4">
+          <div
+            data-slot="document-analysis"
+            className={cx("mt-4", fillHeight && "flex flex-1 flex-col")}
+          >
             <p className="truncate text-[14px] font-semibold leading-snug text-ink" title={selectedDoc.filename}>
               {selectedDoc.filename}
             </p>
@@ -163,7 +175,7 @@ export function BoxAnalysis({
             </div>
             <p className="mt-1.5 font-mono text-[10.5px] text-muted">{selectedDoc.id}</p>
 
-            <div className="mt-4 border-t border-line pt-4">
+            <div className={cx("mt-4 border-t border-line pt-4", fillHeight && "flex flex-1 flex-col")}>
               <div className="mb-2 flex items-center justify-between">
                 <Kicker>Baris yang dibaca</Kicker>
                 <span className="text-[11.5px] text-muted">{selectedDoc.item_count} baris</span>
@@ -226,7 +238,7 @@ export function BoxAnalysis({
                     variant="secondary"
                     size="sm"
                     onClick={onOpenDocRows}
-                    className="mt-3 w-full"
+                    className={cx("w-full", fillHeight ? "mt-auto" : "mt-3")}
                   >
                     Lihat semua baris
                   </Button>

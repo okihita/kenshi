@@ -45,7 +45,7 @@ snapshot fields and fallback rules; OCR limits and fixture provenance are in
 | Pages | Path |
 |---|---|
 | Ringkasan (dashboard; keyboard/touch-accessible monthly chart with inline mobile detail; includes Panduan “Langkah berikutnya” card + first-run auto-open guide) | `/` |
-| AI Box (progressive `Riwayat | Unggah & proses | Analisis & hasil` workspace at ≥1040px with draggable, saved 232–360px browser-tall Riwayat rail, compact tabs below that; realistic file-only ingest incl. PDF/DOC/DOCX/XLS/XLSX/images + OCR fallback, four `Coba contoh` PDF/JPG sample chips (no paste-text form) + upload success card; collapsible agent steps/result tabs; `Semua dokumen` + `Baris terbaca` drawers) | `/box` |
+| AI Box (progressive `Riwayat | Unggah & proses | Analisis & hasil` workspace at ≥1040px with draggable, saved 232–360px Riwayat rail and equal-height columns—upload top/Agen footer bottom, centered empty analysis, pinned preview/result footers—compact tabs below that; realistic file-only ingest incl. PDF/DOC/DOCX/XLS/XLSX/images + OCR fallback, four `Coba contoh` PDF/JPG sample chips (no paste-text form) + upload success card; collapsible agent steps/result tabs; `Semua dokumen` + `Baris terbaca` drawers) | `/box` |
 | Persetujuan (drafts with A/R focus shortcuts + focus handoff, URL-backed `?tab=` tabs, clean-queue actions, rules, posted history, 24h undo) | `/review` |
 | Buku besar (Laba rugi, Neraca saldo, Buku besar with sortable columns + keyboard rows + search clear, PPN) | `/ledger` |
 | Tanya (grounded Q&A with journal citations; docked ≥1280, 380px default resizable 320–480px saved in `kenshi.assistant.width.v1`, overlay/mobile below 1280) | `/ask` |
