@@ -6,10 +6,11 @@ Documents go into the AI Box; an agent classifies, reconciles and drafts balance
 sources and confidence; you approve what matters; an append-only ledger keeps the rest. This repository is a
 **working product UI, end to end, in Bahasa Indonesia** — thirteen routes across the original back-office plus a
 **SAK EP compliance layer** (financial statements, disclosure drafting with human confirmation, accounting
-policies, COA mapping, period close, first-time adoption) — backed by a deterministic in-browser mock backend, so
-the whole experience runs with zero setup: no server, no database, no API keys. Everything works offline; if you
-add a Command Code key to `frontend/.env.local` (optional), the chat can phrase answers through a server-only
-route while the deterministic ledger stays the source of truth.
+policies, COA mapping, period close, first-time adoption) — running against a deterministic in-browser mock
+backend by default, or the **Go 1.27 + SQLite API** with full parity and a one-command **Docker Compose** stack.
+The mock needs zero setup: no server, no database, no API keys. Everything works offline; if you add a Command
+Code key to `frontend/.env.local` (optional), the chat can phrase answers through a server-only route while the
+deterministic ledger stays the source of truth.
 
 The compliance layer is documented architecture → screen spec → flows in [docs/SAKEP.md](docs/SAKEP.md). It is
 mock-first and explicit about limits: statements are “belum diaudit”, tax reconciliation is illustrative, and AI
@@ -23,16 +24,23 @@ number in the demo dataset is fictional.
 
 ## Quick start
 
-Prerequisites: **Node.js 20+** and npm (`npm test` needs Node ≥22.18). Nothing else.
+Prerequisites: **Node.js 20+** and npm (`npm test` needs Node ≥22.18). Optional: **Docker Desktop** for the
+full-stack containers, or **Go 1.27+** to run the API directly.
 
 ```bash
 cd frontend
 npm install
-npm run dev            # → http://localhost:3000
+npm run dev            # → http://localhost:3000 (mock browser backend)
+
+# Full stack: Next.js (API mode) + Go API + SQLite volume
+make docker-up         # or: docker compose up -d --build
+open http://localhost:3000
 ```
 
-That is the whole setup. The app seeds a complete demo company (*CV Kopi Lereng Merbabu*, Jun–Nov 2026) into the
-browser's `localStorage` on first load. Upload a document, run the agent, approve a draft, reverse a journal, ask
+That is the whole setup. In mock mode the app seeds a complete demo company (*CV Kopi Lereng Merbabu*, Jun–Nov 2026)
+into the browser's `localStorage` on first load. In Docker/API mode the **Go server seeds its SQLite volume** on
+first start (9 documents, 31 journals, 3 drafts; period Okt–Nov 2026) and the UI is built with
+`NEXT_PUBLIC_USE_API=1`. Upload a document, run the agent, approve a draft, reverse a journal, ask
 the books a question, export the ledger to CSV — it all works offline, in one tab. Reset everything from
 **Pengaturan → Reset data demo**.
 
@@ -44,12 +52,20 @@ the books a question, export the ledger to CSV — it all works offline, in one 
 | `npm run lint` | ESLint (Next.js core-web-vitals + TypeScript + React Compiler rules) |
 | `npm test` | Deterministic node tests for the assistant engine, guards, context chips, audit metadata, chat snapshot, Mermaid/system copy, the Panduan guide resolver, document intake (hard text/PDF/OCR parsing, PDF layout, row pagination) and the document library (Node ≥22.18) |
 | `npx tsc --noEmit` | Type-check the whole frontend |
+| `make docker-up` | Build + start the full stack (`web` → `api` → SQLite volume) on `:3000` |
+| `make docker-ps` / `make docker-down` | Show stack health / stop it (the `kenshi-data` volume persists) |
 
-> **Optional full-stack mode.** The original Go API + SQLite backend still lives in `backend/`. The UI adapter
-> switches to the real API when the frontend is built/started with `NEXT_PUBLIC_USE_API=1`
-> (see [docs/FULLSTACK.md](docs/FULLSTACK.md) for API reference, agent internals and Go test details). The demo
-> above — and everything documented here — runs entirely on the in-browser mock backend. The new SAK EP compliance
-> endpoints (`/api/compliance/*`) are mock-only in this pass; run in mock mode (default) to use them.
+> **Full-stack mode (Go + SQLite + Docker).** The Go API now implements the **entire contract** — core accounting
+> plus all `/api/compliance/*` endpoints — with persistent decision state and audit in SQLite. The UI adapter
+> switches to it when built/started with `NEXT_PUBLIC_USE_API=1` (`KENSHI_API_URL` rewrites `/api/*`). Docker
+> Compose (`compose.yaml`) builds the Next.js standalone frontend in API mode, the Go API (auto-seed on an empty
+> `/data` volume, non-root, healthchecks), and a named `kenshi-data` volume. See
+> [docs/FULLSTACK.md](docs/FULLSTACK.md) for the API/Docker reference and the **code map on `/cara-kerja`** for
+> which backend function powers which screen.
+
+> **Optional LLM/OCR in Docker.** Keys in `frontend/.env.local` are never baked into images; pass them at runtime:
+> `docker compose --env-file frontend/.env.local up -d --build` (Compose forwards `KENSHI_LLM_*` and `KENSHI_OCR_*`
+> to the containers as environment variables). Without them the stack runs fully deterministic.
 
 > **Optional AI phrasing via Command Code.** The deterministic engine computes every figure, citation, action
 > and refusal; the chat (`/ask`, the Tanya panel and the report drawer) can then have the official answer phrased
@@ -92,7 +108,7 @@ kepatuhan → tanya & audit.**
 | **Buku besar** | `/ledger` | Four tabs: **Laba rugi** (chart, expense-composition donut from ledger lines, six-month table with totals), **Neraca saldo** (grouped by account type, balanced banner, debit/credit/saldo), **Buku besar** (searchable posting rows with clear button, **sortable columns**—Tanggal/Jurnal/Keterangan/Akun/Debit/Kredit toggles asc/desc with `aria-sort` and ties keeping API order, keyboard-accessible rows (Enter/Space opens the journal drawer), **Ekspor CSV** following the current search + sort), **PPN** (PPN Keluaran, PPN Masukan, position, source journals — empty state explains how to populate it). The running month shows a `berjalan` badge while closed months drive comparisons. |
 | **Tanya** | `/ask` | Chat UI with a greeting, quick prompts, free-form input, animated answers and an intent badge. Answers are computed from posted journals only, always cite `JR-…` journals (chips open the journal drawer), show the scope line (`Dihitung dari N jurnal posted · …`) and deep-link actions (`Buka PPN`, `Tinjau 3 draf`), and mention pending drafts. The same thread is available on any page through the collapsible **Tanya buku panel** (sidebar Tanya, `⌘J`/Ctrl+J, mobile top-bar chat icon, ⌘K quick questions); page context tunes its suggestions and chips. Write requests (“tolong setujui draf…”, “buatkan jurnal…”) and unrelated topics are refused read-only. Deep linkable: `/ask?q=Kenapa%20margin%20November%20turun%3F`. Empty-data cases answer “belum ada”, never guess. |
 | **Jejak audit** | `/audit` | Full trail by day (Hari ini / Kemarin / dates), filterable by actor (Anda / Agen / Sistem) and free-text search with a clear button; a contextual `Reset filter` appears whenever a search or actor filter is active; each event opens a detail modal with entity, action and technical JSON. |
-| **Cara kerja** | `/cara-kerja` | System-design page for reviewers: a **Mermaid flowchart (left → right)** of the accounting workflow (AI Box → agen → gerbang persetujuan → posting/buku besar append-only → laporan/SAK EP/tanya/audit, plus 24h reversal) and a second **Mermaid LR** map of the architecture (UI → typed API adapter → mock vs Go + SQLite; optional server-only `/llm/chat` → Command Code), each with its Mermaid source under “Lihat kode Mermaid”, plus four honest-limit cards (deterministic first, not LangGraph/tool-calling/RAG, mock vs Go parity, server-side key). |
+| **Cara kerja** | `/cara-kerja` | System-design page for reviewers: a **Mermaid LR** accounting workflow (AI Box → agen → gerbang persetujuan → posting/buku besar append-only → laporan/SAK EP/tanya/audit, plus 24h reversal), a second **Mermaid LR** architecture map (UI → typed API adapter → mock vs Go API + SQLite; optional server-only `/llm/chat` + `/llm/ocr` → Command Code), an interactive **code map** (`src/lib/code-map.ts` + `CodeMapCard`: 21 flows, 89 functions/handlers, all 36 Go routes + 2 optional Next routes, filter by group/search with clear + reset, and real **UI links** with tab/query to `/`, `/box`, `/review`, `/settings`, `/laporan?tab=…`, `/kepatuhan?tab=…`, `/kepatuhan/tutup`, `/transisi`, `/audit`, `/ask`, etc.; node tests assert every file/symbol/route/page exists), a **Docker** strip (web + api + volume, commands, optional `--env-file` secrets), plus four honest-limit cards (deterministic first, no LangGraph/RAG, mock + Go parity, server-side key). |
 | **Pengaturan** | `/settings` | A responsive **2-column workspace** (container query at ≥860px: main column + fixed 340px rail, no empty grid cells): **“Kerangka & pelaporan”** (SAK EP ↔ SAK EMKM radio cards, purpose, transition date, preparer/penanggung jawab in a 4-up field row, framework notes, links to Laporan/Kepatuhan/Transisi, pinned save footer; saves via `PATCH /api/compliance/profile`) beside **Profil bisnis** (identity card, evenly stretched detail rows, workspace summary Dokumen/Jurnal/Draf menunggu); **Aturan persetujuan** (shared form with Review modal, pinned save row) beside **Data demo** (storage facts, privacy callout, badges, reset button + confirmation modal) — rows stretch to matching card heights and fill their width; **Bagan akun** spans the full width below in five account-type columns with PPN tags. Below 860px the layout flows single-column (Profile first, destructive Data demo last). |
 | **Peta jalan** | `/roadmap` | Accounting is live; Penggajian & Persediaan are “soon” previews with a local “Saya tertarik” state — mirroring Keibi's accounting → payroll → inventory roadmap. |
 | **Laporan keuangan** | `/laporan` | SAK EP reports computed from posted journals: **Laba rugi, Posisi keuangan, Perubahan ekuitas, Arus kas, Rekonsiliasi fiskal** tabs with tie-out status. Source-count buttons open a line drawer → journal drawer. “Tanya laporan ini” opens a grounded AI drawer with citations. EMKM hides equity and cash-flow tabs. Deep-linkable with `?tab=`. |
@@ -289,7 +305,7 @@ What the mock engine really does:
 - **Ask** answers eight intents (margin, expenses, revenue, profit, cash, AR/AP, tax, summary) from the posted
   ledger, in Indonesian, with journal citations and a pending-drafts note. It reasons about **closed months vs a
   running month** (the current month in Jakarta is “berjalan”); a single `question.asked` audit event is recorded.
-- **SAK EP compliance (mock-only)** — statements, checks, tax, disclosures, policies, mapping, transition and
+- **SAK EP compliance** — statements, checks, tax, disclosures, policies, mapping, transition and
   close are computed on read from posted journals and stored compliance decisions. All mutations validate
   guardrails (blockers before close, ordered transition steps, closed-period lock, disclosure reset on related
   policy change), append audit events (`compliance.profile_updated`, `policy.updated`, `disclosure.ai_drafted`,
@@ -298,10 +314,14 @@ What the mock engine really does:
   `GET /api/compliance/{overview,statements,tax,disclosures,policies,mapping,transition}`,
   `PATCH /api/compliance/profile`, `POST /api/compliance/policies/:id`,
   `POST /api/compliance/disclosures/:id/{draft,confirm,not-applicable}`, `POST /api/compliance/period/close`,
-  `POST /api/compliance/transition/step`, `POST /api/compliance/ask`. Full architecture, screen spec and flows:
+  `POST /api/compliance/transition/step`, `POST /api/compliance/ask`. The **Go API implements the same contract**
+  on SQLite (`compliance_state` JSON decision row + `audit_events` in the same transaction) and is what Docker
+  Compose runs; mock and Go responses are kept shape-identical. Full architecture, screen spec and flows:
   [docs/SAKEP.md](docs/SAKEP.md).
-- **Persistence** is `localStorage` under `kenshi.mock.state.v4`; reset re-seeds from the deterministic builder.
-  Every action a real API would audit is appended to `audit[]` in the same state, so `/audit` stays honest.
+- **Persistence** in the mock is `localStorage` under `kenshi.mock.state.v4`; reset re-seeds from the deterministic
+  builder. In API mode the Go server persists the same decisions and audit in SQLite (`/data/kenshi.db` in Docker;
+  seed runs only when the volume is empty). Every action a real API would audit is appended in the same
+  transaction/state, so `/audit` stays honest.
 - **No network calls by default** — with no LLM key, mock mode makes no fetch, no telemetry, and no outbound
   requests. The optional outbound calls are the server-side `/llm/chat` phrasing route and `/llm/ocr` transcription
   route when `KENSHI_LLM_API_KEY` is configured (see Quick start). Latency (70–800 ms per call) is simulated to
@@ -706,12 +726,20 @@ What the mock engine really does:
   `padding-left` 264↔64, icon-rail links 36px with tooltip + `sr-only` labels, badge dots (3 / 2), ⌘K icon
   button, persisted across reload, and collapsed + docked Tanya leaves main at 836px with zero overflow; at
   390 the sidebar stays `display:none` and the layout is unchanged.
-- The optional Go backend is untouched and still green: **61 test functions** across five packages
-  (`make check` runs both sides). The UI adapter was also smoke-tested against that live API
-  (`NEXT_PUBLIC_USE_API=1` + `go run ./cmd/server -seed`) on the original eight routes: they load from real
-  endpoints, asking answers with journal citations, the trial balance is balanced (Rp314.870.000 =
-  Rp314.870.000 in the seeded state) and approving a draft updates the queue, badge and ledger. Compliance
-  endpoints are mock-only until Go parity is added.
+- **Go backend parity + Docker + code map (verified).** `make check` is green with **69 Go test functions** across
+  five packages and **60 node tests**. The Go API now exposes **36 routes** (including all 15 `/api/compliance/*`
+  routes), persists decisions in `compliance_state`, enforces blockers/closed-period/ordered transition steps,
+  returns Ask `pending` intent + read-only guards + `scope_label`/`actions` with audited context, and keeps the
+  source-of-truth statements/figures identical to the mock engine. `compose.yaml` builds `kenshi-api` (Go 1.27
+  alpine, non-root UID 10001, healthcheck, read-only root + `/data` volume) and `kenshi-web` (Next 16 standalone
+  API mode, non-root UID 1001, healthcheck); both containers reach `(healthy)` and the web proxy serves
+  `/api/health` + seeded `/api/overview` (9 docs / 31 journals / 3 drafts) on `:3000`. The interactive code map on
+  `/cara-kerja` renders 21 flows / 89 functions / 36 Go + 2 optional Next endpoints / 23 linked screens; group
+  filter narrows to 9 SAK EP flows, search `complianceTax` → 1 flow (`GET /api/compliance/tax`), empty-state reset
+  works, a UI link opens `/laporan?tab=tax` (PPh final UMKM / Rp890.000), and 390px has `overflowX 0`; 6 new
+  code-map node tests assert every referenced file, function symbol, Go route, Next route and App Router page
+  exists. (Docker/API seed uses the 2-month Go dataset: Okt–Nov 2026; the browser mock keeps its 6-month Jun–Nov
+  seed.)
 
 ---
 
@@ -733,7 +761,8 @@ frontend/
   src/components/box/      BoxHistory.tsx (Riwayat rail) · BoxWorkbench.tsx (upload + success card + agent) ·
                            BoxAnalysis.tsx (preview + agent result tabs)
   src/components/compliance/  DisclosureRegister.tsx · PolicyRegister.tsx · MappingTable.tsx
-  src/components/system/   MermaidDiagram.tsx (client-only Mermaid LR renderer for /cara-kerja)
+  src/components/system/   MermaidDiagram.tsx (client-only Mermaid LR renderer for /cara-kerja) ·
+                           CodeMap.tsx (filterable backend→UI code map card + Docker strip on /cara-kerja)
   src/components/reactbits/  vendored React Bits tactile components + license/usage notes
   src/lib/                 api.ts adapter + types, hooks.ts, format.ts, labels.ts, nav.ts, assistant.ts, llm.ts,
                            guide.ts (deterministic Panduan resolver + local store), documents.ts (document library
@@ -746,20 +775,25 @@ frontend/
                            (pdf.js text-item row/tab rebuilder), rows.ts (parsed-row status filter/page slice),
                            upload-summary.ts (upload success card format labels, extension badge and note),
                            pagination.ts (clamp + ellipsis tokens), system-diagram.ts (Mermaid sources + limits
-                           copy), utils.ts (re-exports cn)
+                           copy), code-map.ts (21-flow backend→UI code map data, filter/query/stats helpers),
+                           utils.ts (re-exports cn)
   src/lib/mock/            engine.ts · compliance.ts · seed.ts · pipeline.ts · catalog.ts   (the in-browser backend)
   test/                    register.mjs (TS import loader) + assistant.test.mts + system-diagram.test.mts +
+                           code-map.test.mts (verifies every code-map file/symbol/route/page) +
                            guide.test.mts + documents.test.mts + intake.test.mts + rows.test.mts +
                            upload-summary.test.mts + box-view.test.mts + assistant-panel.test.mts +
                            ledger-view.test.mts + review-view.test.mts
                            (node --test, no extra test framework) +
                            fixtures/ (Typst, DOCX/DOC, XLS/XLSX sources & binaries; see fixtures/README.md)
-  next.config.ts           /api/* rewrite (for API mode) + Cache Components
-backend/                   optional Go 1.27 API + SQLite (agents, ledger, store, HTTP API) — see docs/FULLSTACK.md
+  next.config.ts           /api/* rewrite (API mode) + Cache Components + standalone output + security headers
+  Dockerfile               multi-stage Next 16 standalone runtime (non-root, healthcheck)
+backend/                   Go 1.27 API + SQLite: agents, ledger, store, HTTP API, SAK EP compliance parity
+                           — see docs/FULLSTACK.md; Dockerfile builds the API + seed binary
+compose.yaml               Docker stack: web (API mode) → api (Go) → kenshi-data volume; optional env-file keys
 docs/DESIGN.md             design system, tokens, layout & interaction notes
 docs/ASK_PANEL.md          PRD — Tanya buku in-context ask panel: context, guards, actions, tests
 docs/SAKEP.md              SAK EP architecture, screen spec, function flows, implementation map
-docs/FULLSTACK.md          full-stack notes: Go API, agent internals, API reference, legacy walkthrough
+docs/FULLSTACK.md          full-stack notes: Go API, compliance parity, Docker, API reference, walkthrough
 README.md                  this file
 ```
 
@@ -771,12 +805,13 @@ README.md                  this file
   pipeline stays deterministic on purpose: keyword rules, invoice matching, confidence and written reasoning. The
   optional Command Code calls are limited to chat phrasing and OCR transcription of images/scans; the optional Go
   backend can still plug an OpenAI-compatible model in for low-confidence category suggestions.
-- **Automatic tax rates / e-Faktur.** The mock tax tab is a transparent reconciliation from the policy register
-  (PPh final UMKM PP 23 vs PPh Badan Pasal 31E) shown as a memo, not booked and not tax advice. No PPh 21/23, no
-  e-Faktur export, no rate guessing. PPN is split only from an amount written on the document.
-- **Real compliance guarantees.** SAK EP compliance is a functional UI layer on fictional data: no audit
-  assurance, no signed statements, no PDF/XLSX export, no official SAK EP chapter text, no Go API parity for the
-  new compliance endpoints yet (mock-only; contracts are in `docs/SAKEP.md`).
+- **Automatic tax rates / e-Faktur.** The tax tab (mock and Go) is a transparent reconciliation from the policy
+  register (PPh final UMKM PP 23 vs PPh Badan Pasal 31E) shown as a memo, not booked and not tax advice. No PPh
+  21/23, no e-Faktur export, no rate guessing. PPN is split only from an amount written on the document.
+- **Real compliance guarantees.** SAK EP compliance is a functional product layer on fictional data: no audit
+  assurance, no signed statements, no PDF/XLSX export, no official SAK EP chapter text. The Go API implements the
+  full compliance contract for the single-tenant demo (and Docker Compose runs it), but it has no authentication,
+  roles, multi-tenant isolation or external audit storage; contracts are documented in `docs/SAKEP.md`.
 - **Payroll & inventory** — roadmap previews only (`/roadmap`), matching Keibi's published roadmap.
 - **A generative assistant / vector-store RAG.** “Tanya buku” stays deterministic intent routing over posted
   journals with citations or an explicit “belum ada”; the optional Command Code layer only rephrases that official

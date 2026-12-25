@@ -1,0 +1,87 @@
+name: kenshi
+
+# Kenshi full stack: Next.js (API mode, standalone) → Go API → SQLite volume.
+#   docker compose up -d --build
+#   open http://localhost:3000
+# Optional LLM polishing / OCR: pass frontend/.env.local (never baked into images)
+#   docker compose --env-file frontend/.env.local up -d --build
+
+services:
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["-seed"]
+    environment:
+      PORT: "8080"
+      KENSHI_DB: /data/kenshi.db
+      KENSHI_LLM_BASE_URL: ${KENSHI_LLM_BASE_URL:-}
+      KENSHI_LLM_MODEL: ${KENSHI_LLM_MODEL:-}
+      KENSHI_LLM_API_KEY: ${KENSHI_LLM_API_KEY:-}
+    ports:
+      - "127.0.0.1:${KENSHI_API_PORT:-8080}:8080"
+    volumes:
+      - kenshi-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    stop_grace_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_USE_API: "1"
+        KENSHI_API_URL: http://api:8080
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      KENSHI_API_URL: http://api:8080
+      KENSHI_LLM_BASE_URL: ${KENSHI_LLM_BASE_URL:-}
+      KENSHI_LLM_MODEL: ${KENSHI_LLM_MODEL:-}
+      KENSHI_LLM_API_KEY: ${KENSHI_LLM_API_KEY:-}
+      KENSHI_LLM_TIMEOUT_MS: ${KENSHI_LLM_TIMEOUT_MS:-}
+      KENSHI_OCR_BASE_URL: ${KENSHI_OCR_BASE_URL:-}
+      KENSHI_OCR_MODEL: ${KENSHI_OCR_MODEL:-}
+      KENSHI_OCR_API_KEY: ${KENSHI_OCR_API_KEY:-}
+      KENSHI_OCR_TIMEOUT_MS: ${KENSHI_OCR_TIMEOUT_MS:-}
+    ports:
+      - "${KENSHI_WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+volumes:
+  kenshi-data:

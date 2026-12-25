@@ -89,8 +89,8 @@ export default function SettingsPage() {
           <Card className="order-1 flex min-w-0 flex-col p-5 sm:p-6 @min-[860px]:order-2">
             <SectionTitle
               aside={
-                <Badge tone="lime" dot>
-                  Mode demo
+                <Badge tone={mock ? "lime" : "mint"} dot>
+                  {mock ? "Mode demo" : "Mode API"}
                 </Badge>
               }
             >
@@ -115,7 +115,9 @@ export default function SettingsPage() {
               </div>
               <div className="flex flex-1 items-center justify-between gap-3 py-3">
                 <dt className="text-muted">Periode pembukuan</dt>
-                <dd className="text-right font-medium text-ink">Bulanan · Juni–November 2026</dd>
+                <dd className="text-right font-medium text-ink">
+                  Bulanan · {complianceApi.data?.period.label ?? (mock ? "Juni–November 2026" : "—")}
+                </dd>
               </div>
               <div className="flex flex-1 items-center justify-between gap-3 py-3">
                 <dt className="text-muted">Dibuat</dt>
@@ -239,12 +241,25 @@ export default function SettingsPage() {
               <SectionTitle>Data demo</SectionTitle>
             </div>
             <p className="mt-3 text-[12.5px] leading-relaxed text-muted">
-              Prototipe ini berjalan di browser Anda:{" "}
-              <span className="tnum font-medium text-ink-soft">{overview?.documents ?? 0}</span> dokumen,{" "}
-              <span className="tnum font-medium text-ink-soft">{overview?.journals ?? 0}</span> jurnal,{" "}
-              <span className="tnum font-medium text-ink-soft">{overview?.pending_count ?? 0}</span> draf menunggu.
-              Semua perubahan tersimpan di{" "}
-              <span className="font-mono text-[11px] text-ink-soft">localStorage</span> perangkat ini saja.
+              {mock ? (
+                <>
+                  Prototipe ini berjalan di browser Anda:{" "}
+                  <span className="tnum font-medium text-ink-soft">{overview?.documents ?? 0}</span> dokumen,{" "}
+                  <span className="tnum font-medium text-ink-soft">{overview?.journals ?? 0}</span> jurnal,{" "}
+                  <span className="tnum font-medium text-ink-soft">{overview?.pending_count ?? 0}</span> draf menunggu.
+                  Semua perubahan tersimpan di{" "}
+                  <span className="font-mono text-[11px] text-ink-soft">localStorage</span> perangkat ini saja.
+                </>
+              ) : (
+                <>
+                  Data berjalan di server Go + SQLite:{" "}
+                  <span className="tnum font-medium text-ink-soft">{overview?.documents ?? 0}</span> dokumen,{" "}
+                  <span className="tnum font-medium text-ink-soft">{overview?.journals ?? 0}</span> jurnal,{" "}
+                  <span className="tnum font-medium text-ink-soft">{overview?.pending_count ?? 0}</span> draf menunggu.
+                  Semua perubahan tersimpan di{" "}
+                  <span className="font-mono text-[11px] text-ink-soft">basis data server</span>.
+                </>
+              )}
             </p>
             <div className="mt-3 flex items-start gap-2 rounded-lg border border-line bg-paper/40 px-3 py-2.5 text-[11.5px] leading-relaxed text-muted">
               <Icon name="shield" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-forest" />
@@ -252,13 +267,15 @@ export default function SettingsPage() {
                 Tanpa kunci LLM di server, tidak ada data yang dikirim keluar; jika{" "}
                 <span className="font-mono text-[10.5px] text-ink-soft">KENSHI_LLM_API_KEY</span> dikonfigurasi,
                 pertanyaan chat dan ringkasan buku besar dikirim ke penyedia AI (Command Code) untuk dirumuskan ulang —
-                semua angka tetap dihitung lokal.
+                semua angka tetap dihitung deterministik oleh mesin.
               </p>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               <Badge tone="neutral" icon="shield">CV Kopi Lereng Merbabu · fiktif</Badge>
-              <Badge tone="neutral" icon="clock">6 bulan · Jun–Nov 2026</Badge>
-              <Badge tone="neutral" icon="lock">Data lokal</Badge>
+              <Badge tone="neutral" icon="clock">
+                {mock ? "6 bulan · Jun–Nov 2026" : `${complianceApi.data?.period.label ?? "OKT–NOV 2026"} · SQLite`}
+              </Badge>
+              <Badge tone="neutral" icon="lock">{mock ? "Data lokal" : "Data server"}</Badge>
             </div>
             <div className="mt-auto flex flex-wrap items-start gap-2 pt-5 @min-[860px]:flex-col @min-[860px]:items-stretch">
               <Button
@@ -272,7 +289,7 @@ export default function SettingsPage() {
               </Button>
               {!mock ? (
                 <p className="max-w-[240px] text-[11px] leading-relaxed text-muted">
-                  Reset hanya tersedia saat memakai data demo (browser), bukan API.
+                  Reset hanya tersedia di mode browser (mock). Pada mode API, muat ulang server dengan basis data baru.
                 </p>
               ) : (
                 <p className="text-[11px] leading-relaxed text-muted">

@@ -12,6 +12,7 @@ import { useApi } from "@/lib/hooks";
 import { railVisibleForPath } from "@/lib/assistant";
 import { NAV_ITEMS, REPORTING_ITEMS, SETTINGS_ITEM, SYSTEM_ITEM, isActivePath } from "@/lib/nav";
 import type { ComplianceOverview, Overview } from "@/lib/api";
+import { isMockData } from "@/lib/api";
 
 const MOBILE_SHORT: Record<string, string> = {
   "/": "Ringkas",
@@ -160,7 +161,7 @@ function Shell({ children }: { children: ReactNode }) {
                 </p>
                 <p className="mt-1 flex items-center gap-1.5 text-[11px] text-white/60">
                   <span className="h-1.5 w-1.5 rounded-full bg-lime" />
-                  Mode demo · data fiktif
+                  {isMockData() ? "Mode demo · data fiktif" : "Mode API · data fiktif"}
                 </p>
               </div>
               <button

@@ -49,6 +49,22 @@ func New(a *app.App) http.Handler {
 	mux.HandleFunc("POST /api/ask", h.ask)
 	mux.HandleFunc("POST /api/demo/seed", h.seed)
 
+	mux.HandleFunc("GET /api/compliance/overview", h.complianceOverview)
+	mux.HandleFunc("GET /api/compliance/statements", h.complianceStatements)
+	mux.HandleFunc("GET /api/compliance/tax", h.complianceTax)
+	mux.HandleFunc("GET /api/compliance/disclosures", h.complianceDisclosures)
+	mux.HandleFunc("GET /api/compliance/policies", h.compliancePolicies)
+	mux.HandleFunc("GET /api/compliance/mapping", h.complianceMapping)
+	mux.HandleFunc("GET /api/compliance/transition", h.complianceTransition)
+	mux.HandleFunc("PATCH /api/compliance/profile", h.complianceProfilePatch)
+	mux.HandleFunc("POST /api/compliance/policies/{id}", h.compliancePolicyUpdate)
+	mux.HandleFunc("POST /api/compliance/disclosures/{id}/draft", h.complianceDisclosureDraft)
+	mux.HandleFunc("POST /api/compliance/disclosures/{id}/confirm", h.complianceDisclosureConfirm)
+	mux.HandleFunc("POST /api/compliance/disclosures/{id}/not-applicable", h.complianceDisclosureNotApplicable)
+	mux.HandleFunc("POST /api/compliance/period/close", h.compliancePeriodClose)
+	mux.HandleFunc("POST /api/compliance/transition/step", h.complianceTransitionStep)
+	mux.HandleFunc("POST /api/compliance/ask", h.complianceAsk)
+
 	return withCORS(withRecovery(withLogging(mux)))
 }
 
@@ -111,6 +127,7 @@ func withCORS(next http.Handler) http.Handler {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -396,13 +413,14 @@ func (h *api) audit(w http.ResponseWriter, r *http.Request) {
 
 func (h *api) ask(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Question string `json:"question"`
+		Question string         `json:"question"`
+		Context  app.AskContext `json:"context"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		badRequest(w, err)
 		return
 	}
-	res, err := h.app.Ask(r.Context(), body.Question)
+	res, err := h.app.AskWithContext(r.Context(), body.Question, body.Context)
 	if err != nil {
 		h.fail(w, err)
 		return

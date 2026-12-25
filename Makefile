@@ -5,7 +5,7 @@ GO ?= go
 API_PORT ?= 8080
 WEB_PORT ?= 3000
 
-.PHONY: help setup seed server web test vet check build clean
+.PHONY: help setup seed server web test vet check build clean docker-build docker-up docker-down docker-logs docker-ps
 
 help:
 	@echo "Kenshi — available targets"
@@ -17,6 +17,11 @@ help:
 	@echo "  make check   go vet + go test + node tests + eslint + next build"
 	@echo "  make build   compile the API binary to backend/bin/kenshi-server"
 	@echo "  make clean   remove the demo database and frontend build output"
+	@echo "  make docker-build  build the Go API and Next.js images"
+	@echo "  make docker-up     start the stack on :$(WEB_PORT) (API :$(API_PORT))"
+	@echo "  make docker-down   stop the stack (volume data persists)"
+	@echo "  make docker-logs   follow stack logs"
+	@echo "  make docker-ps     show stack status and health"
 
 setup:
 	cd backend && $(GO) mod download
@@ -48,3 +53,18 @@ build:
 clean:
 	rm -f backend/kenshi.db backend/kenshi.db-shm backend/kenshi.db-wal
 	rm -rf frontend/.next backend/bin
+
+docker-build:
+	docker compose build
+
+docker-up:
+	docker compose up -d --build
+
+docker-down:
+	docker compose down
+
+docker-logs:
+	docker compose logs -f
+
+docker-ps:
+	docker compose ps

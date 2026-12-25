@@ -394,7 +394,8 @@ export function BoxWorkbench({
               )}
             >
               <span>
-                Mode demo: file dibaca di browser; halaman pindai/gambar dikirim ke /llm/ocr untuk OCR dan tidak disimpan.
+                File dibaca di browser; halaman pindai/gambar dikirim ke /llm/ocr untuk OCR dan tidak disimpan. Hasil
+                ekstraksi dikirim ke API Go untuk diproses.
               </span>
               <span>Diproses sekali, idempoten per baris.</span>
             </div>

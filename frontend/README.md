@@ -18,11 +18,21 @@ through `src/app/llm/ocr/route.ts` (`POST /llm/ocr`, session header, one retry o
 The configured `deepseek/deepseek-v4.1-flash-fast` model was verified with vision on a crumpled Typst receipt scan.
 CSV, TXT, JSON, PDF with text, DOC/DOCX and XLS/XLSX extraction is fully browser-side and needs no key.
 
+Optionally, the UI runs against the **Go 1.27 + SQLite API** (full parity, including `/api/compliance/*`) or the
+one-command **Docker Compose** stack in [`../compose.yaml`](../compose.yaml):
+
+```bash
+# local API mode (API on :8080)
+NEXT_PUBLIC_USE_API=1 KENSHI_API_URL=http://127.0.0.1:8080 npm run dev
+# full stack with Docker (web :3000 → api :8080 → volume /data)
+make docker-up
+```
+
 ```bash
 npm install
 npm run dev      # http://localhost:3000  (mock data, zero config)
 npm run lint
-npm run build
+npm run build    # Next 16 standalone output when built in Docker
 npm run start    # production build, still works without a backend
 ```
 
@@ -50,7 +60,7 @@ snapshot fields and fallback rules; OCR limits and fixture provenance are in
 | Buku besar (Laba rugi, Neraca saldo, Buku besar with sortable columns + keyboard rows + search clear, PPN) | `/ledger` |
 | Tanya (grounded Q&A with journal citations; docked ≥1280, 380px default resizable 320–480px saved in `kenshi.assistant.width.v1`, overlay/mobile below 1280) | `/ask` |
 | Jejak audit (day trail, actor tabs + search with clear and Reset filter, detail modal) | `/audit` |
-| Cara kerja (Mermaid LR accounting flowchart + system map, Mermaid source disclosure, honest limits) | `/cara-kerja` |
+| Cara kerja (Mermaid LR accounting flowchart + system map, interactive filterable/searchable **backend→UI code map** with real UI links, Docker stack cards, Mermaid source disclosure, honest limits) | `/cara-kerja` |
 | Pengaturan (container-query 2-column workspace: Kerangka & Profile / Aturan & Data demo equal-height rows, 5-column Bagan akun, workspace stats, pinned save/reset footers) | `/settings` |
 | Peta jalan (accounting live; payroll & inventory soon) | `/roadmap` |
 | Laporan keuangan (SAK EP statements, tie-outs, tax reconciliation, report AI drawer) | `/laporan` |
@@ -58,8 +68,10 @@ snapshot fields and fallback rules; OCR limits and fixture provenance are in
 | Tutup periode (blockers, 4 steps, press-and-hold close) | `/kepatuhan/tutup` |
 | Transisi SAK EP (first-time adoption steps + equity reconciliation) | `/transisi` |
 
-The SAK EP compliance endpoints are mock-only in this pass (`/api/compliance/*`); the original eight routes also
-work against the Go API with `NEXT_PUBLIC_USE_API=1`.
+`NEXT_PUBLIC_USE_API=1` switches the adapter to the Go API for **all** routes — the core accounting endpoints and
+every `/api/compliance/*` endpoint (both return the same shapes as the browser mock; Go stores decisions in
+`compliance_state` + audit). Docker builds the frontend with `NEXT_PUBLIC_USE_API=1` and proxies `/api/*` to the
+`api` service (`KENSHI_API_URL=http://api:8080`).
 
 Plus a custom 404 and error boundary. Global **⌘K / Ctrl+K** command palette (now includes reporting pages and
 `Tutup periode`), toasts, modals, drawers, skeletons, full-width desktop layout with a sidebar reporting group, and
@@ -77,11 +89,13 @@ components/     AppShell, CommandPalette, AssistantPanel (resizable docked panel
                 ApprovalRulesForm, ComplianceProfileForm, ReportAssistantDrawer, toast.tsx, icons.tsx
 components/compliance/  DisclosureRegister (AI draft/edit/confirm), PolicyRegister, MappingTable
 components/box/  BoxHistory (Riwayat rail), BoxWorkbench (upload + success card + agent), BoxAnalysis (preview + result tabs); resize handle lives in app/box/page.tsx
-components/system/  MermaidDiagram.tsx (client-only Mermaid LR diagrams for /cara-kerja)
+components/system/  MermaidDiagram.tsx (client-only Mermaid LR diagrams for /cara-kerja),
+                    CodeMap.tsx (searchable/group-filtered backend→UI code map + Docker cards)
 components/reactbits/  CountUp/CountMoney, RubberSegment, StatusMark, HoldButton, SlideCommit (+ README)
 lib/            api.ts (typed adapter: mock default ↔ NEXT_PUBLIC_USE_API=1 real API), hooks.ts, format.ts,
                 labels.ts (semantic tones), nav.ts (primary + SAK EP reporting items), llm.ts (optional
                 Command Code refinement client), guide.ts (deterministic Panduan steps + local store),
+                code-map.ts (21 code-map flows, stats/filter/query helpers; verified by code-map.test.mts),
                 documents.ts (AI Box document search/kind/sort/slice + page sizes), ledger-view.ts (ledger column
                 sort directions + stable ties), review-view.ts (review `?tab=` deep-link helpers), box-view.ts (1040px wide-layout
                 threshold, 5-row preview cap, draggable Riwayat rail clamp + stored-width parse), assistant-panel.ts
@@ -93,10 +107,12 @@ lib/            api.ts (typed adapter: mock default ↔ NEXT_PUBLIC_USE_API=1 re
 lib/mock/       engine.ts (in-browser backend + API router), compliance.ts (SAK EP statements/tax/disclosures/
                 mapping/transition/close/ask), seed.ts (Jun–Nov 2026 dataset + seed v4 compliance state),
                 pipeline.ts (parse → classify → reconcile → draft), catalog.ts (accounts, defaults)
-test/           register.mjs (TS loader) + assistant.test.mts + system-diagram.test.mts + guide.test.mts +
-                documents.test.mts + intake.test.mts + rows.test.mts + upload-summary.test.mts +
-                box-view.test.mts + assistant-panel.test.mts + ledger-view.test.mts + review-view.test.mts + fixtures/ (Typst/DOCX/DOC/XLS/XLSX hard-parse files; reproduction +
-                expected results in fixtures/README.md)
+test/           register.mjs (TS loader) + assistant.test.mts + system-diagram.test.mts +
+                code-map.test.mts (checks every mapped file/symbol/Go route/Next route/page) +
+                guide.test.mts + documents.test.mts + intake.test.mts + rows.test.mts +
+                upload-summary.test.mts + box-view.test.mts + assistant-panel.test.mts +
+                ledger-view.test.mts + review-view.test.mts + fixtures/ (Typst/DOCX/DOC/XLS/XLSX hard-parse files;
+                reproduction + expected results in fixtures/README.md)
 ```
 
 - **Design system:** [`../docs/DESIGN.md`](../docs/DESIGN.md) — tokens, typography, layout rules, components,
@@ -104,6 +120,6 @@ test/           register.mjs (TS loader) + assistant.test.mts + system-diagram.t
 - **SAK EP compliance design:** [`../docs/SAKEP.md`](../docs/SAKEP.md) — architecture, screen spec, flows, mock
   endpoint contracts, implementation map and verification notes.
 - **Full story + walkthrough:** [`../README.md`](../README.md).
-- **Real Go API + SQLite backend:** [`../docs/FULLSTACK.md`](../docs/FULLSTACK.md) — start the frontend with
-  `NEXT_PUBLIC_USE_API=1 npm run dev` to hit the Go API through `/api/*` rewrites (`KENSHI_API_URL`, default
-  `http://127.0.0.1:8080`).
+- **Real Go API + SQLite backend:** [`../docs/FULLSTACK.md`](../docs/FULLSTACK.md) — full parity, Docker Compose,
+  API reference. Start with `NEXT_PUBLIC_USE_API=1 npm run dev` to hit a local Go API through `/api/*` rewrites
+  (`KENSHI_API_URL`, default `http://127.0.0.1:8080`), or `make docker-up` from the repo root.

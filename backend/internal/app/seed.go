@@ -224,6 +224,9 @@ func (a *App) SeedDemo(ctx context.Context) (SeedSummary, error) {
 	if docCount > 0 {
 		return SeedSummary{}, ErrAlreadySeeded
 	}
+	if err := a.resetComplianceState(ctx, a.db, a.nowISO()); err != nil {
+		return SeedSummary{}, fmt.Errorf("seed compliance: %w", err)
+	}
 	if _, err := a.db.ExecContext(ctx, `UPDATE company SET name = ? WHERE id = 1`, SeedCompanyName); err != nil {
 		return SeedSummary{}, err
 	}
