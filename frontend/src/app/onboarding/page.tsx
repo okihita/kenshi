@@ -55,6 +55,14 @@ interface AccountDraft {
 
 const SKIP_KEY = "kenshi.onboarding.skipped";
 
+function nextUniqueAccountName(base: string, existing: AccountDraft[]): string {
+  const used = new Set(existing.map((a) => a.name.trim().toLowerCase()));
+  if (!used.has(base.toLowerCase())) return base;
+  let n = 2;
+  while (used.has(`${base} #${n}`.toLowerCase())) n++;
+  return `${base} #${n}`;
+}
+
 function parseRupiahInput(raw: string): number | null {
   const withoutPrefix = raw.trim().replace(/^rp\s*/i, "");
   const cleaned = withoutPrefix.replace(/[\s.,]/g, "");
@@ -121,6 +129,15 @@ export default function OnboardingPage() {
     .filter((a) => a.kind === "bank" && a.parsedBalance !== null)
     .reduce((sum, a) => sum + (a.parsedBalance ?? 0), 0);
   const grandTotal = cashTotal + bankTotal;
+  const duplicateNames = (() => {
+    const counts = new Map<string, number>();
+    for (const a of accounts) {
+      const k = a.name.trim().toLowerCase();
+      if (k) counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+    return new Set([...counts.entries()].filter(([, n]) => n > 1).map(([k]) => k));
+  })();
+  const hasDuplicateName = duplicateNames.size > 0;
 
   const updateAccount = (id: string, patch: Partial<AccountDraft>) => {
     setAccounts((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
@@ -133,12 +150,13 @@ export default function OnboardingPage() {
       ...prev,
       {
         id: `acc-${Date.now()}-${prev.length}`,
-        name: kind === "cash" ? "Kas Kecil" : "Bank Mandiri",
+        name: nextUniqueAccountName(kind === "cash" ? "Kas Kecil" : "Rekening Bank", prev),
         kind,
         last4: "",
         balanceInput: "",
       },
     ]);
+    setFormError(null);
   };
 
   const removeAccount = (id: string) => {
@@ -197,24 +215,32 @@ export default function OnboardingPage() {
       last4?: string;
       opening_balance: number;
     }> = [];
+    const seenNames = new Set<string>();
     for (let i = 0; i < accounts.length; i++) {
       const a = accounts[i];
-      if (!a.name.trim()) {
+      const trimmedName = a.name.trim();
+      if (!trimmedName) {
         setFormError(`Nama akun ke-${i + 1} wajib diisi.`);
         return;
       }
+      const norm = trimmedName.toLowerCase();
+      if (seenNames.has(norm)) {
+        setFormError(`Nama akun "${trimmedName}" sudah digunakan. Gunakan nama yang berbeda.`);
+        return;
+      }
+      seenNames.add(norm);
       const last4 = a.last4.trim();
-      if (a.kind === "bank" && last4 && !/^\d{1,4}$/.test(last4)) {
-        setFormError(`4 digit rekening pada "${a.name}" hanya boleh angka (maks. 4 digit).`);
+      if (a.kind === "bank" && last4 && !/^\d{4}$/.test(last4)) {
+        setFormError(`4 digit rekening pada "${trimmedName}" harus tepat 4 angka.`);
         return;
       }
       const bal = parseRupiahInput(a.balanceInput);
       if (bal === null) {
-        setFormError(`Saldo awal "${a.name}" harus angka bulat non-negatif (contoh: 25000000).`);
+        setFormError(`Saldo awal "${trimmedName}" harus angka bulat non-negatif (contoh: 25000000).`);
         return;
       }
       payloadAccounts.push({
-        name: a.name.trim(),
+        name: trimmedName,
         kind: a.kind,
         ...(a.kind === "bank" && last4 ? { last4 } : {}),
         opening_balance: bal,
@@ -687,10 +713,16 @@ export default function OnboardingPage() {
                       <Input
                         id={`${acc.id}-name`}
                         value={acc.name}
+                        aria-invalid={duplicateNames.has(acc.name.trim().toLowerCase())}
                         onChange={(e) => updateAccount(acc.id, { name: e.target.value })}
                         placeholder={acc.kind === "bank" ? "Bank Mandiri" : "Kas Tunai"}
                         className="mt-1"
                       />
+                      {duplicateNames.has(acc.name.trim().toLowerCase()) ? (
+                        <p className="mt-1 text-[10.5px] text-rust-ink" role="alert">
+                          Nama akun sudah digunakan.
+                        </p>
+                      ) : null}
                     </div>
                     <div>
                       <label htmlFor={`${acc.id}-last4`} className="block text-[10.5px] font-medium text-muted">4 digit akhir</label>
@@ -749,7 +781,7 @@ export default function OnboardingPage() {
                 <Icon name="chevron-left" className="h-4 w-4" />
                 Kembali
               </Button>
-              <Button onClick={handleSubmit} loading={submitting} size="lg">
+              <Button onClick={handleSubmit} loading={submitting} disabled={hasDuplicateName} size="lg">
                 Simpan &amp; mulai pembukuan
                 <Icon name="check" className="h-4 w-4" />
               </Button>

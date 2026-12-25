@@ -401,10 +401,27 @@ func TestOnboardingBlockedWhenCashAccountExists(t *testing.T) {
 	if _, err := a.CreateCashAccount(ctx, OnboardingAccountInput{Name: "Kas Awal", Kind: "cash", OpeningBalance: 0}); err != nil {
 		t.Fatalf("CreateCashAccount: %v", err)
 	}
+	if _, err := a.CreateCashAccount(ctx, OnboardingAccountInput{Name: "kas awal", Kind: "cash", OpeningBalance: 0}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("expected ErrConflict for duplicate cash account name, got %v", err)
+	}
 	if _, err := a.SetupOnboarding(ctx, OnboardingSetupRequest{
 		CompanyName: "PT Konflik", Framework: "SAK_EMKM",
 		Accounts: []OnboardingAccountInput{{Name: "Bank Baru", Kind: "bank", OpeningBalance: 0}},
 	}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("expected ErrConflict when cash_accounts already populated, got %v", err)
+	}
+}
+
+func TestOnboardingRejectsDuplicateAccountNames(t *testing.T) {
+	ctx := context.Background()
+	a := newTestApp(t)
+	if _, err := a.SetupOnboarding(ctx, OnboardingSetupRequest{
+		CompanyName: "PT Duplikat", Framework: "SAK_EMKM",
+		Accounts: []OnboardingAccountInput{
+			{Name: "Kas Kecil", Kind: "cash", OpeningBalance: 0},
+			{Name: "kas kecil", Kind: "cash", OpeningBalance: 0},
+		},
+	}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("expected ErrInvalid for duplicate account names, got %v", err)
 	}
 }

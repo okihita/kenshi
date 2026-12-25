@@ -138,6 +138,7 @@ func (a *App) SetupOnboarding(ctx context.Context, req OnboardingSetupRequest) (
 	}
 
 	cleaned := make([]OnboardingAccountInput, 0, len(req.Accounts))
+	seenNames := make(map[string]bool, len(req.Accounts))
 	var totalOpening int64
 	for i, raw := range req.Accounts {
 		accName := strings.TrimSpace(raw.Name)
@@ -147,6 +148,11 @@ func (a *App) SetupOnboarding(ctx context.Context, req OnboardingSetupRequest) (
 		if utf8.RuneCountInString(accName) > 80 {
 			return OnboardingSetupResult{}, fmt.Errorf("%w: nama akun ke-%d terlalu panjang", ErrInvalid, i+1)
 		}
+		normName := strings.ToLower(accName)
+		if seenNames[normName] {
+			return OnboardingSetupResult{}, fmt.Errorf("%w: nama akun %q duplikat; gunakan nama yang berbeda", ErrInvalid, accName)
+		}
+		seenNames[normName] = true
 		kind := strings.ToLower(strings.TrimSpace(raw.Kind))
 		if kind != "cash" && kind != "bank" {
 			return OnboardingSetupResult{}, fmt.Errorf("%w: jenis akun ke-%d harus cash atau bank", ErrInvalid, i+1)
