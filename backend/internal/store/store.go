@@ -128,6 +128,11 @@ var migrations = []string{
 		created_at TEXT NOT NULL
 	)`,
 	`ALTER TABLE cash_accounts ADD COLUMN IF NOT EXISTS active INTEGER NOT NULL DEFAULT 1`,
+	`ALTER TABLE journals ADD COLUMN IF NOT EXISTS entry_mode TEXT NOT NULL DEFAULT 'agent'`,
+	`ALTER TABLE journals ADD COLUMN IF NOT EXISTS intent TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE journals ADD COLUMN IF NOT EXISTS required_docs TEXT NOT NULL DEFAULT '[]'`,
+	`ALTER TABLE journals ADD COLUMN IF NOT EXISTS tax_memos TEXT NOT NULL DEFAULT '[]'`,
+	`ALTER TABLE journals ADD COLUMN IF NOT EXISTS attached_doc_types TEXT NOT NULL DEFAULT '[]'`,
 }
 
 // Open connects to PostgreSQL, verifies the connection and applies the schema.

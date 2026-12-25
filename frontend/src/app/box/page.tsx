@@ -14,6 +14,7 @@ import { Icon } from "@/components/icons";
 import { BoxAnalysis, type AnalysisTab } from "@/components/box/BoxAnalysis";
 import { BoxHistory } from "@/components/box/BoxHistory";
 import { BoxWorkbench } from "@/components/box/BoxWorkbench";
+import { ManualEntryPanel } from "@/components/box/ManualEntryPanel";
 import {
   Badge,
   Button,
@@ -96,6 +97,7 @@ export default function BoxPage() {
   const historyWidthRef = useRef(BOX_HISTORY_DEFAULT_WIDTH);
   const historyDragRef = useRef<{ pointerId: number; offset: number } | null>(null);
   const [compactTab, setCompactTab] = useState<CompactTab>("workbench");
+  const [inputMode, setInputMode] = useState<"auto" | "manual">("auto");
   const [analysisTab, setAnalysisTab] = useState<AnalysisTab>("doc");
   const [runResult, setRunResult] = useState<RunResult | null>(null);
   // When a wide workspace narrows (e.g. Tanya panel docked), keep the user's
@@ -178,6 +180,7 @@ export default function BoxPage() {
     if (!el) return;
     const update = () => {
       const width = el.clientWidth;
+      if (width <= 0) return;
       const top = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY));
       setWorkspaceWidth(width);
       setWorkspaceTop((prev) => (prev === top ? prev : top));
@@ -577,7 +580,7 @@ export default function BoxPage() {
     <div>
       <PageHeader
         title="AI Box"
-        description="Unggah dokumen, jalankan agen, lalu tinjau hasilnya di satu tempat."
+        description="Unggah dokumen otomatis, atau catat transaksi manual dengan daftar bukti pendukung."
         actions={
           <Link
             href="/review"
@@ -589,7 +592,20 @@ export default function BoxPage() {
         }
       />
 
-      <div ref={workspaceRef} data-slot="box-workspace">
+      <div className="mb-4">
+        <Segmented<"auto" | "manual">
+          value={inputMode}
+          onChange={setInputMode}
+          options={[
+            { value: "auto", label: "Unggah dokumen (Auto)" },
+            { value: "manual", label: "Catat manual" },
+          ]}
+        />
+      </div>
+
+      {inputMode === "manual" ? <ManualEntryPanel company={overview?.company} /> : null}
+
+      <div ref={workspaceRef} data-slot="box-workspace" className={cx(inputMode === "manual" && "hidden")}>
         {boxLayout === "compact" ? (
           <div data-slot="box-compact-tabs" className="mb-4 overflow-x-auto pb-0.5">
             <Segmented<CompactTab>

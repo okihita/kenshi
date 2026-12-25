@@ -232,7 +232,7 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 	if len(pending) > 6 {
 		ov.Pending = pending[:6]
 	}
-	if ov.Documents, err = a.count(ctx, `SELECT COUNT(*) FROM documents`); err != nil {
+	if ov.Documents, err = a.count(ctx, `SELECT COUNT(*) FROM documents WHERE kind <> 'evidence'`); err != nil {
 		return Overview{}, err
 	}
 	if ov.Journals, err = a.count(ctx, `SELECT COUNT(*) FROM journals`); err != nil {

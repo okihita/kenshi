@@ -82,6 +82,21 @@ export interface JournalSource {
   artifact_sha256?: string;
 }
 
+export interface RequiredDoc {
+  key: string;
+  label: string;
+  hint?: string;
+}
+
+export interface ManualRequirementsResponse {
+  intent: "out" | "in" | "transfer";
+  account_code: string;
+  amount: number;
+  pkp: boolean;
+  required_docs: RequiredDoc[];
+  tax_memos: string[];
+}
+
 export interface Journal {
   id: string;
   seq: number;
@@ -101,6 +116,13 @@ export interface Journal {
   can_reverse: boolean;
   reversible_until?: string;
   amount: number;
+  entry_mode?: "agent" | "manual";
+  intent?: "out" | "in" | "transfer";
+  required_docs?: RequiredDoc[];
+  tax_memos?: string[];
+  attached_doc_types?: string[];
+  missing_docs?: RequiredDoc[];
+  has_evidence?: boolean;
   lines: JournalLine[];
   sources: JournalSource[];
 }
@@ -642,6 +664,33 @@ export async function uploadDocumentArtifact(docId: string, file: File): Promise
   const form = new FormData();
   form.append("file", file);
   return request<Document>(`/api/documents/${encodeURIComponent(docId)}/artifact`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+/** Attach supporting binary proof directly onto a manual/existing journal without triggering OCR parsing. */
+export async function uploadJournalEvidence(journalId: string, file: File, docType: string): Promise<Journal> {
+  const mime = inferArtifactMime(file);
+  if (!mime || file.size === 0 || file.size > 5 * 1024 * 1024) {
+    throw new Error("Gunakan file PDF, JPG, PNG, WebP, DOCX, atau XLSX (maks 5 MB).");
+  }
+  if (USE_MOCK_DATA) {
+    const docId = `DOC-EV-${Date.now().toString(36).toUpperCase()}`;
+    await putLocalArtifact(docId, file);
+    const sha = await sha256Hex(file);
+    return mockSend<Journal>(`/api/journals/${encodeURIComponent(journalId)}/evidence`, "POST", {
+      document_id: docId,
+      filename: file.name,
+      mime,
+      sha256: sha,
+      doc_type: docType,
+    });
+  }
+  const form = new FormData();
+  form.append("file", file);
+  form.append("doc_type", docType);
+  return request<Journal>(`/api/journals/${encodeURIComponent(journalId)}/evidence`, {
     method: "POST",
     body: form,
   });

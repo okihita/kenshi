@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 
+	"kenshi/internal/agent"
 	"kenshi/internal/ledger"
 )
 
@@ -50,6 +51,28 @@ type CreateAccountRequest struct {
 	Code string `json:"code"`
 	Name string `json:"name"`
 	Type string `json:"type"`
+}
+
+// ManualIntentRequest creates a guided, intent-first draft journal (never auto-posted).
+type ManualIntentRequest struct {
+	Intent              string `json:"intent"`                // out | in | transfer
+	Date                string `json:"date"`                  // YYYY-MM-DD
+	Amount              int64  `json:"amount"`                // positive integer rupiah
+	FromAccountCode     string `json:"from_account_code"`     // required for out & transfer
+	ToAccountCode       string `json:"to_account_code"`       // required for in & transfer
+	CategoryAccountCode string `json:"category_account_code"` // required for out & in
+	Description         string `json:"description"`
+	Counterparty        string `json:"counterparty,omitempty"`
+}
+
+// ManualRequirementsResponse returns deterministic supporting document requirements and tax memos.
+type ManualRequirementsResponse struct {
+	Intent       string              `json:"intent"`
+	AccountCode  string              `json:"account_code"`
+	Amount       int64               `json:"amount"`
+	PKP          bool                `json:"pkp"`
+	RequiredDocs []agent.RequiredDoc `json:"required_docs"`
+	TaxMemos     []string            `json:"tax_memos"`
 }
 
 // ManualJournalRequest creates a balanced double-entry journal directly (for opening
@@ -137,11 +160,18 @@ type Journal struct {
 	RejectReason   string          `json:"reject_reason,omitempty"`
 	ReverseOf      *string         `json:"reverse_of,omitempty"`
 	ReversedBy     *string         `json:"reversed_by,omitempty"`
-	CanReverse     bool            `json:"can_reverse"`
-	ReversibleTill *string         `json:"reversible_until,omitempty"`
-	Amount         int64           `json:"amount"`
-	Lines          []ledger.Line   `json:"lines"`
-	Sources        []JournalSource `json:"sources"`
+	CanReverse       bool                `json:"can_reverse"`
+	ReversibleTill   *string             `json:"reversible_until,omitempty"`
+	Amount           int64               `json:"amount"`
+	EntryMode        string              `json:"entry_mode,omitempty"` // agent | manual
+	Intent           string              `json:"intent,omitempty"`     // out | in | transfer
+	RequiredDocs     []agent.RequiredDoc `json:"required_docs,omitempty"`
+	TaxMemos         []string            `json:"tax_memos,omitempty"`
+	AttachedDocTypes []string            `json:"attached_doc_types,omitempty"`
+	MissingDocs      []agent.RequiredDoc `json:"missing_docs,omitempty"`
+	HasEvidence      bool                `json:"has_evidence,omitempty"`
+	Lines            []ledger.Line       `json:"lines"`
+	Sources          []JournalSource     `json:"sources"`
 }
 
 // AuditEvent is one entry of the immutable audit trail.

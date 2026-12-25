@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -12,7 +13,7 @@ import (
 	"kenshi/internal/ledger"
 )
 
-const journalCols = `id, seq, date, description, status, confidence, reasoning, auto_posted, source_item_id, created_at, posted_at, rejected_at, reject_reason, reverse_of, reversed_by`
+const journalCols = `id, seq, date, description, status, confidence, reasoning, auto_posted, source_item_id, created_at, posted_at, rejected_at, reject_reason, reverse_of, reversed_by, entry_mode, intent, required_docs, tax_memos, attached_doc_types`
 
 func nullStr(ns sql.NullString) *string {
 	if !ns.Valid {
@@ -28,9 +29,11 @@ func scanJournalRow(sc interface{ Scan(...any) error }) (Journal, error) {
 		autoPosted                                  int
 		sourceItemID                                sql.NullInt64
 		postedAt, rejectedAt, reverseOf, reversedBy sql.NullString
+		reqDocsJSON, taxMemosJSON, attachedJSON     string
 	)
 	if err := sc.Scan(&j.ID, &j.Seq, &j.Date, &j.Description, &j.Status, &j.Confidence, &j.Reasoning,
-		&autoPosted, &sourceItemID, &j.CreatedAt, &postedAt, &rejectedAt, &j.RejectReason, &reverseOf, &reversedBy); err != nil {
+		&autoPosted, &sourceItemID, &j.CreatedAt, &postedAt, &rejectedAt, &j.RejectReason, &reverseOf, &reversedBy,
+		&j.EntryMode, &j.Intent, &reqDocsJSON, &taxMemosJSON, &attachedJSON); err != nil {
 		return Journal{}, err
 	}
 	j.AutoPosted = autoPosted != 0
@@ -42,6 +45,15 @@ func scanJournalRow(sc interface{ Scan(...any) error }) (Journal, error) {
 	j.RejectedAt = nullStr(rejectedAt)
 	j.ReverseOf = nullStr(reverseOf)
 	j.ReversedBy = nullStr(reversedBy)
+	if reqDocsJSON != "" && reqDocsJSON != "[]" {
+		_ = json.Unmarshal([]byte(reqDocsJSON), &j.RequiredDocs)
+	}
+	if taxMemosJSON != "" && taxMemosJSON != "[]" {
+		_ = json.Unmarshal([]byte(taxMemosJSON), &j.TaxMemos)
+	}
+	if attachedJSON != "" && attachedJSON != "[]" {
+		_ = json.Unmarshal([]byte(attachedJSON), &j.AttachedDocTypes)
+	}
 	return j, nil
 }
 
@@ -99,6 +111,20 @@ func loadJournal(ctx context.Context, q execer, id string) (Journal, error) {
 
 func (a *App) decorateJournal(j *Journal) {
 	j.Amount = ledger.JournalAmount(j.Lines)
+	j.HasEvidence = len(j.Sources) > 0
+	if len(j.RequiredDocs) > 0 {
+		attached := make(map[string]bool, len(j.AttachedDocTypes))
+		for _, k := range j.AttachedDocTypes {
+			attached[k] = true
+		}
+		missing := make([]agent.RequiredDoc, 0, len(j.RequiredDocs))
+		for _, doc := range j.RequiredDocs {
+			if !attached[doc.Key] {
+				missing = append(missing, doc)
+			}
+		}
+		j.MissingDocs = missing
+	}
 	if j.Status != "posted" || j.PostedAt == nil || j.ReverseOf != nil || j.ReversedBy != nil {
 		return
 	}

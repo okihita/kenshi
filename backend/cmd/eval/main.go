@@ -119,6 +119,41 @@ func main() {
 		}
 	}
 
+	// Manual intent supporting-doc rule table invariants (deterministic, zero LLM).
+	type docCase struct {
+		name     string
+		intent   string
+		code     string
+		amount   int64
+		pkp      bool
+		wantDocs int
+		wantKey  string
+	}
+	docCases := []docCase{
+		{"Rent proof", "out", ledger.AccountRent, 7_500_000, false, 2, "rent_agreement"},
+		{"COGS non-PKP", "out", ledger.AccountCOGS, 1_000_000, false, 2, "vendor_invoice"},
+		{"COGS PKP", "out", ledger.AccountCOGS, 1_000_000, true, 3, "efaktur_in"},
+		{"Payroll proof", "out", ledger.AccountSalary, 10_000_000, false, 2, "payroll_sheet"},
+		{"Transfer proof", "transfer", ledger.AccountBank, 2_000_000, true, 1, "transfer_proof"},
+		{"Small ops receipt", "out", ledger.AccountUtilities, 200_000, false, 1, "receipt"},
+		{"Sales PKP", "in", ledger.AccountSales, 6_000_000, true, 3, "efaktur_out"},
+	}
+	docPassed := 0
+	for _, dc := range docCases {
+		res := agent.RequiredDocsFor(dc.intent, dc.code, dc.amount, dc.pkp)
+		found := false
+		for _, d := range res.RequiredDocs {
+			if d.Key == dc.wantKey {
+				found = true
+			}
+		}
+		if len(res.RequiredDocs) == dc.wantDocs && found {
+			docPassed++
+		} else {
+			failures = append(failures, fmt.Sprintf("  DOC  [%s]: got %d docs (%+v), want %d containing %s", dc.name, len(res.RequiredDocs), res.RequiredDocs, dc.wantDocs, dc.wantKey))
+		}
+	}
+
 	n := len(goldenCases)
 	fmt.Printf("Kenshi Reconciliation Eval (%d golden cases)\n", n)
 	fmt.Printf("  Classification accuracy : %d/%d (%.1f%%)\n", exactCorrect, n, float64(exactCorrect)*100/float64(n))
@@ -126,6 +161,7 @@ func main() {
 	fmt.Printf("  Balanced journal drafts : %d/%d (%.1f%%)\n", balancedDrafts, n, float64(balancedDrafts)*100/float64(n))
 	fmt.Printf("  PPN split accuracy      : %d/%d (%.1f%%)\n", vatSplitCorrect, vatSplitChecked, float64(vatSplitCorrect)*100/float64(vatSplitChecked))
 	fmt.Printf("  Low-conf review fallback: %d/%d (%.1f%%)\n", lowConfMatched, lowConfExpected, float64(lowConfMatched)*100/float64(lowConfExpected))
+	fmt.Printf("  Required-doc rules      : %d/%d (%.1f%%)\n", docPassed, len(docCases), float64(docPassed)*100/float64(len(docCases)))
 
 	if len(failures) > 0 {
 		fmt.Println("\nFindings:")
@@ -133,7 +169,7 @@ func main() {
 			fmt.Println(f)
 		}
 	}
-	if balancedDrafts != n || validDir != n || vatSplitCorrect != vatSplitChecked {
+	if balancedDrafts != n || validDir != n || vatSplitCorrect != vatSplitChecked || docPassed != len(docCases) {
 		os.Exit(1)
 	}
 }
