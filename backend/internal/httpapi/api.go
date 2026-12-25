@@ -32,6 +32,8 @@ func New(a *app.App) http.Handler {
 
 	mux.HandleFunc("POST /api/documents", h.ingest)
 	mux.HandleFunc("GET /api/documents", h.documents)
+	mux.HandleFunc("POST /api/documents/{id}/artifact", h.uploadArtifact)
+	mux.HandleFunc("GET /api/documents/{id}/artifact", h.downloadArtifact)
 	mux.HandleFunc("GET /api/source-items", h.sourceItems)
 	mux.HandleFunc("POST /api/agent/run", h.runAgent)
 
@@ -175,6 +177,62 @@ func withRecovery(next http.Handler) http.Handler {
 
 func (h *api) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "kenshi-api"})
+}
+
+func (h *api) uploadArtifact(w http.ResponseWriter, r *http.Request) {
+	docID := r.PathValue("id")
+	if err := r.ParseMultipartForm(app.MaxArtifactBytes + (1 << 20)); err != nil {
+		badRequest(w, fmt.Errorf("gagal membaca unggahan artefak: %v", err))
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		badRequest(w, fmt.Errorf("field 'file' wajib diisi"))
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, app.MaxArtifactBytes+1))
+	if err != nil {
+		badRequest(w, fmt.Errorf("gagal membaca file: %v", err))
+		return
+	}
+	if len(data) > app.MaxArtifactBytes {
+		badRequest(w, fmt.Errorf("ukuran file melebihi 5 MB"))
+		return
+	}
+	rawMime := header.Header.Get("Content-Type")
+	if rawMime == "" || rawMime == "application/octet-stream" {
+		rawMime = http.DetectContentType(data)
+	}
+	doc, err := h.app.SaveArtifact(r.Context(), docID, header.Filename, rawMime, data)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, doc)
+}
+
+func (h *api) downloadArtifact(w http.ResponseWriter, r *http.Request) {
+	docID := r.PathValue("id")
+	art, err := h.app.LoadArtifact(r.Context(), docID)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	if art.RedirectURL != "" {
+		http.Redirect(w, r, art.RedirectURL, http.StatusFound)
+		return
+	}
+	safeName := strings.NewReplacer("\"", "", "\r", "", "\n", "").Replace(art.Filename)
+	w.Header().Set("Content-Type", art.Mime)
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, safeName))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	if art.SHA256 != "" {
+		w.Header().Set("ETag", `"`+art.SHA256+`"`)
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(art.Data)
 }
 
 func (h *api) overview(w http.ResponseWriter, r *http.Request) {

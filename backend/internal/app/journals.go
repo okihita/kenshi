@@ -63,7 +63,7 @@ func loadJournalLines(ctx context.Context, q execer, journalID string) ([]ledger
 }
 
 func loadJournalSources(ctx context.Context, q execer, journalID string) ([]JournalSource, error) {
-	rows, err := q.QueryContext(ctx, `SELECT js.document_id, COALESCE(d.filename, ''), js.quote FROM journal_sources js LEFT JOIN documents d ON d.id = js.document_id WHERE js.journal_id = $1 ORDER BY js.id`, journalID)
+	rows, err := q.QueryContext(ctx, `SELECT js.document_id, COALESCE(d.filename, ''), js.quote, COALESCE(d.artifact_url, ''), COALESCE(d.artifact_mime, ''), COALESCE(d.artifact_sha256, '') FROM journal_sources js LEFT JOIN documents d ON d.id = js.document_id WHERE js.journal_id = $1 ORDER BY js.id`, journalID)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +71,7 @@ func loadJournalSources(ctx context.Context, q execer, journalID string) ([]Jour
 	var out []JournalSource
 	for rows.Next() {
 		var s JournalSource
-		if err := rows.Scan(&s.DocumentID, &s.Filename, &s.Quote); err != nil {
+		if err := rows.Scan(&s.DocumentID, &s.Filename, &s.Quote, &s.ArtifactURL, &s.ArtifactMime, &s.ArtifactSHA256); err != nil {
 			return nil, err
 		}
 		out = append(out, s)

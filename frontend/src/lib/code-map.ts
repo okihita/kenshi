@@ -129,6 +129,8 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
     ],
     endpoints: [
       { method: "GET", path: "/api/documents" },
+      { method: "POST", path: "/api/documents/{id}/artifact" },
+      { method: "GET", path: "/api/documents/{id}/artifact" },
       { method: "GET", path: "/api/source-items" },
     ],
     ui: [

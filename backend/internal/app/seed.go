@@ -103,45 +103,45 @@ type seedDoc struct {
 
 func seedDocs() []seedDoc {
 	return []seedDoc{
-		{Filename: "mutasi-bca-okt-2026.csv", Content: seedOctBankCSV()},
-		{Filename: "mutasi-bca-nov-2026.csv", Content: seedNovBankCSV()},
-		{Filename: "invoice-biji-kopi-1127.txt", Content: `vendor: UD Biji Kopi Gayo
+		{Filename: "mutasi-bca-okt-2026.pdf", Content: seedOctBankCSV()},
+		{Filename: "mutasi-bca-nov-2026.pdf", Content: seedNovBankCSV()},
+		{Filename: "invoice-biji-kopi-1127.pdf", Content: `vendor: UD Biji Kopi Gayo
 invoice_no: INV-BBG-1127
 date: 2026-10-07
 total: Rp 9.360.000
 description: Pembelian biji kopi Arabika Gayo 60 kg
 `},
-		{Filename: "invoice-susu-2210.txt", Content: `vendor: CV Susu Segar Lembang
+		{Filename: "nota-susu-2210.jpg", Content: `vendor: CV Susu Segar Lembang
 invoice_no: INV-SSL-2210
 date: 2026-10-11
 total: Rp 4.200.000
 description: Pembelian susu segar 140 liter
 `},
-		{Filename: "faktur-kopi-kantor-1001.txt", Content: `customer: PT Kopi Kantor
+		{Filename: "faktur-kopi-kantor-1001.pdf", Content: `customer: PT Kopi Kantor
 invoice_no: INV-KK-1001
 tanggal: 2026-10-04
 total: Rp 29.100.000
 deskripsi: Paket kopi kantor Oktober
 `},
-		{Filename: "invoice-biji-kopi-1142.txt", Content: `vendor: UD Biji Kopi Gayo
+		{Filename: "invoice-biji-kopi-1142.pdf", Content: `vendor: UD Biji Kopi Gayo
 invoice_no: INV-BBG-1142
 date: 2026-11-08
 total: Rp 11.700.000
 description: Pembelian biji kopi Arabika Gayo 60 kg (harga naik 12%)
 `},
-		{Filename: "invoice-susu-2211.txt", Content: `vendor: CV Susu Segar Lembang
+		{Filename: "nota-susu-2211.jpg", Content: `vendor: CV Susu Segar Lembang
 invoice_no: INV-SSL-2211
 date: 2026-11-10
 total: Rp 5.200.000
 description: Pembelian susu segar 160 liter
 `},
-		{Filename: "faktur-kopi-kantor-1012.txt", Content: `customer: PT Kopi Kantor
+		{Filename: "faktur-kopi-kantor-1012.pdf", Content: `customer: PT Kopi Kantor
 invoice_no: INV-KK-1012
 tanggal: 2026-11-04
 total: Rp 29.900.000
 deskripsi: Paket kopi kantor November
 `},
-		{Filename: "tagihan-kemas-nusantara.txt", Content: `vendor: CV Kemas Nusantara
+		{Filename: "tagihan-kemas-nusantara.docx", Content: `vendor: CV Kemas Nusantara
 invoice_no: INV-KN-3390
 date: 2026-11-28
 total: Rp 1.850.000
@@ -237,8 +237,14 @@ func (a *App) SeedDemo(ctx context.Context) (SeedSummary, error) {
 		return SeedSummary{}, fmt.Errorf("seed jurnal pembuka: %w", err)
 	}
 	for _, d := range seedDocs() {
-		if _, err := a.IngestDocument(ctx, d.Filename, d.Content); err != nil {
+		res, err := a.IngestDocument(ctx, d.Filename, d.Content)
+		if err != nil {
 			return SeedSummary{}, fmt.Errorf("seed dokumen %s: %w", d.Filename, err)
+		}
+		if m, ok := seedMetaFor(d.Filename); ok {
+			_, _ = a.db.ExecContext(ctx,
+				`UPDATE documents SET artifact_url = $1, artifact_mime = $2, artifact_sha256 = $3 WHERE id = $4`,
+				m.URL, m.Mime, m.SHA256, res.Document.ID)
 		}
 	}
 	if _, err := a.RunAgent(ctx); err != nil {

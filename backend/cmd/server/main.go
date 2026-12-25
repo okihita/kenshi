@@ -55,6 +55,9 @@ func main() {
 			log.Fatalf("seed: %v", err)
 		}
 	}
+	if err := a.BackfillSeedArtifacts(context.Background()); err != nil {
+		log.Printf("peringatan backfill artefak: %v", err)
+	}
 	if llm != nil {
 		log.Printf("LLM aktif: model=%s base=%s", llm.Model, llm.BaseURL)
 	} else {

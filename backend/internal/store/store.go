@@ -113,6 +113,9 @@ var migrations = []string{
 		data TEXT NOT NULL,
 		updated_at TEXT NOT NULL
 	)`,
+	`ALTER TABLE documents ADD COLUMN IF NOT EXISTS artifact_url TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE documents ADD COLUMN IF NOT EXISTS artifact_mime TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE documents ADD COLUMN IF NOT EXISTS artifact_sha256 TEXT NOT NULL DEFAULT ''`,
 }
 
 // Open connects to PostgreSQL, verifies the connection and applies the schema.

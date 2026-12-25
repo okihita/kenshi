@@ -205,7 +205,17 @@ export function buildSeedState(): SeedState {
 
   const shouldAuto = (amount: number, confidence: number) => amount <= APPROVAL_LIMIT && confidence >= AUTO_POST_CONFIDENCE;
 
-  const srcOf = (it: SourceItem): JournalSource => ({ document_id: it.document_id, filename: it.filename, quote: it.raw });
+  const srcOf = (it: SourceItem): JournalSource => {
+    const doc = documents.find((d) => d.id === it.document_id);
+    return {
+      document_id: it.document_id,
+      filename: it.filename,
+      quote: it.raw,
+      ...(doc?.artifact_url ? { artifact_url: doc.artifact_url } : {}),
+      ...(doc?.artifact_mime ? { artifact_mime: doc.artifact_mime } : {}),
+      ...(doc?.artifact_sha256 ? { artifact_sha256: doc.artifact_sha256 } : {}),
+    };
+  };
 
   // ---------------------------------------------------------------- opening
   pushJournal({
@@ -269,7 +279,15 @@ export function buildSeedState(): SeedState {
       bankRows.push({ key: "plndup", date: day(30), desc: "TOKEN LISTRIK PLN 3011", amount: -p.pln });
     }
 
-    const bankDoc = pushDoc("bank_statement", `mutasi-bca-${SHORT_MONTH[monthNum - 1]}-${year}.csv`, base, bankRows.length);
+    const bankFile = `mutasi-bca-${SHORT_MONTH[monthNum - 1]}-${year}.pdf`;
+    const bankDoc = pushDoc("bank_statement", bankFile, base, bankRows.length);
+    if (year === 2026 && (monthNum === 10 || monthNum === 11)) {
+      bankDoc.artifact_url = `/samples/seed/${bankFile}`;
+      bankDoc.artifact_mime = "application/pdf";
+      bankDoc.artifact_sha256 = monthNum === 10
+        ? "5ce133cbeeecf2f2c4675f35ac25aa23aa99465213bceffc9a765a9cdb6d79dd"
+        : "04350ea1393d8e3adbe64b98544c46b6facb17731f96383effcff63cb55928d6";
+    }
     const bankItem: Record<string, SourceItem> = {};
     for (const row of bankRows) {
       bankItem[row.key] = pushItem({
@@ -298,9 +316,20 @@ export function buildSeedState(): SeedState {
     const milkRaw = `vendor: CV Susu Segar Lembang\ninvoice_no: ${p.milkInv}\ndate: ${day(11)}\ntotal: ${rp(p.milk)}\ndescription: ${milkDesc}`;
     const kantorRaw = `customer: PT Kopi Kantor\ninvoice_no: ${p.kantorInv}\ntanggal: ${day(4)}\ntotal: ${rp(p.kantor)}\ndeskripsi: ${kantorDesc}`;
 
-    const beansDoc = pushDoc("invoice", `invoice-biji-kopi-${p.beansInv.slice(-4)}.txt`, base, 1);
-    const milkDoc = pushDoc("invoice", `invoice-susu-${p.milkInv.slice(-4)}.txt`, base, 1);
-    const kantorDoc = pushDoc("sales_invoice", `faktur-kopi-kantor-${p.kantorInv.slice(-4)}.txt`, base, 1);
+    const beansFile = `invoice-biji-kopi-${p.beansInv.slice(-4)}.pdf`;
+    const milkFile = `nota-susu-${p.milkInv.slice(-4)}.jpg`;
+    const kantorFile = `faktur-kopi-kantor-${p.kantorInv.slice(-4)}.pdf`;
+    const beansDoc = pushDoc("invoice", beansFile, base, 1);
+    const milkDoc = pushDoc("invoice", milkFile, base, 1);
+    const kantorDoc = pushDoc("sales_invoice", kantorFile, base, 1);
+    if (year === 2026 && (monthNum === 10 || monthNum === 11)) {
+      beansDoc.artifact_url = `/samples/seed/${beansFile}`;
+      beansDoc.artifact_mime = "application/pdf";
+      milkDoc.artifact_url = `/samples/seed/${milkFile}`;
+      milkDoc.artifact_mime = "image/jpeg";
+      kantorDoc.artifact_url = `/samples/seed/${kantorFile}`;
+      kantorDoc.artifact_mime = "application/pdf";
+    }
 
     const beansItem = pushItem({
       document_id: beansDoc.id, filename: beansDoc.filename, document_kind: beansDoc.kind, kind: "doc",
@@ -553,7 +582,10 @@ export function buildSeedState(): SeedState {
       });
 
       // 16. Unpaid vendor bill (accrual draft) — posted to Utang Usaha once approved.
-      const apDoc = pushDoc("invoice", "tagihan-kemas-nusantara.txt", base, 1);
+      const apDoc = pushDoc("invoice", "tagihan-kemas-nusantara.docx", base, 1);
+      apDoc.artifact_url = "/samples/seed/tagihan-kemas-nusantara.docx";
+      apDoc.artifact_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+      apDoc.artifact_sha256 = "f799b960e1729e5f5787ac93526227e9f9b8ebb7b07395e97cc5619f6c601218";
       const apRaw = `vendor: CV Kemas Nusantara\ninvoice_no: INV-KN-3390\ndate: ${day(28)}\ntotal: ${rp(1_850_000)}\ndescription: Kemasan cup 12 oz dan label`;
       const apItem = pushItem({
         document_id: apDoc.id, filename: apDoc.filename, document_kind: apDoc.kind, kind: "doc",

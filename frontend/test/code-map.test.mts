@@ -30,7 +30,7 @@ test("code map covers every Go API route exactly once", () => {
     entry.endpoints.filter((ep) => ep.runtime !== "next").map((ep) => `${ep.method} ${ep.path}`),
   );
   const registered = goRoutes();
-  assert.equal(registered.length, 36, "backend registers 36 Go routes");
+  assert.equal(registered.length, 38, "backend registers 38 Go routes");
   assert.equal(mapped.length, new Set(mapped).size, "no duplicate mapped endpoints");
   assert.deepEqual([...mapped].sort(), [...registered].sort());
 });
@@ -106,8 +106,8 @@ test("code map filtering narrows by group and query", () => {
 test("code map stats and path shortening", () => {
   const stats = codeMapStats();
   assert.equal(stats.flows, CODE_MAP_ENTRIES.length);
-  assert.equal(stats.endpoints, 38, "36 Go + /llm/chat + /llm/ocr");
-  assert.equal(stats.goEndpoints, 36);
+  assert.equal(stats.endpoints, 40, "38 Go + /llm/chat + /llm/ocr");
+  assert.equal(stats.goEndpoints, 38);
   assert.equal(stats.nextEndpoints, 2);
   assert.ok(stats.functions >= 55);
   assert.ok(stats.links >= 14);

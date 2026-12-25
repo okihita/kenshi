@@ -17,11 +17,14 @@ type Company struct {
 
 // Document is a file that entered the AI Box.
 type Document struct {
-	ID         string `json:"id"`
-	Kind       string `json:"kind"`
-	Filename   string `json:"filename"`
-	UploadedAt string `json:"uploaded_at"`
-	ItemCount  int    `json:"item_count"`
+	ID             string `json:"id"`
+	Kind           string `json:"kind"`
+	Filename       string `json:"filename"`
+	UploadedAt     string `json:"uploaded_at"`
+	ItemCount      int    `json:"item_count"`
+	ArtifactURL    string `json:"artifact_url,omitempty"`
+	ArtifactMime   string `json:"artifact_mime,omitempty"`
+	ArtifactSHA256 string `json:"artifact_sha256,omitempty"`
 }
 
 // SourceItem is one parsed row from a document (a bank line or a supporting
@@ -63,9 +66,12 @@ type RunResult struct {
 
 // JournalSource cites the document a journal was derived from.
 type JournalSource struct {
-	DocumentID string `json:"document_id"`
-	Filename   string `json:"filename,omitempty"`
-	Quote      string `json:"quote"`
+	DocumentID     string `json:"document_id"`
+	Filename       string `json:"filename,omitempty"`
+	Quote          string `json:"quote"`
+	ArtifactURL    string `json:"artifact_url,omitempty"`
+	ArtifactMime   string `json:"artifact_mime,omitempty"`
+	ArtifactSHA256 string `json:"artifact_sha256,omitempty"`
 }
 
 // Journal is a double-entry entry with its provenance and audit metadata.

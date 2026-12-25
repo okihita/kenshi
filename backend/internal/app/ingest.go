@@ -139,7 +139,7 @@ func (a *App) IngestDocument(ctx context.Context, filename, content string) (Ing
 
 // ListDocuments returns documents newest first.
 func (a *App) ListDocuments(ctx context.Context) ([]Document, error) {
-	rows, err := a.db.QueryContext(ctx, `SELECT id, kind, filename, uploaded_at, item_count FROM documents ORDER BY uploaded_at DESC, id DESC`)
+	rows, err := a.db.QueryContext(ctx, `SELECT id, kind, filename, uploaded_at, item_count, artifact_url, artifact_mime, artifact_sha256 FROM documents ORDER BY uploaded_at DESC, id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +147,7 @@ func (a *App) ListDocuments(ctx context.Context) ([]Document, error) {
 	var out []Document
 	for rows.Next() {
 		var d Document
-		if err := rows.Scan(&d.ID, &d.Kind, &d.Filename, &d.UploadedAt, &d.ItemCount); err != nil {
+		if err := rows.Scan(&d.ID, &d.Kind, &d.Filename, &d.UploadedAt, &d.ItemCount, &d.ArtifactURL, &d.ArtifactMime, &d.ArtifactSHA256); err != nil {
 			return nil, err
 		}
 		out = append(out, d)

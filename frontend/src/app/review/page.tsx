@@ -578,7 +578,12 @@ function DraftCard({
               <p className="text-[11.5px] font-semibold text-ink">Sumber angka</p>
               <span className="text-[11.5px] text-muted">{journal.sources.length} dokumen</span>
             </div>
-            <JournalSources sources={journal.sources} />
+            <JournalSources
+              sources={journal.sources}
+              journal={journal}
+              onApprove={() => onApprove()}
+              onReject={() => onReject()}
+            />
           </div>
         </div>
 

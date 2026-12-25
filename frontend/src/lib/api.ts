@@ -3,6 +3,7 @@
 // zero setup. Set NEXT_PUBLIC_USE_API=1 to call the real Go API instead.
 import { mockGet, mockSend, resetMockState } from "./mock/engine";
 import { clearGuideStore } from "./guide";
+import { inferArtifactMime, putLocalArtifact, sha256Hex } from "./artifact-store";
 
 export type Direction = "in" | "out";
 export type JournalStatus = "draft" | "posted" | "rejected" | "reversed";
@@ -32,6 +33,9 @@ export interface JournalSource {
   document_id: string;
   filename?: string;
   quote: string;
+  artifact_url?: string;
+  artifact_mime?: string;
+  artifact_sha256?: string;
 }
 
 export interface Journal {
@@ -82,6 +86,9 @@ export interface Document {
   filename: string;
   uploaded_at: string;
   item_count: number;
+  artifact_url?: string;
+  artifact_mime?: string;
+  artifact_sha256?: string;
 }
 
 export interface AuditEvent {
@@ -573,4 +580,30 @@ export function uploadFile<T>(path: string, file: File): Promise<T> {
   const form = new FormData();
   form.append("file", file);
   return request<T>(path, { method: "POST", body: form });
+}
+
+/** Persist the raw binary artifact alongside an ingested document (GCS/disk in API mode, IndexedDB in mock mode). */
+export async function uploadDocumentArtifact(docId: string, file: File): Promise<Document | null> {
+  const mime = inferArtifactMime(file);
+  if (!mime || file.size === 0 || file.size > 5 * 1024 * 1024) return null;
+  if (USE_MOCK_DATA) {
+    await putLocalArtifact(docId, file);
+    const sha = await sha256Hex(file);
+    return {
+      id: docId,
+      kind: "",
+      filename: file.name,
+      uploaded_at: new Date().toISOString(),
+      item_count: 0,
+      artifact_url: `indexeddb://${docId}`,
+      artifact_mime: mime,
+      artifact_sha256: sha,
+    };
+  }
+  const form = new FormData();
+  form.append("file", file);
+  return request<Document>(`/api/documents/${encodeURIComponent(docId)}/artifact`, {
+    method: "POST",
+    body: form,
+  });
 }

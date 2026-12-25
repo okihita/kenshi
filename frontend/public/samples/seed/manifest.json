@@ -1,0 +1,56 @@
+{
+  "faktur-kopi-kantor-1001.pdf": {
+    "url": "/samples/seed/faktur-kopi-kantor-1001.pdf",
+    "mime": "application/pdf",
+    "sha256": "9adaf1934adf6c88576b2465dd787c5802403e726b180293960c939aad34cb38",
+    "size": 30126
+  },
+  "faktur-kopi-kantor-1012.pdf": {
+    "url": "/samples/seed/faktur-kopi-kantor-1012.pdf",
+    "mime": "application/pdf",
+    "sha256": "d891555fd93747637704be9c367de16071686d4e92bdbdf11ea1f016fed888a8",
+    "size": 29977
+  },
+  "invoice-biji-kopi-1127.pdf": {
+    "url": "/samples/seed/invoice-biji-kopi-1127.pdf",
+    "mime": "application/pdf",
+    "sha256": "2dcf587a6760e1f0d7fe95165cb1c136a61a27e9b5288f1556a1452f3df0b0f7",
+    "size": 30638
+  },
+  "invoice-biji-kopi-1142.pdf": {
+    "url": "/samples/seed/invoice-biji-kopi-1142.pdf",
+    "mime": "application/pdf",
+    "sha256": "c2bbf0ebb84150a0ad5a64f46529792521fa1abb6f6569f47147ca29e99dd717",
+    "size": 30246
+  },
+  "mutasi-bca-nov-2026.pdf": {
+    "url": "/samples/seed/mutasi-bca-nov-2026.pdf",
+    "mime": "application/pdf",
+    "sha256": "04350ea1393d8e3adbe64b98544c46b6facb17731f96383effcff63cb55928d6",
+    "size": 46855
+  },
+  "mutasi-bca-okt-2026.pdf": {
+    "url": "/samples/seed/mutasi-bca-okt-2026.pdf",
+    "mime": "application/pdf",
+    "sha256": "5ce133cbeeecf2f2c4675f35ac25aa23aa99465213bceffc9a765a9cdb6d79dd",
+    "size": 43852
+  },
+  "nota-susu-2210.jpg": {
+    "url": "/samples/seed/nota-susu-2210.jpg",
+    "mime": "image/jpeg",
+    "sha256": "c9cc7230cd3e24d1ac4ff0ba62e5996cb94cb66aed4e6f53b4200461162d8b55",
+    "size": 67258
+  },
+  "nota-susu-2211.jpg": {
+    "url": "/samples/seed/nota-susu-2211.jpg",
+    "mime": "image/jpeg",
+    "sha256": "518cdc59829ac6b86c3de7813bc5d13b201a513c6b787f9662ffb92807f1ede0",
+    "size": 68137
+  },
+  "tagihan-kemas-nusantara.docx": {
+    "url": "/samples/seed/tagihan-kemas-nusantara.docx",
+    "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "sha256": "f799b960e1729e5f5787ac93526227e9f9b8ebb7b07395e97cc5619f6c601218",
+    "size": 1848
+  }
+}

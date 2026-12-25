@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Icon } from "./icons";
 import {
   Badge,
@@ -10,9 +11,11 @@ import {
   Skeleton,
   cx,
 } from "./ui";
+import { ArtifactViewerModal } from "./ArtifactViewerModal";
 import { useApi } from "@/lib/hooks";
 import { formatDate, formatDateTime, formatIDR } from "@/lib/format";
 import { statusMeta } from "@/lib/labels";
+import { artifactFormatLabel, shortHash } from "@/lib/artifact-store";
 import { ACCOUNTS } from "@/lib/mock/catalog";
 import type { Journal, JournalSource } from "@/lib/api";
 
@@ -62,18 +65,42 @@ export function JournalLines({ journal }: { journal: Journal }) {
   );
 }
 
-function SourceCard({ source, index }: { source: JournalSource; index: number }) {
+function SourceCard({
+  source,
+  index,
+  onInspect,
+}: {
+  source: JournalSource;
+  index: number;
+  onInspect: (s: JournalSource) => void;
+}) {
+  const format = artifactFormatLabel(source.artifact_mime, source.filename);
+  const hasBinary = Boolean(source.artifact_url);
   return (
     <div className="rounded-lg border border-line bg-paper/40 px-3.5 py-3">
-      <div className="flex items-center gap-2">
-        <span className="flex h-5 w-5 items-center justify-center rounded-[5px] bg-forest font-mono text-[10px] font-semibold text-white">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] bg-forest font-mono text-[10px] font-semibold text-white">
           {index + 1}
         </span>
-        <Icon name="file-text" className="h-3.5 w-3.5 text-muted" />
+        <span className="rounded border border-line-strong bg-card px-1.5 py-0.5 font-mono text-[10px] font-semibold text-forest">
+          {format}
+        </span>
         <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] font-medium text-ink-soft">
           {source.filename ?? source.document_id}
         </span>
-        <span className="font-mono text-[10px] text-muted">{source.document_id}</span>
+        {source.artifact_sha256 ? (
+          <span className="hidden font-mono text-[10px] text-muted sm:inline">
+            #{shortHash(source.artifact_sha256)}
+          </span>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => onInspect(source)}
+          className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-forest/25 bg-card px-2.5 text-[11.5px] font-semibold text-forest shadow-[0_1px_1px_rgba(13,33,55,0.04)] transition-colors hover:border-forest hover:bg-forest hover:text-white active:translate-y-px"
+        >
+          <Icon name="file-text" className="h-3 w-3" />
+          {hasBinary ? "Lihat dokumen asli" : "Bandingkan"}
+        </button>
       </div>
       <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-[11.5px] leading-relaxed text-ink-soft">
         {source.quote}
@@ -82,7 +109,18 @@ function SourceCard({ source, index }: { source: JournalSource; index: number })
   );
 }
 
-export function JournalSources({ sources }: { sources: JournalSource[] }) {
+export function JournalSources({
+  sources,
+  journal,
+  onApprove,
+  onReject,
+}: {
+  sources: JournalSource[];
+  journal?: Journal;
+  onApprove?: (j: Journal) => void;
+  onReject?: (j: Journal) => void;
+}) {
+  const [activeSource, setActiveSource] = useState<JournalSource | null>(null);
   if (sources.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-line-strong bg-paper/40 px-4 py-4 text-[12.5px] text-muted">
@@ -91,11 +129,21 @@ export function JournalSources({ sources }: { sources: JournalSource[] }) {
     );
   }
   return (
-    <div className="space-y-2.5">
-      {sources.map((s, i) => (
-        <SourceCard key={`${s.document_id}-${i}`} source={s} index={i} />
-      ))}
-    </div>
+    <>
+      <div className="space-y-2.5">
+        {sources.map((s, i) => (
+          <SourceCard key={`${s.document_id}-${i}`} source={s} index={i} onInspect={setActiveSource} />
+        ))}
+      </div>
+      <ArtifactViewerModal
+        open={activeSource !== null}
+        source={activeSource}
+        journal={journal}
+        onClose={() => setActiveSource(null)}
+        onApprove={onApprove}
+        onReject={onReject}
+      />
+    </>
   );
 }
 
@@ -179,7 +227,7 @@ export function JournalDetail({ journal }: { journal: Journal }) {
           <Kicker>Sumber angka</Kicker>
           <span className="text-[11.5px] text-muted">{journal.sources.length} dokumen</span>
         </div>
-        <JournalSources sources={journal.sources} />
+        <JournalSources sources={journal.sources} journal={journal} />
       </div>
     </div>
   );

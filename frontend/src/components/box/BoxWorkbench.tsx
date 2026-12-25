@@ -14,7 +14,7 @@ import {
   isSupportedDocumentFilename,
 } from "@/lib/document-intake";
 import { summarizeUpload, type UploadSummary } from "@/lib/upload-summary";
-import { sendJSON } from "@/lib/api";
+import { sendJSON, uploadDocumentArtifact } from "@/lib/api";
 import type { IngestResult, RunResult } from "@/lib/api";
 
 const SAMPLE_FILES: Array<{ label: string; filename: string; path: string; type: string }> = [
@@ -105,6 +105,7 @@ export function BoxWorkbench({
           content: extraction.text,
         });
       }
+      await uploadDocumentArtifact(res.document.id, file).catch(() => null);
       const summary = summarizeUpload({
         filename: res.document.filename,
         format: extraction.format,
