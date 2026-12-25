@@ -104,6 +104,18 @@ func TestComplianceReadModelsOnSeededBooks(t *testing.T) {
 	if tax.Regime != "pp23_final" || tax.Base != 178_000_000 || tax.TaxDue != 890_000 || len(tax.Corrections) != 1 || len(tax.JournalSources) == 0 {
 		t.Fatalf("unexpected tax: %+v", tax)
 	}
+	// Switching the tax policy to PPh Badan Pasal 31E recomputes the reconciliation
+	// without changing the commercial profit or invalidating C-02.
+	if _, err := a.UpdateAccountingPolicy(ctx, "tax_regime", "badan_31e"); err != nil {
+		t.Fatalf("switch tax regime: %v", err)
+	}
+	badan, err := a.ComplianceTax(ctx)
+	if err != nil {
+		t.Fatalf("tax badan: %v", err)
+	}
+	if badan.Regime != "badan_31e" || badan.PKP != 91_480_000 || badan.TaxDue != 10_062_800 || badan.Rate != 0.11 || len(badan.Corrections) != 0 {
+		t.Fatalf("unexpected PPh Badan tax: %+v", badan)
+	}
 
 	disc, err := a.ComplianceDisclosures(ctx)
 	if err != nil {

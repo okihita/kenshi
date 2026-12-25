@@ -1,7 +1,8 @@
-# Kenshi — full-stack notes (optional Go backend + real API mode)
+# Kenshi — full-stack notes (Go API + SQLite + Docker)
 
-> **Context:** the frontend now defaults to an in-browser mock backend (see the root [README](../README.md)).
-> This document describes the original **Go API + SQLite** implementation and its `NEXT_PUBLIC_USE_API=1` mode.
+> **Context:** the frontend defaults to an in-browser mock backend (see the root [README](../README.md)).
+> This document describes the **Go 1.27 API + SQLite** implementation, which now has **full parity** with the mock —
+> core accounting plus all `/api/compliance/*` endpoints — and the Docker Compose stack that runs it.
 > To run the UI against this API:
 >
 > ```bash
@@ -11,7 +12,12 @@
 > cd frontend && NEXT_PUBLIC_USE_API=1 npm run dev
 > ```
 >
-> The Go suite (`61` test functions) still lives in `backend/` and passes with `make check`.
+> Or one command with Docker Desktop: `make docker-up` (`docker compose up -d --build`) → web on
+> `http://localhost:3000` in API mode, API on `127.0.0.1:8080`, SQLite volume `kenshi-data` at `/data/kenshi.db`.
+> Optional LLM/OCR keys: `docker compose --env-file frontend/.env.local up -d --build` (never baked into images).
+>
+> The Go suite (`69` test functions) lives in `backend/` and passes with `make check`. The backend→UI code map lives
+> on `/cara-kerja` (data in `frontend/src/lib/code-map.ts`, verified by `frontend/test/code-map.test.mts`).
 
 ---
 
@@ -70,8 +76,26 @@ npm run dev                      # http://localhost:3000
 Or with make: `make setup`, `make server`, `make web` (in two terminals). If `go` is not on your `PATH`, pass
 `GO=$HOME/sdk/go1.27.5/bin/go` or export it.
 
-**No LLM key is needed.** Parsing, classification, reconciliation, drafting, approval, reports and Ask are all
-deterministic and covered by tests. An optional OpenAI-compatible model can be enabled for category suggestions
+**Docker (recommended for the full stack):**
+
+```bash
+make docker-up          # docker compose up -d --build
+make docker-ps          # both containers should report (healthy)
+# optional LLM polishing + OCR: forward frontend/.env.local at runtime
+docker compose --env-file frontend/.env.local up -d --build
+make docker-down        # data stays in the kenshi-data volume
+```
+
+`compose.yaml` builds two images: **api** (Go 1.27 alpine, non-root UID 10001, read-only root with tmpfs `/tmp`,
+`-seed` only fills an empty `/data` volume, healthcheck `/api/health`) and **web** (Next.js 16 standalone built with
+`NEXT_PUBLIC_USE_API=1` + `KENSHI_API_URL=http://api:8080`, non-root UID 1001, healthcheck through `/api/health`,
+depends on api healthy). The web service publishes `:3000`; the API is bound to `127.0.0.1:8080` for local curl/debug.
+
+The Docker/API seed is the two-month Go dataset (Oct–Nov 2026: 9 documents, 31 journals, 3 drafts) while the browser
+mock keeps its six-month Jun–Nov 2026 seed; both use the same contracts and compliance engine.
+
+**No LLM key is needed.** Parsing, classification, reconciliation, drafting, approval, reports, compliance and Ask
+are deterministic and covered by tests. An optional OpenAI-compatible model can be enabled for category suggestions
 when the keyword rules have low confidence.
 
 ### Environment variables
@@ -86,7 +110,8 @@ when the keyword rules have low confidence.
 | `KENSHI_LLM_TIMEOUT_MS` | `20000` | frontend `/llm/chat` | upstream timeout (3–45 s clamp) |
 | `KENSHI_OCR_MODEL` | *(falls back to `KENSHI_LLM_MODEL`)* | frontend `/llm/ocr` | vision model override for OCR |
 | `KENSHI_OCR_TIMEOUT_MS` | `45000` | frontend `/llm/ocr` | per-attempt OCR timeout (5–45 s clamp; route retries once) |
-| `KENSHI_API_URL` | `http://127.0.0.1:8080` | frontend | rewrite target for `/api/*` |
+| `KENSHI_API_URL` | `http://127.0.0.1:8080` (local) · `http://api:8080` (Docker build/runtime) | frontend | rewrite target for `/api/*` |
+| `KENSHI_DB` | `kenshi.db` (local) · `/data/kenshi.db` (Docker) | backend | SQLite path (persistent `/data` volume in Compose) |
 
 The frontend chat refinement lives outside `/api/*` (`frontend/src/app/llm/chat/route.ts`) so it does not collide
 with the Go rewrite; it reads `KENSHI_LLM_*` from `frontend/.env.local` (server-only, gitignored). With no key the
@@ -260,18 +285,24 @@ numbers; with no data the answer says so instead of guessing.
 
 ```
 backend/
-  cmd/server/main.go        HTTP server (flags: -port, -db, -seed; env config)
+  Dockerfile                multi-stage Go 1.27 alpine image, non-root, healthcheck, `-seed` entrypoint
+  cmd/server/main.go        HTTP server (flags: -port, -db, -seed; env config; timeouts; graceful shutdown)
   cmd/seed/main.go          loads the demo dataset into an empty DB
   internal/ledger/          chart of accounts, Line, ValidateLines, Reverse, JournalAmount
-  internal/store/           SQLite open + schema migrations
+  internal/store/           SQLite open + schema migrations (incl. compliance_state)
   internal/agent/           parse, classify, match, draft, llm, eval tests
-  internal/app/             service layer: ingest, run agent, journals, reports, ask, seed
-  internal/httpapi/         HTTP routes, JSON/err mapping, middleware, handler tests
-frontend/src/
-  app/                      pages: / (Ringkasan), /box, /review, /ledger, /ask, /audit
-  components/               AppShell (sidebar/nav), ui.tsx + shadcn/ (cards, badges, dialogs, tabs, form controls)
-  lib/                      api.ts (typed client), format.ts (rupiah/dates/percent)
-Makefile                    setup / seed / server / web / test / check / clean
+  internal/app/             service layer: ingest, run agent, journals, reports, ask, seed, SAK EP compliance
+                            (compliance_store.go persistence/transactions · compliance_mutate.go decisions ·
+                            compliance_compute.go/overview.go pure models · compliance_seed.go default state)
+  internal/httpapi/         HTTP routes, JSON/err mapping, middleware, handler tests (api.go + compliance.go)
+frontend/
+  Dockerfile                multi-stage Node 24 alpine Next 16 standalone runtime, non-root, healthcheck
+  src/app/                  pages: /, /box, /review, /ledger, /ask, /audit, /settings, /laporan, /kepatuhan,
+                            /kepatuhan/tutup, /transisi, /cara-kerja, /roadmap
+  src/components/           AppShell, ui.tsx + shadcn/, compliance registers, system/CodeMap.tsx
+  src/lib/                  api.ts (typed client), code-map.ts (backend→UI map), format.ts, mock/ (browser backend)
+compose.yaml                web + api + kenshi-data volume (healthchecks, non-root, log rotation)
+Makefile                    setup / seed / server / web / test / check / docker-up / docker-ps / docker-down
 ```
 
 ## API reference
@@ -299,8 +330,23 @@ undo window expired / already seeded).
 | `GET` | `/api/reports/income-statement` | monthly revenue, COGS, opex, gross/net profit, margins |
 | `GET` | `/api/reports/tax` | PPN recap: output VAT (PPN Keluaran), input VAT (PPN Masukan), net payable and journal sources |
 | `GET` | `/api/audit?limit=100` | audit trail, newest first |
-| `POST` | `/api/ask` | `{question, context?}` → `{intent, answer, sources[{journal_id, label, amount}], scope_label?, actions?}` — the Go API ignores `context` and omits the optional fields; the mock implements both (docs/ASK_PANEL.md §7) |
-| `POST` | `/api/demo/seed` | load demo data (409 if the DB already has documents) |
+| `POST` | `/api/ask` | `{question, context?}` → `{intent, answer, sources[{journal_id, label, amount}], scope_label, actions}` — parity with the mock: pending-drafts intent, read-only/out-of-scope guards (`guard_action`/`guard_scope`), sanitised context (`route`, `route_label`, `tab`, `month`, `journal_id`, `draft_id`) recorded in `question.asked` audit detail |
+| `POST` | `/api/demo/seed` | load demo data (409 if the DB already has documents); CLI/Docker use `-seed` instead |
+| `GET` | `/api/compliance/overview` | profile, period, 9 checks, blockers/warnings summary, attention list, pending note titles |
+| `GET` | `/api/compliance/statements` | SAK EP 4 statements / SAK EMKM 2 (+ validations, tie-outs, omitted note; status final when closed) |
+| `GET` | `/api/compliance/tax` | fiscal reconciliation (PP 23 final or PPh Badan 31E per `tax_regime` policy) |
+| `GET` | `/api/compliance/disclosures` | applicable disclosures with live ledger/template facts + AI draft/text/status |
+| `PATCH` | `/api/compliance/profile` | `{framework?, purpose?, transition_date?, preparer?, approver?, first_time_adoption?}` — validated, audited, refused when period closed |
+| `POST` | `/api/compliance/policies/{id}` | `{value}` — updates an accounting policy; invalidates confirmed/drafted C-02 when `affects_disclosure` |
+| `POST` | `/api/compliance/disclosures/{id}/draft` | empty body — deterministic AI draft (`ai_draft`, server model label, `ai_meta`) |
+| `POST` | `/api/compliance/disclosures/{id}/confirm` | `{text?}` — ≥ 20 chars; origin ai/human/ledger; audit |
+| `POST` | `/api/compliance/disclosures/{id}/not-applicable` | `{reason}` — ≥ 5 chars; audit |
+| `GET` | `/api/compliance/policies` | applicable policies + options + selected values |
+| `GET` | `/api/compliance/mapping` | 21 account→statement line/note/PPN tags |
+| `GET` | `/api/compliance/transition` | 6 ordered adoption steps + opening equity reconciliation |
+| `POST` | `/api/compliance/transition/step` | `{id, done}` — complete active step or reopen a completed one; ordering enforced (409) |
+| `POST` | `/api/compliance/period/close` | closes the period only when blockers = 0 (409 otherwise), statements become final, `period.closed` audit |
+| `POST` | `/api/compliance/ask` | `{question}` → grounded `{answer, intent, citations, disclaimer}` + `report.question_asked` audit |
 
 Example (after seeding / starting the server):
 
@@ -317,7 +363,7 @@ cd frontend && npm run lint && npm run build
 # or: make check    (and: make test)
 ```
 
-The Go suite currently holds **61 test functions** across four packages (unit tests for the domain and agent, service-level
+The Go suite currently holds **69 test functions** across four packages (unit tests for the domain and agent, service-level
 tests against real SQLite temp files, and end-to-end `httptest` API tests). The LLM client is tested with an
 `httptest` fake; the classification eval runs inside `go test` and logs its accuracy.
 
@@ -325,18 +371,34 @@ tests against real SQLite temp files, and end-to-end `httptest` API tests). The 
 |---|---|
 | `internal/ledger` | chart integrity, balanced/unbalanced journals, one-sided lines, unknown accounts, zero/negative amounts, reversal symmetry |
 | `internal/agent` | Indonesian date & money parsing; bank CSV variants (BOM, `;`, debit/credit columns, DB/CR, skipped opening balance); invoice/sales-invoice key-value and JSON; optional stated `ppn` parsing + invalid-PPN rejection; classification table + labelled eval; reconciliation (direction/amount/window/one-to-one/shared invoice token); draft construction & confidence rules (incl. 3-line PPN splits for vendor and sales invoices); LLM validation over `httptest` (auth, path, model, bad JSON, wrong account, HTTP errors) |
-| `internal/app` | seeded books reproduce the exact Oct/Nov figures; second seed refused; second agent run is a no-op; matched invoices are consumed; full ingest → run → approve → reverse flow (ledger nets to zero, reversal links, conflicts); rejection; auto-post needs both limit and confidence; 24-hour reversal expiry with a fake clock; settings validation; PPN: 3-line drafts, tax report before/after approval, matched vendor PPN, reversal nets out, Ask `tax` intent; Ask intents and grounded answers incl. empty books and audit events |
-| `internal/httpapi` | route/status behaviour end to end via `httptest`: health, overview empty/seed, JSON + multipart ingest, bad input, agent run, approve/reject/reverse + 409 conflicts, reports (incl. `/api/reports/tax` after a PPN invoice), ask, accounts, documents, source items |
+| `internal/app` | seeded books reproduce the exact Oct/Nov figures; second seed refused; second agent run is a no-op; matched invoices are consumed; full ingest → run → approve → reverse flow (ledger nets to zero, reversal links, conflicts); rejection; auto-post needs both limit and confidence; 24-hour reversal expiry with a fake clock; settings validation; PPN: 3-line drafts, tax report before/after approval, matched vendor PPN, reversal nets out, Ask `tax` intent; Ask intents and grounded answers incl. empty books and audit events; **SAK EP compliance**: statements/validations/tie-outs (EP 4 + EMKM 2), PP 23/31E tax, disclosures facts/draft/confirm/not-applicable, policy invalidation of C-02, ordered transition steps/reopen, close blockers + final lock, audit actions, profile validation/unchanged no-audit, Ask default/guard/pending/scope/actions/context, seed resetting compliance state |
+| `internal/httpapi` | route/status behaviour end to end via `httptest`: health, overview empty/seed, JSON + multipart ingest, bad input, agent run, approve/reject/reverse + 409 conflicts, reports (incl. `/api/reports/tax` after a PPN invoice), ask + guards/actions, accounts, documents, source items; **all 15 `/api/compliance/*` routes** — empty-body draft, profile/policy validation errors, 404/409 mapping, close conflict, Ask guards |
 
-## Deploying (optional)
+## Deploying (Docker Compose)
 
-- **API**: build with `make build` (or `cd backend && go build -o bin/kenshi-server ./cmd/server`) and run the binary
-  with `KENSHI_DB` pointing at a persistent volume. Set `PORT` to whatever the platform provides. On Railway/Fly/VPS
-  this is one service + one volume.
-- **Web**: deploy `frontend/` to Vercel (or any Node host) and set `KENSHI_API_URL` to the public API origin — the
-  `/api/*` rewrite proxy takes care of the rest.
-- The API has no auth and permissive CORS because it is a single-tenant demo; put authentication and real tenant
-  isolation in front of it before touching real books.
+- **One command:** `docker compose up -d --build` (or `make docker-up`). Two images and one named volume:
+  - `api` — multi-stage `golang:1.27-alpine` build (`CGO_ENABLED=0`, pure-Go SQLite), runtime `alpine:3.22` +
+    `ca-certificates`, non-root UID 10001, read-only root + tmpfs `/tmp`, `/data` volume for `kenshi.db` (WAL),
+    `-seed` CMD (no-op when the volume already has documents), `HEALTHCHECK /api/health`.
+  - `web` — multi-stage `node:24-alpine`, `npm ci`, `next build` with `NEXT_PUBLIC_USE_API=1` and
+    `KENSHI_API_URL=http://api:8080`, standalone runtime copying `.next/standalone`, `.next/static`, `public`;
+    non-root UID 1001, `HEALTHCHECK http://127.0.0.1:3000/api/health` (proxied to api), `depends_on: api healthy`.
+- **Secrets:** `frontend/.env.local` is in `.dockerignore` and never baked. Forward keys only at runtime:
+  `docker compose --env-file frontend/.env.local up -d --build` (Compose forwards `KENSHI_LLM_*`, `KENSHI_OCR_*`;
+  unset keys are empty strings and the deterministic fallback applies). The Go API accepts `KENSHI_LLM_*` env for
+  optional category suggestions.
+- **Hardening included:** Next `poweredByHeader: false` + nosniff/frame/referrer/permissions headers; Go API
+  `nosniff`, read-header/read/write/idle timeouts + `MaxHeaderBytes`; container `no-new-privileges`, log rotation
+  (`10 MB × 3`), `init` for web, graceful stop windows; healthchecks for both services. API is published only on
+  `127.0.0.1:${KENSHI_API_PORT:-8080}` while web is public `:3000`; change the web port with `KENSHI_WEB_PORT`.
+- **Code map:** `/cara-kerja` renders the curated backend→UI map from `frontend/src/lib/code-map.ts`; node tests
+  verify all 36 Go routes (and 2 optional Next routes), function symbols/files and App Router pages. Update the map
+  when adding a route; the test fails on drift.
+- **Still demo-grade:** no authentication/roles, permissive CORS on the API (single-tenant demo), no TLS
+  termination, and the database is one local SQLite file. Put auth, tenant isolation and a real database/proxy in
+  front before touching real books.
+- **Without Docker:** build the API with `make build` and run it with `KENSHI_DB` on a persistent disk; deploy
+  `frontend/` on any Node host with `KENSHI_API_URL` pointing at the API (the `/api/*` rewrite proxy handles CORS).
 
 ## Not built (deliberate scope)
 
@@ -345,7 +407,7 @@ tests against real SQLite temp files, and end-to-end `httptest` API tests). The 
   API does not decode binary files itself. Also not built: PPN/PPh rate calculation and e-Faktur export (documents may
   state a `ppn:` amount, which is posted to PPN Masukan/Keluaran and recapped), payroll/BPJS and inventory modules,
   multi-user roles and authentication, bank/accounting integrations, multi-tenant data isolation, scheduled
-  auto-reconciliation, production hardening. The roadmap on [keibi.id](https://www.keibi.id/) (accounting → payroll
+  auto-reconciliation, and production authentication hardening. The roadmap on [keibi.id](https://www.keibi.id/) (accounting → payroll
   → inventory) is the natural extension; the ledger, approval gate, reversal, audit and VAT-account design already
   leave room for it.
 

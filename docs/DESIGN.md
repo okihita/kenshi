@@ -406,11 +406,24 @@ shadcn's `InputGroup` send button (see §5).
   (1) **Alur akuntansi** — AI Box → Agen → Gerbang (≤ batas & ≥ ambang) → Posting otomatis / Menunggu Persetujuan
   / Ditolak → Buku besar append-only → Keluaran (laba rugi, PPN, SAK EP, Tanya, audit) + Pembatalan ≤ 24 jam;
   (2) **Peta sistem** — UI Browser → Adaptor API → Mock browser (default) / Go API + SQLite
-  (`NEXT_PUBLIC_USE_API=1`), plus the dotted optional path UI → `/llm/chat` → Command Code. Each diagram keeps its
-  source under **Lihat kode Mermaid**; the card header has no Mermaid badge. Four **Batas yang jujur** cards state
-  deterministic-first rules, no LangGraph/tool-calling/RAG, mock vs Go parity (`/api/compliance/*` mock-only), and
-  the server-only `KENSHI_LLM_API_KEY`. Internal `overflow-x-auto` containers carry the wide LR diagrams on mobile
-  (min 720px, zero page overflow at 390). Single library only (Mermaid 13); no second diagram dependency.
+  (`NEXT_PUBLIC_USE_API=1`, full parity incl. `/api/compliance/*`, Docker Compose), plus the dotted optional path
+  UI → `/llm/chat` · `/llm/ocr` → Command Code; each keeps its source under **Lihat kode Mermaid**; the card
+  header has no Mermaid badge.
+  **Code map (`CodeMapCard`, data in `src/lib/code-map.ts`)**: a filterable/searchable card of 21 flows across four
+  groups (AI Box & agen · Persetujuan & buku besar · SAK EP & pelaporan · Tanya, opsional & platform), 89
+  functions/handlers, 36 Go routes + 2 optional Next routes. Each row shows endpoint chips (method tone), the
+  backend chain (`HTTP` / `APP` / `AGENT` / `STORE` / `ROUTE` layer pill, symbol + shortened file path, one-line
+  function description) and a right-hand **Tautan UI** panel with real Next `Link`s (full href + screen/action
+  detail) to `/`, `/box`, `/review`, `/settings`, `/laporan?tab=…`, `/kepatuhan?tab=…`, `/kepatuhan/tutup`,
+  `/transisi`, `/audit`, `/ask`, `/cara-kerja`. Header has four stat tiles, a search input with clear ×, group
+  `aria-pressed` chips with counts, a live `role="status"` result line, empty state with `Reset saringan`, and
+  `node:test` (`test/code-map.test.mts`) verifies every file/symbol/route/page and that all 36 Go routes are
+  mapped once. The **Docker** card below shows services (`web` standalone API mode `:3000` → `api` Go `-seed`
+  `:8080` → volume `/data`), `make docker-up`/`docker compose` commands, and `--env-file frontend/.env.local`.
+  Four **Batas yang jujur** cards state deterministic-first rules, no LangGraph/tool-calling/RAG, mock + Go parity
+  incl. Docker (single tenant, no auth/multi-tenant), and the server-only `KENSHI_LLM_API_KEY` for `/llm/chat` and
+  `/llm/ocr`. Internal `overflow-x-auto` containers carry the wide LR diagrams on mobile (min 720px, zero page
+  overflow at 390). Single diagram library only (Mermaid 13); no second diagram dependency.
 - **SAK EP surfaces** (full spec: [`SAKEP.md`](SAKEP.md)):
   - **Laporan keuangan** — 12-column card + right rail: status strip, Segmented statement tabs with wrap, blocks
     with right-aligned `.tnum` money, highlighted total rows, source-count buttons (mobile shows count only),
