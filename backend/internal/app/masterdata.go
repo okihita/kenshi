@@ -166,6 +166,13 @@ func (a *App) CreateCashAccount(ctx context.Context, in OnboardingAccountInput) 
 		}
 		_ = postingDate
 	}
+	var dupCount int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM cash_accounts WHERE LOWER(TRIM(name)) = LOWER($1)`, name).Scan(&dupCount); err != nil {
+		return CashAccount{}, err
+	}
+	if dupCount > 0 {
+		return CashAccount{}, fmt.Errorf("%w: nama akun %q sudah digunakan", ErrConflict, name)
+	}
 	code, err := nextCashOrBankCode(ctx, tx, kind)
 	if err != nil {
 		return CashAccount{}, err
@@ -261,6 +268,13 @@ func (a *App) UpdateCashAccount(ctx context.Context, id int64, patch CashAccount
 		n := strings.TrimSpace(*patch.Name)
 		if n == "" || utf8.RuneCountInString(n) > 80 {
 			return CashAccount{}, fmt.Errorf("%w: nama akun wajib diisi (maks 80 karakter)", ErrInvalid)
+		}
+		var dupCount int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM cash_accounts WHERE LOWER(TRIM(name)) = LOWER($1) AND id <> $2`, n, id).Scan(&dupCount); err != nil {
+			return CashAccount{}, err
+		}
+		if dupCount > 0 {
+			return CashAccount{}, fmt.Errorf("%w: nama akun %q sudah digunakan", ErrConflict, n)
 		}
 		acc.Name = n
 	}
