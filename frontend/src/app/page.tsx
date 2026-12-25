@@ -18,7 +18,7 @@ import {
 import CountMoney from "@/components/reactbits/CountMoney";
 import GuideSummaryCard from "@/components/GuideSummaryCard";
 import { CashAmount } from "@/components/CashAmount";
-import { MonthlyBarsChart, Sparkline } from "@/components/charts";
+import { DailyBarsChart, MonthlyBarsChart, Sparkline } from "@/components/charts";
 import { useApi, useJakartaMonth, useTodayLabel } from "@/lib/hooks";
 import { formatDate, formatIDR, formatPct, formatSigned, formatTime } from "@/lib/format";
 import { actionMeta, actorLabel } from "@/lib/labels";
@@ -67,6 +67,22 @@ export default function DashboardPage() {
   if (data.needs_onboarding && !skippedOnboarding) return <DashboardSkeleton />;
 
   const { metrics, months, pending, recent_audit } = data;
+  const dailyMonthObj = data.daily_month
+    ? months.find((m) => m.month === data.daily_month)
+    : months[months.length - 1];
+  const dailyRows = data.daily_pl ?? [];
+  const todayISO = (() => {
+    try {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Jakarta",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date());
+    } catch {
+      return undefined;
+    }
+  })();
   // Comparisons use the last closed month; a running month (e.g. December
   // docs being processed now) still shows up in the chart.
   const currentMonth = monthFromClock ?? "9999-12";
@@ -351,8 +367,8 @@ export default function DashboardPage() {
               <SectionTitle>Penjualan vs biaya</SectionTitle>
               <p className="mt-1 text-[12px] text-muted">
                 {chartView === "month"
-                  ? months.length > 0
-                    ? `Ringkasan ${months[months.length - 1].label} · perbandingan penjualan dan beban`
+                  ? dailyMonthObj
+                    ? `Harian ${dailyMonthObj.label} · ${dailyRows.length} hari · arahkan kursor atau ketuk hari untuk rincian`
                     : "Belum ada transaksi diposting bulan ini"
                   : `${months.length} bulan terakhir${hasOpenMonth ? " (termasuk bulan berjalan)" : ""} · arahkan kursor atau ketuk batang untuk rincian`}
               </p>
@@ -366,25 +382,26 @@ export default function DashboardPage() {
               ]}
             />
           </div>
-          {chartView === "all" ? (
-            <>
-              <div className="mt-3 flex items-center gap-4 text-[11.5px] text-muted">
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-[2px] bg-mint-ink" /> Penjualan
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-[2px] bg-clay" /> HPP + operasional
-                </span>
-              </div>
-              <div className="mt-3">
-                <MonthlyBarsChart data={months} height={260} />
-              </div>
-            </>
-          ) : (
-            <div className="mt-4">
-              <CurrentMonthBars datum={months[months.length - 1]} />
-            </div>
-          )}
+          <div className="mt-3 flex items-center gap-4 text-[11.5px] text-muted">
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-[2px] bg-mint-ink" /> Penjualan
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-[2px] bg-clay" /> HPP + operasional
+            </span>
+          </div>
+          <div className="mt-3">
+            {chartView === "all" ? (
+              <MonthlyBarsChart data={months} height={260} />
+            ) : (
+              <DailyBarsChart
+                data={dailyRows}
+                monthLabel={dailyMonthObj?.label}
+                height={260}
+                todayISO={todayISO}
+              />
+            )}
+          </div>
           {(() => {
             const summaryMonth = chartView === "month" ? months[months.length - 1] : latest;
             if (!summaryMonth) return null;
@@ -706,52 +723,6 @@ function ComplianceStrip({ data, className }: { data: ComplianceOverview; classN
         <Icon name="arrow-right" className="h-3.5 w-3.5" />
       </Link>
     </section>
-  );
-}
-
-function CurrentMonthBars({ datum }: { datum?: Overview["months"][number] }) {
-  if (!datum) {
-    return (
-      <div className="flex h-[260px] items-center justify-center rounded-2xl border border-dashed border-line-strong text-sm text-muted">
-        Belum ada bulan yang diposting.
-      </div>
-    );
-  }
-  const totalCost = datum.cogs + datum.opex;
-  const maxVal = Math.max(datum.revenue, totalCost, datum.cogs, datum.opex, 1);
-  const rows = [
-    { label: "Penjualan", value: datum.revenue, bar: "bg-mint-ink", tone: "text-mint-ink" },
-    { label: "HPP", value: datum.cogs, bar: "bg-clay", tone: "text-clay-ink" },
-    { label: "Operasional", value: datum.opex, bar: "bg-clay/70", tone: "text-clay-ink" },
-  ];
-  const pct = (v: number) => (v > 0 ? Math.max(2, (v / maxVal) * 100) : 0);
-
-  return (
-    <div className="flex h-[260px] flex-col justify-between py-2">
-      <div className="space-y-4">
-        {rows.map((row) => (
-          <div key={row.label}>
-            <div className="flex items-baseline justify-between gap-3 text-[12.5px]">
-              <span className="font-medium text-ink-soft">{row.label}</span>
-              <span className={cx("tnum font-semibold", row.value > 0 ? row.tone : "text-muted")}>
-                {formatIDR(row.value)}
-              </span>
-            </div>
-            <div className="mt-1.5 h-4 w-full overflow-hidden rounded-[4px] bg-paper">
-              <div
-                className={cx("h-full rounded-[4px]", row.bar)}
-                style={{ width: `${pct(row.value)}%` }}
-              />
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-paper px-3.5 py-2.5 text-[12.5px]">
-        <span className="text-ink-soft">Total biaya (HPP + operasional)</span>
-        <span className="tnum font-semibold text-clay-ink">{formatIDR(totalCost)}</span>
-      </div>
-    </div>
   );
 }
 

@@ -11,6 +11,7 @@ import type {
   Company,
   ComplianceProfile,
   ComplianceProfilePatch,
+  DayPL,
   Document,
   IngestResult,
   Journal,
@@ -1033,8 +1034,46 @@ async function updateSettings(patch: { approval_limit?: number; auto_post_confid
   return { ...s.company };
 }
 
+function dailyPL(s: SeedState, month: string): DayPL[] {
+  if (!/^\d{4}-\d{2}$/.test(month)) return [];
+  const [y, m] = month.split("-").map(Number);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const byDate = new Map<string, { revenue: number; cogs: number; opex: number }>();
+  for (const j of posted(s)) {
+    if (j.date.slice(0, 7) !== month) continue;
+    const agg = byDate.get(j.date) ?? { revenue: 0, cogs: 0, opex: 0 };
+    for (const l of j.lines) {
+      const acc = ACCOUNTS.find((a) => a.code === l.account_code);
+      if (!acc) continue;
+      if (acc.type === "revenue") agg.revenue += l.credit - l.debit;
+      else if (acc.type === "expense") {
+        const v = l.debit - l.credit;
+        if (l.account_code.startsWith("5-")) agg.cogs += v;
+        else agg.opex += v;
+      }
+    }
+    byDate.set(j.date, agg);
+  }
+  const out: DayPL[] = [];
+  for (let day = 1; day <= daysInMonth; day++) {
+    const date = `${month}-${String(day).padStart(2, "0")}`;
+    const agg = byDate.get(date) ?? { revenue: 0, cogs: 0, opex: 0 };
+    out.push({
+      date,
+      day,
+      revenue: agg.revenue,
+      cogs: agg.cogs,
+      opex: agg.opex,
+      net_profit: agg.revenue - agg.cogs - agg.opex,
+    });
+  }
+  return out;
+}
+
 function buildOverview(s: SeedState): Overview {
   const months = monthlyPL(s);
+  const dailyMonth = months.length > 0 ? months[months.length - 1].month : "";
+  const daily = dailyMonth ? dailyPL(s, dailyMonth) : [];
   const balances = ledgerBalances(s);
   const pendingAll = s.journals.filter((j) => j.status === "draft").map((j) => decorate(s, j)).sort((a, b) => b.seq - a.seq);
   const recent = [...s.audit].sort((a, b) => b.id - a.id).slice(0, 10);
@@ -1059,6 +1098,8 @@ function buildOverview(s: SeedState): Overview {
       margin_delta_pts: latest && prev ? round((latest.gross_margin - prev.gross_margin) * 100, 2) : 0,
     },
     months,
+    daily_month: dailyMonth,
+    daily_pl: daily,
     pending: pendingAll.slice(0, 6),
     recent_audit: recent,
     documents: s.documents.length,
