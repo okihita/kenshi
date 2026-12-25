@@ -33,16 +33,6 @@ import { isSupportedDocumentFilename } from "@/lib/document-intake";
 import { useToast } from "@/components/toast";
 import type { ComplianceOverview, Overview } from "@/lib/api";
 
-function quickAsksFor(latestLabel?: string): string[] {
-  const period = latestLabel || "bulan ini";
-  return [
-    `Kenapa margin ${period} berubah?`,
-    "Ke mana uang pergi bulan ini?",
-    `Berapa laba bersih ${period}?`,
-    "Berapa saldo kas dan bank?",
-  ];
-}
-
 export default function DashboardPage() {
   const router = useRouter();
   const { data, error, loading, reload } = useApi<Overview>("/api/overview");
@@ -718,36 +708,6 @@ export default function DashboardPage() {
               ))}
             </div>
           )}
-        </Card>
-
-        {/* Quick ask */}
-        <Card className="col-span-12 p-5 sm:p-6">
-          <SectionTitle
-            aside={
-              <Link
-                href="/ask"
-                className="inline-flex items-center gap-1 text-[12px] font-medium text-forest hover:underline"
-              >
-                Buka Tanya
-                <Icon name="arrow-right" className="h-3.5 w-3.5" />
-              </Link>
-            }
-          >
-            Pertanyaan cepat untuk buku
-          </SectionTitle>
-          <div className="mt-4 grid gap-2 sm:grid-cols-2">
-            {quickAsksFor(latest?.label).map((q, i) => (
-              <Link
-                key={q}
-                href={`/ask?q=${encodeURIComponent(q)}`}
-                className="group flex items-center gap-3 rounded-lg border border-line bg-card px-3.5 py-2.5 text-left text-[12.5px] text-ink-soft shadow-[0_1px_2px_rgba(13,33,55,0.04)] transition-colors hover:border-forest/35 hover:bg-paper active:translate-y-px"
-              >
-                <span className="font-mono text-[10px] text-muted">0{i + 1}</span>
-                <span className="flex-1">{q}</span>
-                <Icon name="arrow-up-right" className="h-3.5 w-3.5 text-muted transition-colors group-hover:text-forest" />
-              </Link>
-            ))}
-          </div>
         </Card>
       </div>
     </div>
