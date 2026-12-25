@@ -289,9 +289,7 @@ export default function AssistantPanel() {
                 <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-mint-ink" />
               </MarkerIcon>
               <MarkerContent className="truncate">
-                {panelMode === "guide"
-                  ? "Panduan · dihitung dari aktivitas nyata"
-                  : "Terhubung ke jurnal yang sudah diposting"}
+                {panelMode === "guide" ? "Panduan aktif" : "Jurnal diposting"}
               </MarkerContent>
             </Marker>
           </div>
