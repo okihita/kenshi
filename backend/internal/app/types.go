@@ -6,13 +6,26 @@ import (
 	"kenshi/internal/ledger"
 )
 
+// CashAccount represents a registered cash or bank account created during onboarding.
+type CashAccount struct {
+	ID             int64  `json:"id"`
+	Name           string `json:"name"`
+	Kind           string `json:"kind"` // cash | bank
+	AccountCode    string `json:"account_code"`
+	Last4          string `json:"last4,omitempty"`
+	OpeningBalance int64  `json:"opening_balance"`
+	CreatedAt      string `json:"created_at,omitempty"`
+}
+
 // Company is the single tenant profile and its agent settings.
 type Company struct {
-	Name               string  `json:"name"`
-	Currency           string  `json:"currency"`
-	ApprovalLimit      int64   `json:"approval_limit"`
-	AutoPostConfidence float64 `json:"auto_post_confidence"`
-	CreatedAt          string  `json:"created_at,omitempty"`
+	Name                string        `json:"name"`
+	Currency            string        `json:"currency"`
+	ApprovalLimit       int64         `json:"approval_limit"`
+	AutoPostConfidence  float64       `json:"auto_post_confidence"`
+	CreatedAt           string        `json:"created_at,omitempty"`
+	OnboardingCompleted bool          `json:"onboarding_completed,omitempty"`
+	CashAccounts        []CashAccount `json:"cash_accounts,omitempty"`
 }
 
 // Document is a file that entered the AI Box.
@@ -216,6 +229,7 @@ type Overview struct {
 	Reversed         int          `json:"reversed"`
 	PendingCount     int          `json:"pending_count"`
 	UnprocessedItems int          `json:"unprocessed_items"`
+	NeedsOnboarding  bool         `json:"needs_onboarding"`
 }
 
 // SeedSummary describes what SeedDemo produced.

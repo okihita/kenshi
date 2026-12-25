@@ -368,11 +368,13 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
       },
     ],
     endpoints: [
+      { method: "POST", path: "/api/onboarding/setup" },
       { method: "GET", path: "/api/company" },
       { method: "PATCH", path: "/api/company" },
       { method: "GET", path: "/api/accounts" },
     ],
     ui: [
+      { href: "/onboarding", label: "Onboarding", detail: "Wizard 2 langkah · identitas usaha & saldo awal kas/bank" },
       { href: "/settings", label: "Pengaturan", detail: "Aturan persetujuan · Bagan akun · Profil bisnis" },
       { href: "/review", label: "Persetujuan", detail: "gerbang memakai batas & ambang yang sama" },
     ],

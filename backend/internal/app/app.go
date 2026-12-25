@@ -157,15 +157,17 @@ func rollback(tx *sql.Tx) {
 // Company & settings
 // ---------------------------------------------------------------------------
 
-const companyCols = `name, currency, approval_limit, auto_post_confidence, created_at`
+const companyCols = `name, currency, approval_limit, auto_post_confidence, created_at, onboarding_completed`
 
 func scanCompany(sc interface{ Scan(...any) error }) (Company, error) {
 	var c Company
-	err := sc.Scan(&c.Name, &c.Currency, &c.ApprovalLimit, &c.AutoPostConfidence, &c.CreatedAt)
+	var done int
+	err := sc.Scan(&c.Name, &c.Currency, &c.ApprovalLimit, &c.AutoPostConfidence, &c.CreatedAt, &done)
+	c.OnboardingCompleted = done != 0
 	return c, err
 }
 
-// GetCompany returns the single company profile and its settings.
+// GetCompany returns the single company profile, settings, and registered cash/bank accounts.
 func (a *App) GetCompany(ctx context.Context) (Company, error) {
 	c, err := scanCompany(a.db.QueryRowContext(ctx, `SELECT `+companyCols+` FROM company WHERE id = 1`))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -174,6 +176,11 @@ func (a *App) GetCompany(ctx context.Context) (Company, error) {
 	if err != nil {
 		return Company{}, err
 	}
+	accs, err := a.listCashAccounts(ctx, a.db)
+	if err != nil {
+		return Company{}, err
+	}
+	c.CashAccounts = accs
 	return c, nil
 }
 
