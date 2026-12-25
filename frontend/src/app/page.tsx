@@ -170,11 +170,6 @@ export default function DashboardPage() {
         </div>
       ) : null}
 
-      {/* Compliance strip — hidden on blank/uninitialized workspaces where nothing exists to close */}
-      {complianceApi.data && !data.needs_onboarding && (data.documents > 0 || data.journals > 0) ? (
-        <ComplianceStrip data={complianceApi.data} />
-      ) : null}
-
       <GuideSummaryCard />
 
       <div className="@container grid grid-cols-12 gap-4">
@@ -337,6 +332,14 @@ export default function DashboardPage() {
             </span>
           </div>
         </Card>
+
+        {/* Quiet period/compliance strip — below hero KPIs, hidden on opening-balance-only or closed periods */}
+        {complianceApi.data &&
+        !data.needs_onboarding &&
+        complianceApi.data.period.status !== "closed" &&
+        (data.documents > 0 || data.journals > 1 || complianceApi.data.status.checks_fail > 0) ? (
+          <ComplianceStrip data={complianceApi.data} className="col-span-12" />
+        ) : null}
 
         {/* Chart */}
         <Card className="col-span-12 p-5 sm:p-6 xl:col-span-7">
@@ -589,68 +592,78 @@ export default function DashboardPage() {
   );
 }
 
-function ComplianceStrip({ data }: { data: ComplianceOverview }) {
-  const closed = data.period.status === "closed";
-  const blockers = data.status.blockers;
-  const pendingNotes = data.status.disclosures_pending;
-  const warnings = data.status.warnings;
-  const attention = !closed && blockers > 0;
-  const clean = closed || blockers === 0;
+function ComplianceStrip({ data, className }: { data: ComplianceOverview; className?: string }) {
+  const { checks_fail: checksFail, checks_pass: checksPass, checks_total: checksTotal, blockers, disclosures_pending: pendingNotes } = data.status;
+  const hasFailure = checksFail > 0;
   const frameworkShort = data.framework === "SAK_EP" ? "SAK EP" : "SAK EMKM";
 
-  const statusLine = closed
-    ? `Periode ${data.period.label} ditutup`
-    : blockers > 0
-      ? `Periode ${data.period.label} belum siap ditutup`
-      : `Periode ${data.period.label} siap ditutup`;
-
-  const detailLine = closed
-    ? `Laporan final · ${data.framework_label} · tidak ada hambatan`
-    : blockers > 0
+  const summaryParts = hasFailure
+    ? [
+        `Periode ${data.period.label}`,
+        `${checksFail} pemeriksaan gagal`,
+        `${checksPass}/${checksTotal} cek lulus`,
+      ]
+    : pendingNotes > 0
       ? [
-          pendingNotes > 0 ? `${pendingNotes} catatan perlu dikonfirmasi` : `${blockers} hambatan`,
-          `${data.status.checks_pass}/${data.status.checks_total} pemeriksaan lulus`,
-          warnings > 0 ? `${warnings} peringatan` : null,
+          `${data.period.label} terbuka`,
+          `${pendingNotes} catatan menunggu`,
+          `${checksPass}/${checksTotal} cek lulus`,
         ]
-          .filter(Boolean)
-          .join(" · ")
-      : `Semua catatan terkonfirmasi · ${data.status.checks_pass}/${data.status.checks_total} pemeriksaan lulus`;
+      : blockers > 0
+        ? [
+            `${data.period.label} terbuka`,
+            `${blockers} hambatan`,
+            `${checksPass}/${checksTotal} cek lulus`,
+          ]
+        : [`${data.period.label} siap ditutup`, `${checksPass}/${checksTotal} cek lulus`];
 
   return (
     <section
       aria-label={`Status kepatuhan ${data.framework_label}`}
-      className="mb-4 flex flex-col gap-3 rounded-lg border border-line bg-card px-4 py-3 shadow-[0_1px_2px_rgba(13,33,55,0.04)] sm:flex-row sm:items-center sm:justify-between"
+      className={cx(
+        "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border px-4 py-2.5 text-[12px]",
+        hasFailure
+          ? "border-rust-line bg-rust-soft text-rust-ink"
+          : "border-line bg-card text-ink-soft",
+        className,
+      )}
     >
-      <div className="flex min-w-0 items-start gap-3">
-        <span className="flex h-9 shrink-0 items-center justify-center rounded-lg border border-forest/20 bg-forest px-2 font-mono text-[10px] font-semibold leading-none text-lime">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+        <span
+          className={cx(
+            "shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none",
+            hasFailure
+              ? "border-rust-line bg-card text-rust-ink"
+              : "border-line bg-paper text-ink-soft",
+          )}
+        >
           {frameworkShort}
         </span>
-        <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] leading-snug text-ink">
-            <span
-              className={cx(
-                "h-1.5 w-1.5 shrink-0 rounded-full",
-                closed ? "bg-forest" : attention ? "bg-amber" : clean ? "bg-mint-ink" : "bg-amber",
-              )}
-              aria-hidden="true"
-            />
-            <span className="font-semibold">{statusLine}</span>
-          </p>
-          <p className="mt-0.5 text-[11.5px] leading-snug text-muted">{detailLine}</p>
-        </div>
+        <span
+          className={cx(
+            "h-1.5 w-1.5 shrink-0 rounded-full",
+            hasFailure ? "bg-rust" : pendingNotes > 0 || blockers > 0 ? "bg-amber" : "bg-mint-ink",
+          )}
+          aria-hidden="true"
+        />
+        <p className="min-w-0 leading-snug">
+          <span className={cx("font-medium", hasFailure ? "text-rust-ink" : "text-ink")}>{summaryParts[0]}</span>
+          <span className={hasFailure ? "text-rust-ink/85" : "text-muted"}>
+            {" · "}
+            {summaryParts.slice(1).join(" · ")}
+          </span>
+        </p>
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-2 self-start sm:self-auto">
-        <Link href="/laporan" className={buttonStyles(closed ? "primary" : "secondary", "sm")}>
-          <Icon name="file-text" className="h-3.5 w-3.5" />
-          Lihat laporan
-        </Link>
-        {!closed ? (
-          <Link href="/kepatuhan" className={buttonStyles("primary", "sm")}>
-            <Icon name="shield" className="h-3.5 w-3.5" />
-            Tinjau kepatuhan
-          </Link>
-        ) : null}
-      </div>
+      <Link
+        href="/kepatuhan"
+        className={cx(
+          "inline-flex shrink-0 items-center gap-1 text-[12px] font-medium hover:underline",
+          hasFailure ? "text-rust-ink" : "text-forest",
+        )}
+      >
+        Tinjau
+        <Icon name="arrow-right" className="h-3.5 w-3.5" />
+      </Link>
     </section>
   );
 }
