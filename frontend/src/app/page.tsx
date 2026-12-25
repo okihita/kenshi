@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
@@ -10,6 +10,7 @@ import {
   ErrorBox,
   PageHeader,
   SectionTitle,
+  Segmented,
   Skeleton,
   buttonStyles,
   cx,
@@ -39,6 +40,7 @@ export default function DashboardPage() {
   const complianceApi = useApi<ComplianceOverview>("/api/compliance/overview");
   const today = useTodayLabel();
   const monthFromClock = useJakartaMonth();
+  const [chartView, setChartView] = useState<"all" | "month">("all");
 
   useEffect(() => {
     if (!data?.needs_onboarding) return;
@@ -348,37 +350,73 @@ export default function DashboardPage() {
             <div>
               <SectionTitle>Penjualan vs biaya</SectionTitle>
               <p className="mt-1 text-[12px] text-muted">
-                {months.length} bulan terakhir{hasOpenMonth ? " (termasuk bulan berjalan)" : ""} · arahkan kursor
-                atau ketuk batang untuk rincian
+                {chartView === "month"
+                  ? months.length > 0
+                    ? `Ringkasan ${months[months.length - 1].label} · perbandingan penjualan dan beban`
+                    : "Belum ada transaksi diposting bulan ini"
+                  : `${months.length} bulan terakhir${hasOpenMonth ? " (termasuk bulan berjalan)" : ""} · arahkan kursor atau ketuk batang untuk rincian`}
               </p>
             </div>
-            <div className="flex items-center gap-4 text-[11.5px] text-muted">
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-[2px] bg-mint-ink" /> Penjualan
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-[2px] bg-clay" /> HPP + operasional
-              </span>
-            </div>
+            <Segmented<"month" | "all">
+              value={chartView}
+              onChange={setChartView}
+              options={[
+                { value: "month", label: "Bulan ini" },
+                { value: "all", label: "Semua bulan" },
+              ]}
+            />
           </div>
-          <div className="mt-4">
-            <MonthlyBarsChart data={months} height={274} />
-          </div>
-          {latest ? (
-            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line pt-3 text-[12px] text-muted">
-              <span>
-                Laba bersih {latest.label}:{" "}
-                <span className="font-medium text-ink">{formatIDR(latest.net_profit)}</span>
-              </span>
-              <span>
-                Margin bersih <span className="font-medium text-ink">{formatPct(latest.net_margin)}</span>
-              </span>
-              <span className="ml-auto inline-flex items-center gap-1 font-medium text-forest">
-                {months.length} bulan terposting
-                <Icon name="check" className="h-3.5 w-3.5" />
-              </span>
+          {chartView === "all" ? (
+            <>
+              <div className="mt-3 flex items-center gap-4 text-[11.5px] text-muted">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-[2px] bg-mint-ink" /> Penjualan
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-[2px] bg-clay" /> HPP + operasional
+                </span>
+              </div>
+              <div className="mt-3">
+                <MonthlyBarsChart data={months} height={260} />
+              </div>
+            </>
+          ) : (
+            <div className="mt-4">
+              <CurrentMonthBars datum={months[months.length - 1]} />
             </div>
-          ) : null}
+          )}
+          {(() => {
+            const summaryMonth = chartView === "month" ? months[months.length - 1] : latest;
+            if (!summaryMonth) return null;
+            return (
+              <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line pt-3 text-[12px] text-muted">
+                <span>
+                  Laba bersih {summaryMonth.label}:{" "}
+                  <span
+                    className={cx(
+                      "tnum font-medium",
+                      summaryMonth.net_profit >= 0 ? "text-ink" : "text-rust-ink",
+                    )}
+                  >
+                    {formatIDR(summaryMonth.net_profit)}
+                  </span>
+                </span>
+                <span>
+                  Margin bersih <span className="tnum font-medium text-ink">{formatPct(summaryMonth.net_margin)}</span>
+                </span>
+                {chartView === "all" ? (
+                  <span className="ml-auto inline-flex items-center gap-1 font-medium text-forest">
+                    {months.length} bulan terposting
+                    <Icon name="check" className="h-3.5 w-3.5" />
+                  </span>
+                ) : (
+                  <span className="ml-auto text-[11.5px] text-muted">
+                    {hasOpenMonth ? "Termasuk bulan berjalan" : "Periode tertutup"}
+                  </span>
+                )}
+              </div>
+            );
+          })()}
         </Card>
 
         {/* Compact P&L */}
@@ -668,6 +706,52 @@ function ComplianceStrip({ data, className }: { data: ComplianceOverview; classN
         <Icon name="arrow-right" className="h-3.5 w-3.5" />
       </Link>
     </section>
+  );
+}
+
+function CurrentMonthBars({ datum }: { datum?: Overview["months"][number] }) {
+  if (!datum) {
+    return (
+      <div className="flex h-[260px] items-center justify-center rounded-2xl border border-dashed border-line-strong text-sm text-muted">
+        Belum ada bulan yang diposting.
+      </div>
+    );
+  }
+  const totalCost = datum.cogs + datum.opex;
+  const maxVal = Math.max(datum.revenue, totalCost, datum.cogs, datum.opex, 1);
+  const rows = [
+    { label: "Penjualan", value: datum.revenue, bar: "bg-mint-ink", tone: "text-mint-ink" },
+    { label: "HPP", value: datum.cogs, bar: "bg-clay", tone: "text-clay-ink" },
+    { label: "Operasional", value: datum.opex, bar: "bg-clay/70", tone: "text-clay-ink" },
+  ];
+  const pct = (v: number) => (v > 0 ? Math.max(2, (v / maxVal) * 100) : 0);
+
+  return (
+    <div className="flex h-[260px] flex-col justify-between py-2">
+      <div className="space-y-4">
+        {rows.map((row) => (
+          <div key={row.label}>
+            <div className="flex items-baseline justify-between gap-3 text-[12.5px]">
+              <span className="font-medium text-ink-soft">{row.label}</span>
+              <span className={cx("tnum font-semibold", row.value > 0 ? row.tone : "text-muted")}>
+                {formatIDR(row.value)}
+              </span>
+            </div>
+            <div className="mt-1.5 h-4 w-full overflow-hidden rounded-[4px] bg-paper">
+              <div
+                className={cx("h-full rounded-[4px]", row.bar)}
+                style={{ width: `${pct(row.value)}%` }}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-paper px-3.5 py-2.5 text-[12.5px]">
+        <span className="text-ink-soft">Total biaya (HPP + operasional)</span>
+        <span className="tnum font-semibold text-clay-ink">{formatIDR(totalCost)}</span>
+      </div>
+    </div>
   );
 }
 
