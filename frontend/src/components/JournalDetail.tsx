@@ -89,37 +89,62 @@ function SourceCard({
   index: number;
   onInspect: (s: JournalSource) => void;
 }) {
+  const [imgFailed, setImgFailed] = useState(false);
   const format = artifactFormatLabel(source.artifact_mime, source.filename);
   const hasBinary = Boolean(source.artifact_url);
+  const isImage = Boolean(hasBinary && source.artifact_mime?.startsWith("image/") && !imgFailed);
+
   return (
-    <div className="rounded-lg border border-line bg-paper/40 px-3.5 py-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] bg-forest font-mono text-[10px] font-semibold text-white">
-          {index + 1}
-        </span>
-        <span className="rounded border border-line-strong bg-card px-1.5 py-0.5 font-mono text-[10px] font-semibold text-forest">
-          {format}
-        </span>
-        <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] font-medium text-ink-soft">
-          {source.filename ?? source.document_id}
-        </span>
-        {source.artifact_sha256 ? (
-          <span className="hidden font-mono text-[10px] text-muted sm:inline">
-            #{shortHash(source.artifact_sha256)}
+    <div className="flex gap-3 rounded-lg border border-line bg-paper/40 p-3">
+      <button
+        type="button"
+        onClick={() => onInspect(source)}
+        aria-label={`Lihat bukti ${source.filename ?? source.document_id}`}
+        className="group relative flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-md border border-line bg-card transition-colors hover:border-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35"
+      >
+        {isImage ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={source.artifact_url}
+            alt={source.filename ?? source.document_id}
+            loading="lazy"
+            onError={() => setImgFailed(true)}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <span className="flex flex-col items-center justify-center gap-0.5 text-forest">
+            <Icon name="file-text" className="h-4 w-4 text-muted transition-colors group-hover:text-forest" />
+            <span className="font-mono text-[9.5px] font-semibold leading-none">{format}</span>
           </span>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => onInspect(source)}
-          className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-forest/25 bg-card px-2.5 text-[11.5px] font-semibold text-forest shadow-[0_1px_1px_rgba(13,33,55,0.04)] transition-colors hover:border-forest hover:bg-forest hover:text-white active:translate-y-px"
-        >
-          <Icon name="file-text" className="h-3 w-3" />
-          {hasBinary ? "Lihat dokumen asli" : "Bandingkan"}
-        </button>
+        )}
+      </button>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] bg-forest font-mono text-[10px] font-semibold text-white">
+            {index + 1}
+          </span>
+          <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] font-medium text-ink-soft">
+            {source.filename ?? source.document_id}
+          </span>
+          {source.artifact_sha256 ? (
+            <span className="hidden font-mono text-[10px] text-muted sm:inline">
+              #{shortHash(source.artifact_sha256)}
+            </span>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => onInspect(source)}
+            className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-forest/25 bg-card px-2.5 text-[11.5px] font-semibold text-forest shadow-[0_1px_1px_rgba(13,33,55,0.04)] transition-colors hover:border-forest hover:bg-forest hover:text-white active:translate-y-px"
+          >
+            <Icon name="file-text" className="h-3 w-3" />
+            Lihat bukti
+          </button>
+        </div>
+        <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-[11.5px] leading-relaxed text-ink-soft">
+          {source.quote}
+        </pre>
       </div>
-      <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-[11.5px] leading-relaxed text-ink-soft">
-        {source.quote}
-      </pre>
     </div>
   );
 }

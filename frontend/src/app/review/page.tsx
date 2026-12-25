@@ -32,7 +32,6 @@ import ApprovalRulesForm from "@/components/ApprovalRulesForm";
 import HoldButton from "@/components/reactbits/HoldButton";
 import { JournalDrawer, JournalLines, JournalSources } from "@/components/JournalDetail";
 import { CashAmount } from "@/components/CashAmount";
-import { ArtifactViewerModal } from "@/components/ArtifactViewerModal";
 import { notifyDataChanged, useApi } from "@/lib/hooks";
 import { formatDate, formatDateTime, formatIDR, timeLeft } from "@/lib/format";
 import { sendJSON, uploadJournalEvidence } from "@/lib/api";
@@ -572,8 +571,6 @@ function DraftCard({
           ? "Keyakinan di bawah ambang otomatis — agen tidak mau menebak."
           : "Draf ini sengaja menunggu keputusan Anda.";
 
-  const [compareOpen, setCompareOpen] = useState(false);
-
   const onCardKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || disabled || approving) return;
     const target = e.target as HTMLElement | null;
@@ -776,16 +773,6 @@ function DraftCard({
           <p className="mt-3 text-[11.5px] leading-relaxed text-muted">{why}</p>
 
           <div className="mt-auto space-y-2 pt-5">
-            {sources.length > 0 ? (
-              <Button
-                variant="secondary"
-                className="w-full justify-center"
-                onClick={() => setCompareOpen(true)}
-              >
-                <Icon name="file-text" className="h-3.5 w-3.5" />
-                Bandingkan dokumen
-              </Button>
-            ) : null}
             <Button
               onClick={() => onApprove(false)}
               loading={approving}
@@ -820,14 +807,6 @@ function DraftCard({
           </div>
         </aside>
       </div>
-      <ArtifactViewerModal
-        open={compareOpen && sources.length > 0}
-        source={sources[0] ?? null}
-        journal={journal}
-        onClose={() => setCompareOpen(false)}
-        onApprove={() => onApprove(false)}
-        onReject={onReject}
-      />
     </article>
   );
 }
