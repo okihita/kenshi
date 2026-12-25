@@ -182,7 +182,7 @@ export default function ReviewPage() {
     <div>
       <PageHeader
         title="Persetujuan"
-        description="Draf agen menunggu keputusan Anda. Tidak ada jurnal yang masuk buku besar tanpa persetujuan — dan setiap posting masih bisa dibatalkan dalam 24 jam lewat jurnal balik."
+        description="Setujui sebelum masuk buku besar. Bisa dibatalkan 24 jam lewat jurnal balik."
         actions={
           <Button variant="secondary" icon="shield" onClick={() => setRulesOpen(true)}>
             Aturan persetujuan
