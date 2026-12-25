@@ -152,12 +152,7 @@ export default function DashboardPage() {
             <Icon name="arrow-right" className="h-3.5 w-3.5" />
           </Link>
         </div>
-      ) : (
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-mint-line bg-mint px-4 py-2.5 text-[12.5px] text-mint-ink">
-          <Icon name="check-circle" className="h-4 w-4" />
-          Semua draf sudah diputuskan — antrean persetujuan bersih.
-        </div>
-      )}
+      ) : null}
 
       {/* Skipped onboarding escape hatch */}
       {data.needs_onboarding ? (
