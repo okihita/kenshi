@@ -10,18 +10,62 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"kenshi/internal/app"
 )
 
+type uploadLimiter struct {
+	mu      sync.Mutex
+	buckets map[string][]time.Time
+}
+
+func newUploadLimiter() *uploadLimiter {
+	return &uploadLimiter{buckets: make(map[string][]time.Time)}
+}
+
+func (l *uploadLimiter) allow(ip string, limit int, window time.Duration) (bool, int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	cutoff := now.Add(-window)
+	hits := l.buckets[ip]
+	kept := hits[:0]
+	for _, t := range hits {
+		if t.After(cutoff) {
+			kept = append(kept, t)
+		}
+	}
+	if len(kept) >= limit {
+		l.buckets[ip] = kept
+		wait := int(kept[0].Add(window).Sub(now).Seconds()) + 1
+		if wait < 1 {
+			wait = 1
+		}
+		return false, wait
+	}
+	l.buckets[ip] = append(kept, now)
+	return true, 0
+}
+
+func clientIP(r *http.Request) string {
+	if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
+		if first := strings.TrimSpace(strings.Split(fwd, ",")[0]); first != "" {
+			return first
+		}
+	}
+	return r.RemoteAddr
+}
+
 type api struct {
-	app *app.App
+	app           *app.App
+	uploadLimiter *uploadLimiter
 }
 
 // New builds the HTTP handler with all routes and middleware.
 func New(a *app.App) http.Handler {
-	h := &api{app: a}
+	h := &api{app: a, uploadLimiter: newUploadLimiter()}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /api/health", h.health)
@@ -180,6 +224,11 @@ func (h *api) health(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *api) uploadArtifact(w http.ResponseWriter, r *http.Request) {
+	if ok, retrySec := h.uploadLimiter.allow(clientIP(r), 10, time.Minute); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(retrySec))
+		writeError(w, http.StatusTooManyRequests, "terlalu banyak unggahan file; coba lagi sebentar")
+		return
+	}
 	docID := r.PathValue("id")
 	if err := r.ParseMultipartForm(app.MaxArtifactBytes + (1 << 20)); err != nil {
 		badRequest(w, fmt.Errorf("gagal membaca unggahan artefak: %v", err))
@@ -227,6 +276,10 @@ func (h *api) downloadArtifact(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", art.Mime)
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, safeName))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+	if art.Mime != "application/pdf" {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	}
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	if art.SHA256 != "" {
 		w.Header().Set("ETag", `"`+art.SHA256+`"`)

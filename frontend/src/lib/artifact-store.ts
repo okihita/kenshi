@@ -103,3 +103,18 @@ export async function getLocalArtifact(docId: string): Promise<Blob | null> {
     }
   });
 }
+
+export async function clearLocalArtifacts(): Promise<void> {
+  const db = await openDB();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      tx.objectStore(STORE_NAME).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}

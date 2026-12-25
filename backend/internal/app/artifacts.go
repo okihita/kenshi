@@ -197,6 +197,24 @@ func getGCSObject(ctx context.Context, bucket, objectName string) ([]byte, error
 	return io.ReadAll(io.LimitReader(resp.Body, MaxArtifactBytes+1))
 }
 
+func validateMagicBytes(mime string, data []byte) bool {
+	switch mime {
+	case "application/pdf":
+		return bytes.HasPrefix(data, []byte("%PDF-"))
+	case "image/jpeg":
+		return len(data) >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF
+	case "image/png":
+		return bytes.HasPrefix(data, []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A})
+	case "image/webp":
+		return len(data) >= 12 && string(data[0:4]) == "RIFF" && string(data[8:12]) == "WEBP"
+	case "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+		"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+		return len(data) >= 4 && data[0] == 'P' && data[1] == 'K' && data[2] == 0x03 && data[3] == 0x04
+	default:
+		return false
+	}
+}
+
 func objectNameFor(docID, mime string) string {
 	ext := allowedArtifactMimes[mime]
 	return "artifacts/" + docID + ext
@@ -215,6 +233,9 @@ func (a *App) SaveArtifact(ctx context.Context, docID, filename, rawMime string,
 	mime := normalizeMime(rawMime, filename)
 	if !AllowedArtifactMime(mime) {
 		return Document{}, fmt.Errorf("%w: format file tidak didukung untuk pratinjau", ErrInvalid)
+	}
+	if !validateMagicBytes(mime, data) {
+		return Document{}, fmt.Errorf("%w: isi file tidak cocok dengan format %s", ErrInvalid, mime)
 	}
 	// Verify document exists before persisting bytes.
 	var doc Document

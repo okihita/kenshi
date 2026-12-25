@@ -405,7 +405,7 @@ schema from `internal/testdb` and drops it on cleanup, so tests never share rows
   (`10 MB × 3`), `init` for web, graceful stop windows; healthchecks for both services. API is published only on
   `127.0.0.1:${KENSHI_API_PORT:-8080}` while web is public `:3000`; change the web port with `KENSHI_WEB_PORT`.
 - **Code map:** `/cara-kerja` renders the curated backend→UI map from `frontend/src/lib/code-map.ts`; node tests
-  verify all 36 Go routes (and 2 optional Next routes), function symbols/files and App Router pages. Update the map
+  verify all 38 Go routes (and 2 optional Next routes), function symbols/files and App Router pages. Update the map
   when adding a route; the test fails on drift.
 - **Still demo-grade:** no authentication/roles, permissive CORS on the API (single-tenant demo), no TLS
   termination, and the demo credentials are fixed. Put auth, tenant isolation and a managed database/proxy in

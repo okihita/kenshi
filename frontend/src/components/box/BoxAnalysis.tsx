@@ -1,8 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
 import CountStat from "@/components/reactbits/CountStat";
+import { ArtifactViewerModal } from "@/components/ArtifactViewerModal";
+import { artifactFormatLabel } from "@/lib/artifact-store";
 import {
   Badge,
   Button,
@@ -48,8 +51,19 @@ export function BoxAnalysis({
   onOpenAllRows: () => void;
   fillHeight?: boolean;
 }) {
+  const [viewerOpen, setViewerOpen] = useState(false);
   const tab: AnalysisTab = runResult && activeTab === "result" ? "result" : "doc";
   const preview = previewRows(docItems);
+  const previewSource = selectedDoc
+    ? {
+        document_id: selectedDoc.id,
+        filename: selectedDoc.filename,
+        quote: docItems.map((i) => i.raw).join("\n\n").slice(0, 1200) || "(belum ada teks ekstraksi)",
+        artifact_url: selectedDoc.artifact_url,
+        artifact_mime: selectedDoc.artifact_mime,
+        artifact_sha256: selectedDoc.artifact_sha256,
+      }
+    : null;
 
   return (
     <aside data-slot="box-analysis" className={cx("min-w-0", fillHeight && "h-full")}>
@@ -237,24 +251,40 @@ export function BoxAnalysis({
                   {preview.hidden > 0 ? (
                     <p className="mt-2 text-[11px] text-muted">+ {preview.hidden} baris lainnya</p>
                   ) : null}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={onOpenDocRows}
-                    className={cx(
-                      "w-full text-[11.5px] text-muted hover:bg-paper hover:text-forest",
-                      fillHeight ? "mt-auto" : "mt-3",
-                    )}
-                  >
-                    Lihat semua baris
-                  </Button>
+                  <div className={cx("flex flex-col gap-1.5", fillHeight ? "mt-auto" : "mt-3")}>
+                    {selectedDoc.artifact_url ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setViewerOpen(true)}
+                        className="w-full justify-center text-[11.5px]"
+                      >
+                        <Icon name="file-text" className="h-3.5 w-3.5" />
+                        Lihat dokumen asli ({artifactFormatLabel(selectedDoc.artifact_mime, selectedDoc.filename)})
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={onOpenDocRows}
+                      className="w-full text-[11.5px] text-muted hover:bg-paper hover:text-forest"
+                    >
+                      Lihat semua baris
+                    </Button>
+                  </div>
                 </>
               )}
             </div>
           </div>
         )}
       </Card>
+      <ArtifactViewerModal
+        open={viewerOpen && previewSource !== null}
+        source={previewSource}
+        onClose={() => setViewerOpen(false)}
+      />
     </aside>
   );
 }

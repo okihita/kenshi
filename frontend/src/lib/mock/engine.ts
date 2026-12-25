@@ -119,6 +119,32 @@ export function resetMockState(): void {
   save();
 }
 
+/** Attach binary artifact metadata onto a mock document so /review and /box stay in sync. */
+export function attachMockArtifact(
+  docId: string,
+  artifactUrl: string,
+  artifactMime: string,
+  artifactSha256: string,
+): Document | null {
+  const s = load();
+  const doc = s.documents.find((d) => d.id === docId);
+  if (!doc) return null;
+  doc.artifact_url = artifactUrl;
+  doc.artifact_mime = artifactMime;
+  doc.artifact_sha256 = artifactSha256;
+  for (const j of s.journals) {
+    for (const src of j.sources) {
+      if (src.document_id === docId) {
+        src.artifact_url = artifactUrl;
+        src.artifact_mime = artifactMime;
+        src.artifact_sha256 = artifactSha256;
+      }
+    }
+  }
+  save();
+  return { ...doc };
+}
+
 function pushAudit(
   s: SeedState,
   at: string,
@@ -845,8 +871,19 @@ async function runAgent(): Promise<RunResult> {
     s.seq.journal += 1;
     const id = `JR-${pad4(s.seq.journal)}`;
     const amount = p.draft.lines.reduce((sum, l) => sum + l.debit, 0);
-    const sources = [{ document_id: p.item.document_id, filename: p.item.filename, quote: truncate(p.item.raw, 400) }];
-    if (p.extra) sources.push({ document_id: p.extra.document_id, filename: p.extra.filename, quote: truncate(p.extra.raw, 400) });
+    const mkSrc = (it: SourceItem) => {
+      const doc = s.documents.find((d) => d.id === it.document_id);
+      return {
+        document_id: it.document_id,
+        filename: it.filename,
+        quote: truncate(it.raw, 400),
+        ...(doc?.artifact_url ? { artifact_url: doc.artifact_url } : {}),
+        ...(doc?.artifact_mime ? { artifact_mime: doc.artifact_mime } : {}),
+        ...(doc?.artifact_sha256 ? { artifact_sha256: doc.artifact_sha256 } : {}),
+      };
+    };
+    const sources = [mkSrc(p.item)];
+    if (p.extra) sources.push(mkSrc(p.extra));
     const j: Journal = {
       id,
       seq: s.seq.journal,

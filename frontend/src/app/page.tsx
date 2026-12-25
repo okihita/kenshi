@@ -113,9 +113,9 @@ export default function DashboardPage() {
 
       <GuideSummaryCard />
 
-      <div className="grid grid-cols-12 gap-4">
+      <div className="@container grid grid-cols-12 gap-4">
         {/* Account card */}
-        <section className="relative col-span-12 overflow-hidden rounded-lg border border-white/10 bg-forest-deep p-5 text-paper shadow-[0_1px_2px_rgba(8,28,47,0.25)] sm:p-6 xl:col-span-5">
+        <section className="relative col-span-12 overflow-hidden rounded-lg border border-white/10 bg-forest-deep p-5 text-paper shadow-[0_1px_2px_rgba(8,28,47,0.25)] sm:p-6 @[960px]:col-span-5">
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-[11px] font-medium text-white/55">Rekening operasional</p>
@@ -132,7 +132,7 @@ export default function DashboardPage() {
 
           <div className="mt-5">
             <p className="text-[11px] text-white/55">Saldo kas &amp; bank</p>
-            <p className="tnum mt-1.5 text-[36px] font-semibold leading-none tracking-[-0.02em] sm:text-[40px]">
+            <p className="tnum mt-1.5 text-[clamp(26px,3.2vw,38px)] font-semibold leading-none tracking-[-0.02em]">
               <CountMoney key={metrics.bank_balance + metrics.cash_balance} value={metrics.bank_balance + metrics.cash_balance} />
             </p>
             <p className="tnum mt-2 font-mono text-[11px] text-white/55">
@@ -160,7 +160,7 @@ export default function DashboardPage() {
         </section>
 
         {/* Period summary */}
-        <Card className="col-span-12 overflow-hidden p-0 xl:col-span-7">
+        <Card className="@container col-span-12 overflow-hidden p-0 @[960px]:col-span-7">
           <div className="flex flex-wrap items-start justify-between gap-3 px-5 pb-4 pt-5">
             <div>
               <SectionTitle>Ringkasan {latest?.label ?? "periode"}</SectionTitle>
@@ -177,10 +177,10 @@ export default function DashboardPage() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 gap-px border-y border-line bg-line sm:grid-cols-4">
-            <div className="bg-card px-4 py-4">
+          <div className="grid grid-cols-2 gap-px border-y border-line bg-line @[620px]:grid-cols-4">
+            <div className="min-w-0 bg-card px-4 py-4">
               <p className="text-[11px] font-medium text-muted">Penjualan</p>
-              <p className="tnum mt-2 text-[20px] font-semibold leading-none tracking-[-0.01em] text-ink">
+              <p className="tnum mt-2 text-[clamp(15px,1.7vw,20px)] font-semibold leading-none tracking-[-0.01em] text-ink">
                 <CountMoney key={metrics.revenue_latest} value={metrics.revenue_latest} />
               </p>
               <p className="mt-2 flex items-center gap-1 text-[11.5px] text-muted">
@@ -195,9 +195,9 @@ export default function DashboardPage() {
               </p>
             </div>
 
-            <div className="bg-card px-4 py-4">
+            <div className="min-w-0 bg-card px-4 py-4">
               <p className="text-[11px] font-medium text-muted">HPP</p>
-              <p className="tnum mt-2 text-[20px] font-semibold leading-none tracking-[-0.01em] text-ink">
+              <p className="tnum mt-2 text-[clamp(15px,1.7vw,20px)] font-semibold leading-none tracking-[-0.01em] text-ink">
                 <CountMoney key={latest?.cogs ?? 0} value={latest?.cogs ?? 0} />
               </p>
               <p className="mt-2 flex items-center gap-1 text-[11.5px] text-muted">
@@ -212,9 +212,9 @@ export default function DashboardPage() {
               </p>
             </div>
 
-            <div className="bg-card px-4 py-4">
+            <div className="min-w-0 bg-card px-4 py-4">
               <p className="text-[11px] font-medium text-muted">Laba bersih</p>
-              <p className="tnum mt-2 text-[20px] font-semibold leading-none tracking-[-0.01em] text-forest">
+              <p className="tnum mt-2 text-[clamp(15px,1.7vw,20px)] font-semibold leading-none tracking-[-0.01em] text-forest">
                 <CountMoney key={latest?.net_profit ?? 0} value={latest?.net_profit ?? 0} />
               </p>
               <p className="mt-2 flex items-center gap-1 text-[11.5px] text-muted">
@@ -229,9 +229,9 @@ export default function DashboardPage() {
               </p>
             </div>
 
-            <div className="bg-card px-4 py-4">
+            <div className="min-w-0 bg-card px-4 py-4">
               <p className="text-[11px] font-medium text-muted">Margin kotor</p>
-              <p className="tnum mt-2 text-[20px] font-semibold leading-none tracking-[-0.01em] text-ink">
+              <p className="tnum mt-2 text-[clamp(15px,1.7vw,20px)] font-semibold leading-none tracking-[-0.01em] text-ink">
                 {formatPct(metrics.gross_margin_latest)}
               </p>
               <p className="mt-2 flex items-center gap-1 text-[11.5px] text-muted">

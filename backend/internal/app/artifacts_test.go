@@ -21,12 +21,21 @@ func TestArtifactsSaveLoadAndRejectUnsafeMime(t *testing.T) {
 		t.Fatalf("ingest: %v", err)
 	}
 
-	// Reject SVG/HTML (XSS risk).
+	// Reject SVG/HTML (XSS risk) and spoofed Content-Type headers (magic bytes mismatch).
 	if _, err := a.SaveArtifact(ctx, res.Document.ID, "evil.svg", "image/svg+xml", []byte("<svg onload=alert(1)>")); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("expected ErrInvalid for svg, got %v", err)
 	}
 	if _, err := a.SaveArtifact(ctx, res.Document.ID, "evil.html", "text/html", []byte("<script>alert(1)</script>")); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("expected ErrInvalid for html, got %v", err)
+	}
+	if _, err := a.SaveArtifact(ctx, res.Document.ID, "spoof.pdf", "application/pdf", []byte("<html><script>alert(1)</script></html>")); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("expected ErrInvalid for spoofed HTML claiming application/pdf, got %v", err)
+	}
+	if !validateMagicBytes("image/jpeg", []byte{0xFF, 0xD8, 0xFF, 0xE0}) {
+		t.Fatal("expected valid JPEG magic bytes")
+	}
+	if !validateMagicBytes("application/vnd.openxmlformats-officedocument.wordprocessingml.document", []byte{'P', 'K', 0x03, 0x04, 0x14}) {
+		t.Fatal("expected valid DOCX/ZIP magic bytes")
 	}
 
 	pdfBytes := []byte("%PDF-1.4\n%kenshi-test\n")

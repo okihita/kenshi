@@ -1,9 +1,9 @@
 // API client + shared response types (mirrors backend/internal/app/types.go).
 // By default the app talks to the in-browser mock backend so the UI works with
 // zero setup. Set NEXT_PUBLIC_USE_API=1 to call the real Go API instead.
-import { mockGet, mockSend, resetMockState } from "./mock/engine";
+import { attachMockArtifact, mockGet, mockSend, resetMockState } from "./mock/engine";
 import { clearGuideStore } from "./guide";
-import { inferArtifactMime, putLocalArtifact, sha256Hex } from "./artifact-store";
+import { clearLocalArtifacts, inferArtifactMime, putLocalArtifact, sha256Hex } from "./artifact-store";
 
 export type Direction = "in" | "out";
 export type JournalStatus = "draft" | "posted" | "rejected" | "reversed";
@@ -557,6 +557,7 @@ export function isMockData(): boolean {
 export function resetDemoData(): void {
   resetMockState();
   clearGuideStore();
+  void clearLocalArtifacts();
 }
 
 export function getJSON<T>(path: string): Promise<T> {
@@ -589,16 +590,7 @@ export async function uploadDocumentArtifact(docId: string, file: File): Promise
   if (USE_MOCK_DATA) {
     await putLocalArtifact(docId, file);
     const sha = await sha256Hex(file);
-    return {
-      id: docId,
-      kind: "",
-      filename: file.name,
-      uploaded_at: new Date().toISOString(),
-      item_count: 0,
-      artifact_url: `indexeddb://${docId}`,
-      artifact_mime: mime,
-      artifact_sha256: sha,
-    };
+    return attachMockArtifact(docId, `indexeddb://${docId}`, mime, sha);
   }
   const form = new FormData();
   form.append("file", file);
