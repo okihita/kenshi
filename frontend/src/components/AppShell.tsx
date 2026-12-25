@@ -13,6 +13,7 @@ import { railVisibleForPath } from "@/lib/assistant";
 import { NAV_ITEMS, REPORTING_ITEMS, SETTINGS_ITEM, SYSTEM_ITEM, isActivePath } from "@/lib/nav";
 import type { ComplianceOverview, Overview } from "@/lib/api";
 import { isMockData } from "@/lib/api";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./shadcn/tooltip";
 
 const MOBILE_SHORT: Record<string, string> = {
   "/": "Ringkas",
@@ -159,14 +160,36 @@ function Shell({ children }: { children: ReactNode }) {
                 <p className="truncate text-[13px] font-semibold text-white">
                   {company?.name ?? "Kenshi"}
                 </p>
-                <p className="mt-1 flex items-center gap-1.5 text-[11px] text-white/60">
-                  <span className="h-1.5 w-1.5 rounded-full bg-lime" />
-                  {isMockData()
-                    ? "Mode demo · data fiktif"
-                    : company?.name === "CV Kopi Lereng Merbabu"
-                      ? "Mode API · data fiktif"
-                      : "Mode API"}
-                </p>
+                <div className="mt-1 flex items-center gap-1.5 text-[11px] text-white/60">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lime" />
+                  <span>
+                    {isMockData()
+                      ? "Mode demo · data fiktif"
+                      : company?.name === "CV Kopi Lereng Merbabu"
+                        ? "Mode API · data fiktif"
+                        : "Mode API"}
+                  </span>
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="Penjelasan mode aplikasi"
+                          className="inline-flex h-3.5 w-3.5 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/25 font-mono text-[9px] font-semibold leading-none text-white/60 transition-colors hover:border-white/50 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime/70"
+                        >
+                          ?
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent side="right" align="start">
+                        {isMockData()
+                          ? "Berjalan di browser dengan data fiktif (localStorage). Tidak terhubung ke server atau database."
+                          : company?.name === "CV Kopi Lereng Merbabu"
+                            ? "Terhubung ke Go API + PostgreSQL dengan data contoh fiktif untuk uji coba."
+                            : "Terhubung langsung ke Go API + PostgreSQL. Data disimpan di database server, bukan mock browser."}
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                </div>
               </div>
               <button
                 type="button"
