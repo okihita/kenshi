@@ -30,21 +30,26 @@ export function BoxHistory({
   return (
     <aside data-slot="box-history" className={cx("min-w-0", fillHeight && "absolute inset-0")}>
       <Card className={cx("flex flex-col overflow-hidden p-0", fillHeight && "h-full")}>
-        <div className="flex items-start justify-between gap-2 border-b border-line px-3.5 py-3.5">
-          <div className="min-w-0">
-            <h2 className="text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">Riwayat</h2>
-            <p className="mt-0.5 text-[11.5px] text-muted">
-              {documents.length} dokumen · terbaru dulu
-            </p>
+        <div className="border-b border-line px-3.5 py-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="min-w-0 truncate text-[15px] font-semibold leading-tight tracking-[-0.01em] text-ink">
+              Riwayat
+            </h2>
+            <button
+              type="button"
+              onClick={onOpenLibrary}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-md px-1 py-0.5 text-[11px] font-medium text-muted transition-colors hover:text-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35"
+            >
+              Semua dokumen
+              <Icon name="chevron-right" className="h-3 w-3" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onOpenLibrary}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-md px-1 py-0.5 text-[11px] font-medium text-muted transition-colors hover:text-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35"
+          <p
+            className="mt-0.5 truncate text-[11.5px] leading-snug text-muted"
+            title={`${documents.length} dokumen · terbaru dulu`}
           >
-            Semua dokumen
-            <Icon name="chevron-right" className="h-3 w-3" />
-          </button>
+            {documents.length} dokumen · terbaru dulu
+          </p>
         </div>
 
         {error ? (

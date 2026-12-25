@@ -276,8 +276,9 @@ shadcn's `InputGroup` send button (see §5).
   the right pane's `Tinjau N draf` is the only filled primary. **Riwayat** is a compact newest-first list
   (filename; `Kind · n baris · short date`); kind icons are neutral muted (no per-kind colour tiles), only the
   selected row carries the accent (cream `lime-soft/60` background, 2px forest rail, white icon tile,
-  `aria-current="true"`), and row chevrons stay opacity 0 until hover/focus (active row visible); header count
-  + quiet `Semua dokumen` text link; on wide layouts **all three cards** (Riwayat, Unggah & proses, Analisis &
+  `aria-current="true"`), and row chevrons stay opacity 0 until hover/focus (active row visible); header title
+  row pairs `Riwayat` with the quiet `Semua dokumen` text link, and the count subtitle (`N dokumen · terbaru
+  dulu`) sits on its own single-line truncated row so it never wraps when the rail narrows to 232px; on wide layouts **all three cards** (Riwayat, Unggah & proses, Analisis &
   hasil) stretch to one equal-height grid row of at least `calc(100dvh - workspace top - 16px)` — the row grows
   with the workbench if its content needs more height, and a `-32px` bottom margin turns main's `md:pb-12` into
   a 16px gap. Riwayat's list is `flex-1 min-h-0` scrolling internally and its resize handle spans the full rail;
