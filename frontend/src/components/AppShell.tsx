@@ -10,7 +10,7 @@ import { AssistantProvider, useAssistant } from "./AssistantProvider";
 import AssistantPanel from "./AssistantPanel";
 import { useApi } from "@/lib/hooks";
 import { railVisibleForPath } from "@/lib/assistant";
-import { NAV_ITEMS, REPORTING_ITEMS, SETTINGS_ITEM, SYSTEM_ITEM, isActivePath } from "@/lib/nav";
+import { HELP_ITEM, NAV_ITEMS, REPORTING_ITEMS, SETTINGS_ITEM, SYSTEM_ITEM, isActivePath } from "@/lib/nav";
 import type { ComplianceOverview, Overview } from "@/lib/api";
 import { isMockData } from "@/lib/api";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./shadcn/tooltip";
@@ -31,7 +31,7 @@ const MOBILE_PRIMARY_HREFS = ["/", "/box", "/review", "/laporan", "/kepatuhan"];
 const MORE_WORK_ITEMS: Array<{ href: string; label: string; icon: IconName }> = NAV_ITEMS.filter((item) =>
   ["/ledger", "/ask", "/audit"].includes(item.href),
 );
-const MORE_PATHS = [...MORE_WORK_ITEMS.map((i) => i.href), "/transisi", SYSTEM_ITEM.href, SETTINGS_ITEM.href];
+const MORE_PATHS = [...MORE_WORK_ITEMS.map((i) => i.href), "/transisi", HELP_ITEM.href, SYSTEM_ITEM.href, SETTINGS_ITEM.href];
 
 const SIDEBAR_STORAGE_KEY = "kenshi.sidebar.collapsed";
 
@@ -351,6 +351,27 @@ function Shell({ children }: { children: ReactNode }) {
             )}
           >
             <Link
+              href={HELP_ITEM.href}
+              title={sidebarCollapsed ? HELP_ITEM.label : undefined}
+              aria-current={isActivePath(pathname, HELP_ITEM.href) ? "page" : undefined}
+              className={cx(
+                "relative flex h-9 items-center rounded-lg text-[12.5px] transition-colors active:translate-y-px",
+                sidebarCollapsed ? "w-9 justify-center" : "gap-2.5 px-2.5",
+                isActivePath(pathname, HELP_ITEM.href)
+                  ? "bg-white/[0.09] text-white"
+                  : "text-white/55 hover:bg-white/[0.05] hover:text-white",
+              )}
+            >
+              <Icon
+                name={HELP_ITEM.icon}
+                className={cx(
+                  "h-4 w-4",
+                  isActivePath(pathname, HELP_ITEM.href) ? "text-lime" : "text-white/65",
+                )}
+              />
+              <span className={sidebarCollapsed ? "sr-only" : "flex-1"}>{HELP_ITEM.label}</span>
+            </Link>
+            <Link
               href={SYSTEM_ITEM.href}
               title={sidebarCollapsed ? SYSTEM_ITEM.label : undefined}
               aria-current={isActivePath(pathname, SYSTEM_ITEM.href) ? "page" : undefined}
@@ -546,7 +567,7 @@ function Shell({ children }: { children: ReactNode }) {
 
             <p className="mb-1.5 px-1 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted">Kerja</p>
             <div className="space-y-1">
-              {[...MORE_WORK_ITEMS, SYSTEM_ITEM, SETTINGS_ITEM].map((item) => {
+              {[...MORE_WORK_ITEMS, HELP_ITEM, SYSTEM_ITEM, SETTINGS_ITEM].map((item) => {
                 const active = isActivePath(pathname, item.href);
                 return (
                   <Link
