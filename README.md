@@ -512,7 +512,10 @@ What the mock engine really does:
     keeps 350×201, solid `border-line` on `paper/30`, with a text-link `Unggah file lain`. Fresh active row
     metric checks: selected row cream `lime-soft/60` + 2px forest bar + white icon tile; unselected kind tiles
     neutral `paper/45` muted; chevrons opacity 0 until hover/focus; page-header `Tinjau 3 draf` transparent
-    muted (#56677a) 0px border; selected doc preview `<li>` border 0px.
+    muted (#56677a) 0px border; selected doc preview `<li>` border 0px. Riwayat header is 69px: title row with
+    quiet `Semua dokumen` link (113×22) plus a single-line count subtitle (16px tall) that never wraps — 250px
+    wide at rail 280, 202px at rail 232, 328px compact 390, 862px compact 1280 — `scrollWidth == clientWidth`
+    at every width, overflow 0.
   - **Draggable Riwayat rail (1440 / 1920):** separator at x 584 (16px hit area in the gap) with
     `role="separator"`, `aria-label="Atur lebar panel Riwayat"`, `aria-valuemin=232`, `aria-valuemax=320`,
     `aria-valuenow=280`, `aria-valuetext="280 piksel"`; pointer drag right → 320 (grid `320/360/340`, dropzone
