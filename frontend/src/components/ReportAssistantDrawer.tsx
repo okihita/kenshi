@@ -50,7 +50,7 @@ interface ReportChatMessage {
 }
 
 const SUGGESTIONS = [
-  "Kenapa laba November turun?",
+  "Kenapa laba periode ini berubah?",
   "Bagaimana posisi kas?",
   "Apa yang perlu saya konfirmasi?",
 ];

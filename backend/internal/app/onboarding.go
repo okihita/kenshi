@@ -14,7 +14,7 @@ import (
 
 var (
 	onboardingDateRE  = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-	onboardingLast4RE = regexp.MustCompile(`^\d{0,4}$`)
+	onboardingLast4RE = regexp.MustCompile(`^(\d{4})?$`)
 )
 
 // OnboardingAccountInput describes one cash or bank account registered during setup.
@@ -27,10 +27,18 @@ type OnboardingAccountInput struct {
 
 // OnboardingSetupRequest configures a blank company and posts its opening balance journal.
 type OnboardingSetupRequest struct {
-	CompanyName string                   `json:"company_name"`
-	Framework   string                   `json:"framework"`  // SAK_EMKM | SAK_EP
-	StartDate   string                   `json:"start_date"` // optional YYYY-MM-DD
-	Accounts    []OnboardingAccountInput `json:"accounts"`
+	CompanyName        string                   `json:"company_name"`
+	Framework          string                   `json:"framework"`            // SAK_EMKM | SAK_EP
+	StartDate          string                   `json:"start_date"`           // optional YYYY-MM-DD
+	YearEnd            string                   `json:"year_end"`             // optional MM-DD (default 12-31)
+	Purpose            string                   `json:"purpose"`              // optional bank|investor|internal|tax
+	Preparer           string                   `json:"preparer"`             // optional
+	Approver           string                   `json:"approver"`             // optional
+	TaxRegime          string                   `json:"tax_regime"`           // optional pp23_final|badan_31e
+	PKP                *bool                    `json:"pkp"`                  // optional
+	ApprovalLimit      *int64                   `json:"approval_limit"`       // optional
+	AutoPostConfidence *float64                 `json:"auto_post_confidence"` // optional
+	Accounts           []OnboardingAccountInput `json:"accounts"`
 }
 
 // OnboardingSetupResult summarizes the completed onboarding transaction.
@@ -43,20 +51,7 @@ type OnboardingSetupResult struct {
 }
 
 func (a *App) listCashAccounts(ctx context.Context, q execer) ([]CashAccount, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, name, kind, account_code, last4, opening_balance, created_at FROM cash_accounts ORDER BY id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []CashAccount
-	for rows.Next() {
-		var acc CashAccount
-		if err := rows.Scan(&acc.ID, &acc.Name, &acc.Kind, &acc.AccountCode, &acc.Last4, &acc.OpeningBalance, &acc.CreatedAt); err != nil {
-			return nil, err
-		}
-		out = append(out, acc)
-	}
-	return out, rows.Err()
+	return queryCashAccounts(ctx, q)
 }
 
 // SetupOnboarding atomically configures a blank workspace: updates company name,
@@ -80,13 +75,60 @@ func (a *App) SetupOnboarding(ctx context.Context, req OnboardingSetupRequest) (
 	}
 	startDate := strings.TrimSpace(req.StartDate)
 	if startDate == "" {
-		startDate = a.now().Format("2006-01-02")
+		startDate = a.now().UTC().Format("2006-01-02")
 	}
 	if !onboardingDateRE.MatchString(startDate) {
 		return OnboardingSetupResult{}, fmt.Errorf("%w: format tanggal mulai harus YYYY-MM-DD", ErrInvalid)
 	}
 	if _, err := time.Parse("2006-01-02", startDate); err != nil {
 		return OnboardingSetupResult{}, fmt.Errorf("%w: tanggal mulai tidak valid", ErrInvalid)
+	}
+	yearEnd := strings.TrimSpace(req.YearEnd)
+	if yearEnd == "" {
+		yearEnd = "12-31"
+	}
+	if !validMonthDay(yearEnd) {
+		return OnboardingSetupResult{}, fmt.Errorf("%w: format akhir tahun buku harus MM-DD (contoh: 12-31)", ErrInvalid)
+	}
+	purpose := strings.ToLower(strings.TrimSpace(req.Purpose))
+	if purpose == "" {
+		purpose = "internal"
+	}
+	if _, ok := purposeLabels[purpose]; !ok {
+		return OnboardingSetupResult{}, fmt.Errorf("%w: tujuan pelaporan tidak dikenal", ErrInvalid)
+	}
+	preparer := strings.TrimSpace(req.Preparer)
+	if preparer == "" {
+		preparer = "Pemilik"
+	}
+	approver := strings.TrimSpace(req.Approver)
+	if approver == "" {
+		approver = preparer
+	}
+	taxRegime := strings.ToLower(strings.TrimSpace(req.TaxRegime))
+	if taxRegime == "" {
+		taxRegime = "pp23_final"
+	}
+	if taxRegime != "pp23_final" && taxRegime != "badan_31e" {
+		return OnboardingSetupResult{}, fmt.Errorf("%w: regime pajak harus pp23_final atau badan_31e", ErrInvalid)
+	}
+	pkp := 0
+	if req.PKP != nil && *req.PKP {
+		pkp = 1
+	}
+	approvalLimit := DefaultApprovalLimit
+	if req.ApprovalLimit != nil {
+		if *req.ApprovalLimit < 0 {
+			return OnboardingSetupResult{}, fmt.Errorf("%w: batas persetujuan tidak boleh negatif", ErrInvalid)
+		}
+		approvalLimit = *req.ApprovalLimit
+	}
+	autoPostConf := DefaultAutoPostConfidence
+	if req.AutoPostConfidence != nil {
+		if *req.AutoPostConfidence < 0 || *req.AutoPostConfidence > 1 {
+			return OnboardingSetupResult{}, fmt.Errorf("%w: ambang keyakinan harus di antara 0 dan 1", ErrInvalid)
+		}
+		autoPostConf = *req.AutoPostConfidence
 	}
 	if len(req.Accounts) == 0 {
 		return OnboardingSetupResult{}, fmt.Errorf("%w: minimal satu akun kas atau bank wajib didaftarkan", ErrInvalid)
@@ -143,45 +185,53 @@ func (a *App) SetupOnboarding(ctx context.Context, req OnboardingSetupRequest) (
 	if err := tx.QueryRowContext(ctx, `SELECT onboarding_completed FROM company WHERE id = 1 FOR UPDATE`).Scan(&done); err != nil {
 		return OnboardingSetupResult{}, err
 	}
-	var docCount, journalCount int
+	var docCount, journalCount, cashCount int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM documents`).Scan(&docCount); err != nil {
 		return OnboardingSetupResult{}, err
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM journals`).Scan(&journalCount); err != nil {
 		return OnboardingSetupResult{}, err
 	}
-	if done != 0 || docCount > 0 || journalCount > 0 {
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM cash_accounts`).Scan(&cashCount); err != nil {
+		return OnboardingSetupResult{}, err
+	}
+	if done != 0 || docCount > 0 || journalCount > 0 || cashCount > 0 {
 		return OnboardingSetupResult{}, fmt.Errorf("%w: perusahaan sudah diinisialisasi", ErrConflict)
 	}
 
 	now := a.nowISO()
-	if _, err := tx.ExecContext(ctx, `UPDATE company SET name = $1, onboarding_completed = 1 WHERE id = 1`, name); err != nil {
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE company SET name = $1, onboarding_completed = 1, pkp = $2, approval_limit = $3, auto_post_confidence = $4 WHERE id = 1`,
+		name, pkp, approvalLimit, autoPostConf); err != nil {
 		return OnboardingSetupResult{}, fmt.Errorf("simpan profil perusahaan: %w", err)
 	}
 
-	// Update compliance framework, period, and transition evidence cleanly inside the same transaction.
-	cs, err := loadComplianceState(ctx, tx)
-	if err != nil {
-		return OnboardingSetupResult{}, fmt.Errorf("inisialisasi kepatuhan: %w", err)
-	}
+	// Build a clean blank compliance state — never inherit pre-confirmed demo disclosures.
+	parsedStart, _ := time.Parse("2006-01-02", startDate)
+	cs := blankComplianceState(parsedStart)
 	cs.Profile.Framework = fw
+	cs.Profile.Purpose = purpose
+	cs.Profile.YearEnd = yearEnd
+	cs.Profile.FirstTimeAdoption = fw == "SAK_EP"
 	cs.Profile.TransitionDate = startDate
+	cs.Profile.Preparer = preparer
+	cs.Profile.Approver = approver
 	cs.Profile.UpdatedAt = now
-	cs.Profile.UpdatedBy = "user"
-	if parsedStart, perr := time.Parse("2006-01-02", startDate); perr == nil {
-		monthKey := parsedStart.Format("2006-01")
-		endOfMonth := time.Date(parsedStart.Year(), parsedStart.Month()+1, 0, 0, 0, 0, 0, time.UTC)
-		cs.Period.Key = monthKey
-		cs.Period.Label = MonthLabel(monthKey)
-		cs.Period.Start = startDate
-		cs.Period.End = endOfMonth.Format("2006-01-02")
+	cs.Profile.UpdatedBy = preparer
+	cs.Period = monthPeriod(parsedStart)
+	for i := range cs.Policies {
+		if cs.Policies[i].ID == "tax_regime" {
+			cs.Policies[i].Value = taxRegime
+			cs.Policies[i].UpdatedAt = now
+			cs.Policies[i].UpdatedBy = preparer
+		}
 	}
 	for i := range cs.TransitionSteps {
 		st := &cs.TransitionSteps[i]
 		switch st.ID {
 		case "profil-standar":
 			st.Status = "done"
-			st.Evidence = fmt.Sprintf("%s · penyusun & penanggung jawab: Pemilik", frameworkLabels[fw])
+			st.Evidence = fmt.Sprintf("%s · %s · akhir tahun %s · penyusun: %s", frameworkLabels[fw], purposeLabels[purpose], formatYearEndID(yearEnd), preparer)
 			st.UpdatedAt = now
 		case "tanggal-transisi":
 			st.Status = "done"
@@ -193,10 +243,18 @@ func (a *App) SetupOnboarding(ctx context.Context, req OnboardingSetupRequest) (
 				st.Evidence = fmt.Sprintf("Aset %s = Modal pemilik %s · liabilitas %s",
 					FormatIDR(totalOpening), FormatIDR(totalOpening), FormatIDR(0))
 			} else {
-				st.Status = "todo"
+				st.Status = "active"
 				st.Evidence = "Saldo awal Rp0 — belum ada jurnal pembuka."
 			}
 			st.UpdatedAt = now
+		case "kebijakan-akuntansi":
+			if totalOpening > 0 {
+				st.Status = "active"
+			} else {
+				st.Status = "todo"
+			}
+		default:
+			st.Status = "todo"
 		}
 	}
 	if err := saveComplianceState(ctx, tx, cs, now); err != nil {
@@ -206,14 +264,18 @@ func (a *App) SetupOnboarding(ctx context.Context, req OnboardingSetupRequest) (
 	savedAccounts := make([]CashAccount, 0, len(cleaned))
 	var lines []ledger.Line
 	for _, acc := range cleaned {
-		code := ledger.AccountBank
-		if acc.Kind == "cash" {
-			code = ledger.AccountCash
+		code, err := nextCashOrBankCode(ctx, tx, acc.Kind)
+		if err != nil {
+			return OnboardingSetupResult{}, err
+		}
+		glName := cashAccountGLName(acc.Kind, acc.Name, acc.Last4)
+		if err := upsertAccountTx(ctx, tx, code, glName, ledger.TypeAsset); err != nil {
+			return OnboardingSetupResult{}, fmt.Errorf("simpan sub-akun buku besar: %w", err)
 		}
 		var id int64
 		if err := tx.QueryRowContext(ctx,
-			`INSERT INTO cash_accounts (name, kind, account_code, last4, opening_balance, created_at)
-			 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+			`INSERT INTO cash_accounts (name, kind, account_code, last4, opening_balance, active, created_at)
+			 VALUES ($1, $2, $3, $4, $5, 1, $6) RETURNING id`,
 			acc.Name, acc.Kind, code, acc.Last4, acc.OpeningBalance, now).Scan(&id); err != nil {
 			return OnboardingSetupResult{}, fmt.Errorf("simpan akun kas/bank: %w", err)
 		}
@@ -224,17 +286,14 @@ func (a *App) SetupOnboarding(ctx context.Context, req OnboardingSetupRequest) (
 			AccountCode:    code,
 			Last4:          acc.Last4,
 			OpeningBalance: acc.OpeningBalance,
+			Active:         true,
 			CreatedAt:      now,
 		})
 		if acc.OpeningBalance > 0 {
-			label := acc.Name
-			if acc.Last4 != "" {
-				label = fmt.Sprintf("%s (•••• %s)", acc.Name, acc.Last4)
-			}
 			lines = append(lines, ledger.Line{
 				AccountCode: code,
 				Debit:       acc.OpeningBalance,
-				Memo:        "Saldo awal — " + label,
+				Memo:        "Saldo awal — " + glName,
 			})
 		}
 	}
@@ -246,7 +305,7 @@ func (a *App) SetupOnboarding(ctx context.Context, req OnboardingSetupRequest) (
 			Credit:      totalOpening,
 			Memo:        "Saldo awal — modal pemilik",
 		})
-		if err := ledger.ValidateLines(lines); err != nil {
+		if err := validateLinesDB(ctx, tx, lines); err != nil {
 			return OnboardingSetupResult{}, err
 		}
 		seq, err := nextSeq(ctx, tx)

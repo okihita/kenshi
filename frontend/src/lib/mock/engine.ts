@@ -39,6 +39,8 @@ import {
   draftDisclosure,
   notApplicableDisclosure,
   profileView,
+  reopenPeriod,
+  rolloverPeriod,
   setTransitionStep,
   updateComplianceProfile,
   updatePolicy,
@@ -1188,6 +1190,7 @@ export async function mockSend<T>(pathWithQuery: string, method: Method, bodyInp
         body.purpose === "bank" || body.purpose === "investor" || body.purpose === "internal" || body.purpose === "tax"
           ? (body.purpose as ComplianceProfilePatch["purpose"])
           : undefined,
+      year_end: typeof body.year_end === "string" ? body.year_end : undefined,
       transition_date: typeof body.transition_date === "string" ? body.transition_date : undefined,
       preparer: typeof body.preparer === "string" ? body.preparer : undefined,
       approver: typeof body.approver === "string" ? body.approver : undefined,
@@ -1242,6 +1245,68 @@ export async function mockSend<T>(pathWithQuery: string, method: Method, bodyInp
     save();
     await delay(380);
     return buildComplianceOverview(s.compliance, complianceSnapshot(s)) as T;
+  }
+  if (method === "POST" && path === "/api/compliance/period/rollover") {
+    recordComplianceAudit(s, rolloverPeriod(s.compliance));
+    save();
+    await delay(200);
+    return buildComplianceOverview(s.compliance, complianceSnapshot(s)) as T;
+  }
+  if (method === "POST" && path === "/api/compliance/period/reopen") {
+    recordComplianceAudit(s, reopenPeriod(s.compliance, String(body.reason ?? "")));
+    save();
+    await delay(200);
+    return buildComplianceOverview(s.compliance, complianceSnapshot(s)) as T;
+  }
+  if (method === "POST" && path === "/api/journals") {
+    if (s.compliance.period.status === "closed") {
+      throw new Error(`Periode ${s.compliance.period.label} sudah ditutup.`);
+    }
+    const date = String(body.date ?? "").trim();
+    const description = String(body.description ?? "").trim();
+    const rawLines = Array.isArray(body.lines) ? body.lines : [];
+    const post = body.post !== false;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !description || rawLines.length < 2) {
+      throw new Error("Jurnal tidak valid: lengkapi tanggal, deskripsi, dan minimal dua baris.");
+    }
+    const lines = rawLines.map((rl) => {
+      const l = rl as Record<string, unknown>;
+      return {
+        account_code: String(l.account_code ?? ""),
+        debit: Number(l.debit ?? 0),
+        credit: Number(l.credit ?? 0),
+        memo: String(l.memo ?? ""),
+      };
+    });
+    const deb = lines.reduce((sum, l) => sum + l.debit, 0);
+    const cred = lines.reduce((sum, l) => sum + l.credit, 0);
+    if (deb <= 0 || deb !== cred) {
+      throw new Error("Jurnal tidak seimbang: total debit harus sama dengan total kredit.");
+    }
+    const seq = s.journals.reduce((max, j) => Math.max(max, j.seq), 0) + 1;
+    const id = `JR-${pad4(seq)}`;
+    const now = new Date().toISOString();
+    const journal: Journal = {
+      id,
+      seq,
+      date,
+      description,
+      status: post ? "posted" : "draft",
+      confidence: 1,
+      reasoning: "Jurnal manual yang diinput pengguna (mode demo).",
+      auto_posted: false,
+      created_at: now,
+      ...(post ? { posted_at: now } : {}),
+      can_reverse: false,
+      amount: deb,
+      lines,
+      sources: [],
+    };
+    s.journals.push(journal);
+    pushAudit(s, now, "user", "journal.manual_created", "journal", id, `Jurnal manual ${id} (${journal.status}): ${description}`);
+    save();
+    await delay(180);
+    return journal as T;
   }
   if (method === "POST" && path === "/api/compliance/transition/step") {
     const id = String(body.id ?? "");

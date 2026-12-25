@@ -109,6 +109,14 @@ func (a *App) IngestDocument(ctx context.Context, filename, content string) (Ing
 		return IngestResult{}, err
 	}
 	defer rollback(tx)
+	if err := ensureActivePeriodOpenTx(ctx, tx); err != nil {
+		return IngestResult{}, err
+	}
+	for _, p := range parsed {
+		if err := ensureDateOpenTx(ctx, tx, p.Date); err != nil {
+			return IngestResult{}, err
+		}
+	}
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO documents (id, kind, filename, content, uploaded_at, item_count) VALUES ($1, $2, $3, $4, $5, $6)`,
 		doc.ID, doc.Kind, doc.Filename, content, doc.UploadedAt, doc.ItemCount); err != nil {
@@ -184,6 +192,9 @@ func (a *App) RunAgent(ctx context.Context) (RunResult, error) {
 
 	company, err := a.GetCompany(ctx)
 	if err != nil {
+		return RunResult{}, err
+	}
+	if err := ensureActivePeriodOpenTx(ctx, a.db); err != nil {
 		return RunResult{}, err
 	}
 	items, err := queryItems(ctx, a.db, `WHERE si.processed = 0 ORDER BY si.date, si.id`)
@@ -290,6 +301,14 @@ func (a *App) RunAgent(ctx context.Context) (RunResult, error) {
 		return RunResult{}, err
 	}
 	defer rollback(tx)
+	if err := ensureActivePeriodOpenTx(ctx, tx); err != nil {
+		return RunResult{}, err
+	}
+	for _, p := range plans {
+		if err := ensureDateOpenTx(ctx, tx, p.Draft.Date); err != nil {
+			return RunResult{}, err
+		}
+	}
 
 	res := RunResult{JournalIDs: make([]string, 0, len(plans))}
 	for _, p := range plans {

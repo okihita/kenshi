@@ -26,6 +26,7 @@ type ComplianceProfile struct {
 type ComplianceProfilePatch struct {
 	Framework         *string `json:"framework"`
 	Purpose           *string `json:"purpose"`
+	YearEnd           *string `json:"year_end"`
 	TransitionDate    *string `json:"transition_date"`
 	Preparer          *string `json:"preparer"`
 	Approver          *string `json:"approver"`
@@ -81,6 +82,7 @@ type ComplianceStatusSummary struct {
 type ComplianceOverview struct {
 	Profile                 ComplianceProfile       `json:"profile"`
 	Period                  CompliancePeriod        `json:"period"`
+	ClosedPeriods           []CompliancePeriod      `json:"closed_periods,omitempty"`
 	Framework               string                  `json:"framework"`
 	FrameworkLabel          string                  `json:"framework_label"`
 	Status                  ComplianceStatusSummary `json:"status"`
@@ -303,6 +305,7 @@ type complianceProfileState struct {
 type complianceState struct {
 	Profile         complianceProfileState `json:"profile"`
 	Period          CompliancePeriod       `json:"period"`
+	ClosedPeriods   []CompliancePeriod     `json:"closed_periods,omitempty"`
 	Policies        []AccountingPolicy     `json:"policies"`
 	Disclosures     []Disclosure           `json:"disclosures"`
 	TransitionSteps []TransitionStep       `json:"transition_steps"`
@@ -310,9 +313,10 @@ type complianceState struct {
 
 // complianceSnapshot is the posted-ledger input every read model derives from.
 type complianceSnapshot struct {
-	Journals    []Journal
-	Accounts    []ledger.Account
-	CompanyName string
+	Journals     []Journal
+	Accounts     []ledger.Account
+	CashAccounts []CashAccount
+	CompanyName  string
 }
 
 type complianceAudit struct {

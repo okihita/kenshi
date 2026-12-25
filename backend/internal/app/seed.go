@@ -251,7 +251,12 @@ func (a *App) SeedDemo(ctx context.Context) (SeedSummary, error) {
 		a.mu.Unlock()
 		return SeedSummary{}, ErrAlreadySeeded
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE company SET name = $1, onboarding_completed = 1 WHERE id = 1`, SeedCompanyName); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE company SET name = $1, onboarding_completed = 1, pkp = 0 WHERE id = 1`, SeedCompanyName); err != nil {
+		rollback(tx)
+		a.mu.Unlock()
+		return SeedSummary{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE accounts SET name = 'Bank BCA' WHERE code = $1`, ledger.AccountBank); err != nil {
 		rollback(tx)
 		a.mu.Unlock()
 		return SeedSummary{}, err

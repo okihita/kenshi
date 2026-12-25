@@ -22,6 +22,7 @@ import {
 import { useToast } from "@/components/toast";
 import { CHART_COLORS, MonthlyBarsChart } from "@/components/charts";
 import { JournalDrawer } from "@/components/JournalDetail";
+import ManualJournalModal from "@/components/ManualJournalModal";
 import { useApi, useJakartaMonth } from "@/lib/hooks";
 import { formatDate, formatIDR, formatPct } from "@/lib/format";
 import { accountTypeLabel } from "@/lib/labels";
@@ -85,6 +86,7 @@ function SortHeader({
 
 export default function LedgerPage() {
   const toast = useToast();
+  const [manualOpen, setManualOpen] = useState(false);
   const plApi = useApi<{ months: MonthPL[] }>("/api/reports/income-statement");
   const tbApi = useApi<TrialBalance>("/api/reports/trial-balance");
   const ledgerApi = useApi<{ lines: LedgerRow[] }>("/api/ledger?limit=600");
@@ -185,7 +187,12 @@ export default function LedgerPage() {
     <div>
       <PageHeader
         title="Buku besar"
-        description="Semua laporan dihitung ulang dari jurnal yang sudah diposting. Tidak ada saldo yang diisi manual dan tidak ada baris yang dihapus — pembatalan selalu lewat jurnal balik."
+        description="Semua laporan dihitung ulang dari jurnal yang sudah diposting. Tidak ada baris yang dihapus — pembatalan selalu lewat jurnal balik."
+        actions={
+          <Button variant="primary" size="md" icon="plus" onClick={() => setManualOpen(true)}>
+            Jurnal manual
+          </Button>
+        }
       />
 
       <div className="mb-4">
@@ -201,7 +208,9 @@ export default function LedgerPage() {
         />
         <p className="mt-2 hidden text-[12px] text-muted lg:block">
           {tab === "pl"
-            ? "Enam bulan · seluruh angka dari jurnal yang sudah diposting"
+            ? months.length > 0
+              ? `${months.length} bulan · seluruh angka dari jurnal yang sudah diposting`
+              : "Belum ada periode terposting"
             : tab === "tb"
               ? "Neraca saldo selalu seimbang setelah jurnal valid"
               : tab === "ledger"
@@ -663,6 +672,7 @@ export default function LedgerPage() {
       </div>
 
       <JournalDrawer journalId={detailId} onClose={() => setDetailId(null)} />
+      <ManualJournalModal open={manualOpen} onClose={() => setManualOpen(false)} />
     </div>
   );
 }

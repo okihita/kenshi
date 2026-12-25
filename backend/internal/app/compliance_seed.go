@@ -1,6 +1,9 @@
 package app
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 // Default compliance period and transition date follow the Go demo seed
 // (October–November 2026). The browser mock has a wider June–November seed but
@@ -27,6 +30,117 @@ var (
 func strPtr(s string) *string { return &s }
 
 func newFrameworks() []string { return append([]string(nil), complianceFrameworks...) }
+
+func monthPeriod(t time.Time) CompliancePeriod {
+	y, m, _ := t.Date()
+	start := time.Date(y, m, 1, 0, 0, 0, 0, time.UTC)
+	end := time.Date(y, m+1, 0, 0, 0, 0, 0, time.UTC)
+	key := start.Format("2006-01")
+	return CompliancePeriod{
+		Key:    key,
+		Label:  MonthLabel(key),
+		Start:  start.Format("2006-01-02"),
+		End:    end.Format("2006-01-02"),
+		Status: "open",
+	}
+}
+
+func blankComplianceState(now time.Time) complianceState {
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+	return complianceState{
+		Profile: complianceProfileState{
+			Framework:         "SAK_EMKM",
+			Purpose:           "internal",
+			YearEnd:           "12-31",
+			FirstTimeAdoption: false,
+			TransitionDate:    now.Format("2006-01-02"),
+			Preparer:          "Pemilik",
+			Approver:          "Pemilik",
+		},
+		Period:          monthPeriod(now),
+		Policies:        defaultPolicies(),
+		Disclosures:     blankDisclosures(),
+		TransitionSteps: blankTransitionSteps(),
+	}
+}
+
+func blankDisclosures() []Disclosure {
+	return []Disclosure{
+		{
+			ID: "dasar-penyusunan", Ref: "C-01", Section: "Kebijakan & dasar penyajian",
+			Title:       "Dasar penyusunan laporan keuangan",
+			Requirement: "Ungkapkan kerangka standar, dasar pengukuran, asumsi kelangsungan usaha, dan status audit.",
+			AppliesTo:   newFrameworks(), Status: "needs_human", Origin: "template", Facts: []string{},
+		},
+		{
+			ID: "kebijakan-akuntansi", Ref: "C-02", Section: "Kebijakan & dasar penyajian",
+			Title:       "Kebijakan akuntansi signifikan",
+			Requirement: "Ungkapkan kebijakan akuntansi signifikan yang dipilih manajemen dan diterapkan secara konsisten.",
+			AppliesTo:   newFrameworks(), Status: "needs_human", Origin: "template", Facts: []string{},
+		},
+		{
+			ID: "kas-setara-kas", Ref: "C-03", Section: "Catatan posisi keuangan",
+			Title:       "Kas dan setara kas",
+			Requirement: "Ungkapkan komponen kas dan setara kas serta saldo yang dibatasi penggunaannya.",
+			AppliesTo:   newFrameworks(), Status: "needs_human", Origin: "ledger", Facts: []string{},
+		},
+		{
+			ID: "pendapatan", Ref: "C-04", Section: "Catatan laba rugi",
+			Title:       "Pengakuan pendapatan",
+			Requirement: "Ungkapkan kebijakan pengakuan pendapatan dan jumlah pendapatan yang diakui selama periode.",
+			AppliesTo:   newFrameworks(), Status: "needs_human", Origin: "ledger", Facts: []string{},
+		},
+		{
+			ID: "pihak-berelasi", Ref: "C-05", Section: "Pengungkapan lain",
+			Title:       "Pihak berelasi",
+			Requirement: "Ungkapkan hubungan, transaksi, dan saldo dengan pihak berelasi yang signifikan.",
+			AppliesTo:   newFrameworks(), Status: "needs_human", Origin: "template", Facts: []string{},
+		},
+		{
+			ID: "peristiwa-setelah-periode", Ref: "C-06", Section: "Pengungkapan lain",
+			Title:       "Peristiwa setelah periode pelaporan",
+			Requirement: "Ungkapkan peristiwa setelah tanggal pelaporan yang memerlukan penyesuaian atau pengungkapan.",
+			AppliesTo:   []string{"SAK_EP"}, Status: "needs_human", Origin: "template", Facts: []string{},
+		},
+	}
+}
+
+func blankTransitionSteps() []TransitionStep {
+	return []TransitionStep{
+		{
+			ID: "profil-standar", Order: 1, Title: "Profil & standar ditetapkan",
+			Body:   "Pilih kerangka akuntansi, tujuan pelaporan, akhir tahun buku, dan penanggung jawab laporan.",
+			Status: "active",
+		},
+		{
+			ID: "tanggal-transisi", Order: 2, Title: "Tanggal transisi ditetapkan",
+			Body:   "Tetapkan tanggal awal periode komparatif pertama saat standar baru mulai diterapkan.",
+			Status: "todo",
+		},
+		{
+			ID: "posisi-keuangan-awal", Order: 3, Title: "Laporan posisi keuangan awal disusun",
+			Body:   "Susun laporan posisi keuangan pada tanggal transisi dan pastikan aset sama dengan liabilitas ditambah ekuitas.",
+			Status: "todo",
+		},
+		{
+			ID: "kebijakan-akuntansi", Order: 4, Title: "Kebijakan akuntansi diselaraskan",
+			Body:   "Pilih kebijakan yang sesuai, catat di register kebijakan, lalu konfirmasi catatan kebijakan akuntansi.",
+			Status: "todo",
+		},
+		{
+			ID: "rekonsiliasi-ekuitas", Order: 5, Title: "Rekonsiliasi ekuitas disusun",
+			Body:   "Rekonsiliasi ekuitas pada tanggal transisi dan penjelasan penyesuaian dari kerangka sebelumnya.",
+			Status: "todo",
+		},
+		{
+			ID: "persetujuan-penyusun", Order: 6, Title: "Persetujuan penyusun & penanggung jawab",
+			Body:   "Minta persetujuan penyusun dan penanggung jawab sebelum laporan diterbitkan.",
+			Status: "todo",
+		},
+	}
+}
 
 func defaultComplianceState() complianceState {
 	return complianceState{

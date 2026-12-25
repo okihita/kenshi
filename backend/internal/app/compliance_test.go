@@ -147,8 +147,8 @@ func TestComplianceReadModelsOnSeededBooks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("mapping: %v", err)
 	}
-	if len(mapping.Rows) != 21 || mapping.Rows[0].NoteRef != "C-03" {
-		t.Fatalf("mapping = %+v", mapping.Rows[0])
+	if len(mapping.Rows) != 28 || mapping.Rows[0].NoteRef != "C-03" {
+		t.Fatalf("mapping = len=%d first=%+v", len(mapping.Rows), mapping.Rows[0])
 	}
 	foundTaxTag := false
 	for _, r := range mapping.Rows {

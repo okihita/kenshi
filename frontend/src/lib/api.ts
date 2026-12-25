@@ -15,6 +15,7 @@ export interface CashAccount {
   account_code: string;
   last4?: string;
   opening_balance: number;
+  active?: boolean;
   created_at?: string;
 }
 
@@ -23,6 +24,7 @@ export interface Company {
   currency: string;
   approval_limit: number;
   auto_post_confidence: number;
+  pkp?: boolean;
   created_at?: string;
   onboarding_completed?: boolean;
   cash_accounts?: CashAccount[];
@@ -39,6 +41,14 @@ export interface OnboardingSetupRequest {
   company_name: string;
   framework: "SAK_EMKM" | "SAK_EP";
   start_date?: string;
+  year_end?: string;
+  purpose?: ReportingPurpose;
+  preparer?: string;
+  approver?: string;
+  tax_regime?: "pp23_final" | "badan_31e";
+  pkp?: boolean;
+  approval_limit?: number;
+  auto_post_confidence?: number;
   accounts: OnboardingAccountInput[];
 }
 
@@ -306,6 +316,7 @@ export interface ComplianceProfile {
 export interface ComplianceProfilePatch {
   framework?: AccountingFramework;
   purpose?: ReportingPurpose;
+  year_end?: string;
   transition_date?: string;
   preparer?: string;
   approver?: string;
@@ -351,6 +362,7 @@ export interface ComplianceStatusSummary {
 export interface ComplianceOverview {
   profile: ComplianceProfile;
   period: CompliancePeriod;
+  closed_periods?: CompliancePeriod[];
   framework: AccountingFramework;
   framework_label: string;
   status: ComplianceStatusSummary;

@@ -90,6 +90,7 @@ func (h *api) complianceProfilePatch(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Framework         *string `json:"framework"`
 		Purpose           *string `json:"purpose"`
+		YearEnd           *string `json:"year_end"`
 		TransitionDate    *string `json:"transition_date"`
 		Preparer          *string `json:"preparer"`
 		Approver          *string `json:"approver"`
@@ -100,7 +101,7 @@ func (h *api) complianceProfilePatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := h.app.UpdateComplianceProfile(r.Context(), app.ComplianceProfilePatch{
-		Framework: body.Framework, Purpose: body.Purpose, TransitionDate: body.TransitionDate,
+		Framework: body.Framework, Purpose: body.Purpose, YearEnd: body.YearEnd, TransitionDate: body.TransitionDate,
 		Preparer: body.Preparer, Approver: body.Approver, FirstTimeAdoption: body.FirstTimeAdoption,
 	})
 	if err != nil {
@@ -169,6 +170,31 @@ func (h *api) complianceDisclosureNotApplicable(w http.ResponseWriter, r *http.R
 
 func (h *api) compliancePeriodClose(w http.ResponseWriter, r *http.Request) {
 	res, err := h.app.CloseCompliancePeriod(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *api) compliancePeriodRollover(w http.ResponseWriter, r *http.Request) {
+	res, err := h.app.RolloverCompliancePeriod(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *api) compliancePeriodReopen(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	if err := decodeOptionalJSON(r, &body); err != nil {
+		badRequest(w, err)
+		return
+	}
+	res, err := h.app.ReopenCompliancePeriod(r.Context(), body.Reason)
 	if err != nil {
 		h.fail(w, err)
 		return

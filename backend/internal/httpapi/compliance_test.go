@@ -9,6 +9,15 @@ import (
 func TestComplianceHTTPFlow(t *testing.T) {
 	srv, _ := newTestServer(t)
 
+	// Blank database starts unconfirmed under SAK_EMKM (no demo leaks).
+	stBlank, blankOv := doJSON(t, srv, http.MethodGet, "/api/compliance/overview", nil)
+	if stBlank != http.StatusOK || blankOv["framework"] != "SAK_EMKM" {
+		t.Fatalf("blank overview = %d %+v", stBlank, blankOv)
+	}
+	if stSeed, _ := doJSON(t, srv, http.MethodPost, "/api/demo/seed", nil); stSeed != http.StatusCreated {
+		t.Fatalf("seed demo status = %d", stSeed)
+	}
+
 	status, ov := doJSON(t, srv, http.MethodGet, "/api/compliance/overview", nil)
 	if status != http.StatusOK {
 		t.Fatalf("overview status = %d", status)

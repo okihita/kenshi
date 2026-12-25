@@ -111,7 +111,7 @@ func (a *App) bootstrap(ctx context.Context) error {
 			return fmt.Errorf("bootstrap akun %s: %w", acc.Code, err)
 		}
 	}
-	defaults, err := json.Marshal(defaultComplianceState())
+	defaults, err := json.Marshal(blankComplianceState(a.now()))
 	if err != nil {
 		return fmt.Errorf("bootstrap compliance: %w", err)
 	}
@@ -157,13 +157,14 @@ func rollback(tx *sql.Tx) {
 // Company & settings
 // ---------------------------------------------------------------------------
 
-const companyCols = `name, currency, approval_limit, auto_post_confidence, created_at, onboarding_completed`
+const companyCols = `name, currency, approval_limit, auto_post_confidence, created_at, onboarding_completed, pkp`
 
 func scanCompany(sc interface{ Scan(...any) error }) (Company, error) {
 	var c Company
-	var done int
-	err := sc.Scan(&c.Name, &c.Currency, &c.ApprovalLimit, &c.AutoPostConfidence, &c.CreatedAt, &done)
+	var done, pkp int
+	err := sc.Scan(&c.Name, &c.Currency, &c.ApprovalLimit, &c.AutoPostConfidence, &c.CreatedAt, &done, &pkp)
 	c.OnboardingCompleted = done != 0
+	c.PKP = pkp != 0
 	return c, err
 }
 
@@ -186,27 +187,71 @@ func (a *App) GetCompany(ctx context.Context) (Company, error) {
 
 // UpdateSettings changes the auto-post approval limit and confidence threshold.
 func (a *App) UpdateSettings(ctx context.Context, limit int64, conf float64) (Company, error) {
+	return a.UpdateCompany(ctx, CompanyPatch{ApprovalLimit: &limit, AutoPostConfidence: &conf})
+}
+
+// UpdateCompany updates company name, PKP status, and/or agent approval rules atomically.
+func (a *App) UpdateCompany(ctx context.Context, patch CompanyPatch) (Company, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Company{}, err
+	}
+	defer rollback(tx)
+
+	cur, err := scanCompany(tx.QueryRowContext(ctx, `SELECT `+companyCols+` FROM company WHERE id = 1 FOR UPDATE`))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Company{}, ErrNotFound
+	}
+	if err != nil {
+		return Company{}, err
+	}
+	name := cur.Name
+	if patch.Name != nil {
+		name = strings.TrimSpace(*patch.Name)
+		if name == "" {
+			return Company{}, fmt.Errorf("%w: nama usaha wajib diisi", ErrInvalid)
+		}
+		if len([]rune(name)) > 120 {
+			return Company{}, fmt.Errorf("%w: nama usaha terlalu panjang (maks 120 karakter)", ErrInvalid)
+		}
+	}
+	pkp := cur.PKP
+	if patch.PKP != nil {
+		pkp = *patch.PKP
+	}
+	limit := cur.ApprovalLimit
+	if patch.ApprovalLimit != nil {
+		limit = *patch.ApprovalLimit
+	}
+	conf := cur.AutoPostConfidence
+	if patch.AutoPostConfidence != nil {
+		conf = *patch.AutoPostConfidence
+	}
 	if limit < 0 {
 		return Company{}, fmt.Errorf("%w: batas persetujuan tidak boleh negatif", ErrInvalid)
 	}
 	if conf < 0 || conf > 1 {
 		return Company{}, fmt.Errorf("%w: ambang keyakinan harus di antara 0 dan 1", ErrInvalid)
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-
+	if patch.Name == nil && patch.PKP == nil && patch.ApprovalLimit == nil && patch.AutoPostConfidence == nil {
+		return a.GetCompany(ctx)
+	}
+	pkpInt := 0
+	if pkp {
+		pkpInt = 1
+	}
 	now := a.nowISO()
-	tx, err := a.db.BeginTx(ctx, nil)
-	if err != nil {
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE company SET name = $1, pkp = $2, approval_limit = $3, auto_post_confidence = $4 WHERE id = 1`,
+		name, pkpInt, limit, conf); err != nil {
 		return Company{}, err
 	}
-	defer rollback(tx)
-	if _, err := tx.ExecContext(ctx, `UPDATE company SET approval_limit = $1, auto_post_confidence = $2 WHERE id = 1`, limit, conf); err != nil {
-		return Company{}, err
-	}
-	summary := fmt.Sprintf("Batas persetujuan menjadi %s; ambang keyakinan %.0f%%", FormatIDR(limit), conf*100)
+	summary := fmt.Sprintf("Profil diperbarui: %s · batas persetujuan %s · ambang keyakinan %.0f%%", name, FormatIDR(limit), conf*100)
 	if err := audit(ctx, tx, now, "user", "settings.updated", "company", "1", summary, map[string]any{
-		"approval_limit": limit, "auto_post_confidence": conf,
+		"name": name, "pkp": pkp, "approval_limit": limit, "auto_post_confidence": conf,
 	}); err != nil {
 		return Company{}, err
 	}

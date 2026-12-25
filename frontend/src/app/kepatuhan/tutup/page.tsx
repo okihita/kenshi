@@ -26,6 +26,9 @@ export default function TutupPeriodePage() {
   const [closing, setClosing] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [rolling, setRolling] = useState(false);
+  const [reopenReason, setReopenReason] = useState("");
+  const [reopening, setReopening] = useState(false);
 
   const data = api.data;
 
@@ -79,6 +82,59 @@ export default function TutupPeriodePage() {
       setError(message);
       toast.push({ tone: "error", title: "Periode belum ditutup", description: message });
       setClosing(false);
+    }
+  };
+
+  const rolloverPeriod = async () => {
+    if (rolling) return;
+    setRolling(true);
+    setError(null);
+    try {
+      const next = await sendJSON<ComplianceOverview>("/api/compliance/period/rollover", "POST");
+      setDone(false);
+      notifyDataChanged();
+      api.reload();
+      toast.push({
+        tone: "success",
+        title: "Periode baru dibuka",
+        description: `${data.period.label} diarsipkan. Periode aktif sekarang ${next.period.label}.`,
+      });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Gagal membuka periode berikutnya.";
+      setError(message);
+      toast.push({ tone: "error", title: "Gagal rollover", description: message });
+    } finally {
+      setRolling(false);
+    }
+  };
+
+  const reopenPeriod = async () => {
+    if (reopening) return;
+    if (reopenReason.trim().length < 5) {
+      setError("Alasan membuka kembali periode wajib diisi (minimal 5 karakter).");
+      return;
+    }
+    setReopening(true);
+    setError(null);
+    try {
+      const next = await sendJSON<ComplianceOverview>("/api/compliance/period/reopen", "POST", {
+        reason: reopenReason.trim(),
+      });
+      setDone(false);
+      setReopenReason("");
+      notifyDataChanged();
+      api.reload();
+      toast.push({
+        tone: "success",
+        title: "Periode dibuka kembali",
+        description: `${next.period.label} kembali terbuka dan tercatat di jejak audit.`,
+      });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Gagal membuka kembali periode.";
+      setError(message);
+      toast.push({ tone: "error", title: "Gagal membuka periode", description: message });
+    } finally {
+      setReopening(false);
     }
   };
 
@@ -172,24 +228,65 @@ export default function TutupPeriodePage() {
               <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-mint-ink/85">
                 Laporan keuangan {data.framework_label} berstatus final
                 {data.period.closed_at ? ` · dikunci ${formatDateTime(data.period.closed_at)}` : ""}
-                {data.period.closed_by ? ` oleh ${data.period.closed_by}` : ""}. Kebijakan akuntansi, catatan wajib, dan
-                kerangka pelaporan dikunci. Reset data demo di Pengaturan bila ingin mengulang alur.
+                {data.period.closed_by ? ` oleh ${data.period.closed_by}` : ""}. Kebijakan akuntansi, catatan wajib,
+                dan posting buku besar dikunci sampai Anda membuka periode berikutnya atau membuka kembali periode ini.
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5 px-5 py-4 sm:px-6">
-            <Link href="/laporan" className={buttonStyles("primary", "md")}>
-              <Icon name="file-text" className="h-4 w-4" />
-              Buka laporan final
-            </Link>
-            <Link href="/kepatuhan" className={buttonStyles("secondary", "md")}>
-              Status kepatuhan
-            </Link>
-            {data.status.warnings > 0 ? (
-              <span className="ml-auto text-[11.5px] text-muted">
-                {data.status.warnings} peringatan informatif tetap tercatat
-              </span>
-            ) : null}
+          <div className="space-y-4 px-5 py-4 sm:px-6">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={rolling}
+                onClick={() => void rolloverPeriod()}
+                className={buttonStyles("primary", "md")}
+              >
+                <Icon name="arrow-right" className="h-4 w-4" />
+                {rolling ? "Membuka periode baru…" : "Lanjut ke periode berikutnya"}
+              </button>
+              <Link href="/laporan" className={buttonStyles("secondary", "md")}>
+                <Icon name="file-text" className="h-4 w-4" />
+                Buka laporan final
+              </Link>
+              <Link href="/kepatuhan" className={buttonStyles("secondary", "md")}>
+                Status kepatuhan
+              </Link>
+              {data.status.warnings > 0 ? (
+                <span className="ml-auto text-[11.5px] text-muted">
+                  {data.status.warnings} peringatan informatif tetap tercatat
+                </span>
+              ) : null}
+            </div>
+
+            <div className="rounded-lg border border-line bg-paper/60 p-4">
+              <label htmlFor="reopen-period-reason" className="block text-[12.5px] font-semibold text-ink">
+                Perlu koreksi? Buka kembali periode
+              </label>
+              <p className="mt-0.5 text-[11.5px] text-muted">
+                Alasan wajib diisi dan dicatat permanen di jejak audit.
+              </p>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <input
+                  id="reopen-period-reason"
+                  type="text"
+                  value={reopenReason}
+                  onChange={(e) => setReopenReason(e.target.value)}
+                  placeholder="Contoh: Koreksi pencatatan faktur bulan ini"
+                  className="h-10 flex-1 rounded-lg border border-line-strong bg-card px-3 text-[12.5px] text-ink focus-visible:border-forest/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/20"
+                />
+                <button
+                  type="button"
+                  disabled={reopening}
+                  onClick={() => void reopenPeriod()}
+                  className={buttonStyles("secondary", "md")}
+                >
+                  {reopening ? "Membuka…" : "Buka kembali periode"}
+                </button>
+              </div>
+              {error ? (
+                <p className="mt-2 text-[12px] text-rust-ink" role="alert">{error}</p>
+              ) : null}
+            </div>
           </div>
         </Card>
       ) : (
@@ -361,6 +458,22 @@ export default function TutupPeriodePage() {
           </Card>
         </>
       )}
+
+      {data.closed_periods && data.closed_periods.length > 0 ? (
+        <Card className="mt-4 p-5 sm:p-6">
+          <SectionTitle>Arsip periode tertutup</SectionTitle>
+          <ul className="mt-3 divide-y divide-line rounded-lg border border-line">
+            {data.closed_periods.map((cp) => (
+              <li key={cp.key} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[12.5px]">
+                <span className="font-medium text-ink">{cp.label}</span>
+                <span className="font-mono text-[11px] text-muted">
+                  {cp.start} – {cp.end} · dikunci {cp.closed_by ?? "Pemilik"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
     </div>
   );
 }

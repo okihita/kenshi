@@ -22,12 +22,15 @@ import { formatDate, formatIDR, formatPct, formatSigned, formatTime } from "@/li
 import { actionMeta, actorLabel } from "@/lib/labels";
 import type { ComplianceOverview, Overview } from "@/lib/api";
 
-const QUICK_ASKS = [
-  "Kenapa margin November turun?",
-  "Ke mana uang pergi bulan ini?",
-  "Berapa laba bersih November?",
-  "Berapa saldo kas dan bank?",
-];
+function quickAsksFor(latestLabel?: string): string[] {
+  const period = latestLabel || "bulan ini";
+  return [
+    `Kenapa margin ${period} berubah?`,
+    "Ke mana uang pergi bulan ini?",
+    `Berapa laba bersih ${period}?`,
+    "Berapa saldo kas dan bank?",
+  ];
+}
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -79,26 +82,27 @@ export default function DashboardPage() {
   const revPositive = metrics.revenue_change_pct >= 0;
   const marginPositive = metrics.margin_delta_pts >= 0;
 
+  const isDemoCompany = data.company.name === "CV Kopi Lereng Merbabu";
   const cashAccounts = data.company.cash_accounts ?? [];
-  const primaryBank = cashAccounts.find((a) => a.kind === "bank") ?? cashAccounts[0];
+  const primaryBank = cashAccounts.find((a) => a.kind === "bank" && a.active !== false) ?? cashAccounts[0];
   const accountLabel = primaryBank
     ? primaryBank.name
-    : data.journals === 0
-      ? "Belum terdaftar"
-      : "Bank BCA";
+    : isDemoCompany
+      ? "Bank BCA"
+      : "Belum terdaftar";
   const accountLast4 = primaryBank
     ? primaryBank.last4
       ? `•••• ${primaryBank.last4}`
       : cashAccounts.length > 1
         ? `${cashAccounts.length} akun`
         : ""
-    : data.journals === 0
-      ? ""
-      : "•••• 4821";
+    : isDemoCompany
+      ? "•••• 4821"
+      : "";
   const openingBaseline =
     cashAccounts.length > 0
       ? cashAccounts.reduce((sum, a) => sum + a.opening_balance, 0)
-      : data.journals > 0
+      : isDemoCompany
         ? 45_000_000
         : 0;
 
@@ -155,8 +159,26 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* SAK EP compliance strip — level 1: outcome only, details live in /kepatuhan */}
-      {complianceApi.data ? <ComplianceStrip data={complianceApi.data} /> : null}
+      {/* Skipped onboarding escape hatch */}
+      {data.needs_onboarding ? (
+        <div className="mb-4 flex flex-col gap-2.5 rounded-lg border border-amber-line bg-amber-soft px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5 sm:items-center">
+            <Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0 text-amber-ink sm:mt-0" />
+            <p className="text-[13px] leading-snug text-amber-ink">
+              <span className="font-semibold">Setup awal belum selesai.</span> Lengkapi nama usaha, tahun buku, dan rekening kas/bank sebelum mengunggah dokumen pertama.
+            </p>
+          </div>
+          <Link href="/onboarding" className={buttonStyles("primary", "sm")}>
+            Selesaikan setup
+            <Icon name="arrow-right" className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      ) : null}
+
+      {/* Compliance strip — hidden on blank/uninitialized workspaces where nothing exists to close */}
+      {complianceApi.data && !data.needs_onboarding && (data.documents > 0 || data.journals > 0) ? (
+        <ComplianceStrip data={complianceApi.data} />
+      ) : null}
 
       <GuideSummaryCard />
 
@@ -554,7 +576,7 @@ export default function DashboardPage() {
             Pertanyaan cepat untuk buku
           </SectionTitle>
           <div className="mt-4 grid gap-2 sm:grid-cols-2">
-            {QUICK_ASKS.map((q, i) => (
+            {quickAsksFor(latest?.label).map((q, i) => (
               <Link
                 key={q}
                 href={`/ask?q=${encodeURIComponent(q)}`}
