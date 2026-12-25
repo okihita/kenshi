@@ -105,12 +105,20 @@ export function BoxWorkbench({
           content: extraction.text,
         });
       }
-      await uploadDocumentArtifact(res.document.id, file).catch(() => null);
+      let artifactWarning = "";
+      try {
+        await uploadDocumentArtifact(res.document.id, file);
+      } catch (artErr) {
+        artifactWarning =
+          artErr instanceof Error && artErr.message
+            ? `Pratinjau file asli gagal disimpan: ${artErr.message}`
+            : "Pratinjau file asli belum tersimpan.";
+      }
       const summary = summarizeUpload({
         filename: res.document.filename,
         format: extraction.format,
         rowCount: res.items.length,
-        warnings: extraction.warnings,
+        warnings: artifactWarning ? [...extraction.warnings, artifactWarning] : extraction.warnings,
       });
       setLastUpload(summary);
       toast.push({

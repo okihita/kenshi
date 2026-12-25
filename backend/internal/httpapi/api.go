@@ -17,8 +17,9 @@ import (
 )
 
 type uploadLimiter struct {
-	mu      sync.Mutex
-	buckets map[string][]time.Time
+	mu        sync.Mutex
+	buckets   map[string][]time.Time
+	lastPrune time.Time
 }
 
 func newUploadLimiter() *uploadLimiter {
@@ -30,6 +31,22 @@ func (l *uploadLimiter) allow(ip string, limit int, window time.Duration) (bool,
 	defer l.mu.Unlock()
 	now := time.Now()
 	cutoff := now.Add(-window)
+	if now.Sub(l.lastPrune) > window*2 {
+		for k, times := range l.buckets {
+			fresh := times[:0]
+			for _, t := range times {
+				if t.After(cutoff) {
+					fresh = append(fresh, t)
+				}
+			}
+			if len(fresh) == 0 {
+				delete(l.buckets, k)
+			} else {
+				l.buckets[k] = fresh
+			}
+		}
+		l.lastPrune = now
+	}
 	hits := l.buckets[ip]
 	kept := hits[:0]
 	for _, t := range hits {

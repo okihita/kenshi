@@ -14,9 +14,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
+
+var validDocIDRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
 // MaxArtifactBytes bounds uploaded binary artifacts (5 MB).
 const MaxArtifactBytes = 5 << 20
@@ -224,6 +227,9 @@ func objectNameFor(docID, mime string) string {
 // (GCS when KENSHI_GCS_BUCKET is set, otherwise local filesystem fallback) and
 // records its URL, MIME type and SHA-256 checksum on the document row.
 func (a *App) SaveArtifact(ctx context.Context, docID, filename, rawMime string, data []byte) (Document, error) {
+	if !validDocIDRE.MatchString(docID) {
+		return Document{}, fmt.Errorf("%w: id dokumen tidak valid", ErrInvalid)
+	}
 	if len(data) == 0 {
 		return Document{}, fmt.Errorf("%w: file dokumen kosong", ErrInvalid)
 	}
@@ -291,6 +297,9 @@ type ArtifactPayload struct {
 
 // LoadArtifact resolves the original binary document for docID.
 func (a *App) LoadArtifact(ctx context.Context, docID string) (ArtifactPayload, error) {
+	if !validDocIDRE.MatchString(docID) {
+		return ArtifactPayload{}, fmt.Errorf("%w: id dokumen tidak valid", ErrInvalid)
+	}
 	var filename, artURL, mime, sha string
 	err := a.db.QueryRowContext(ctx,
 		`SELECT filename, artifact_url, artifact_mime, artifact_sha256 FROM documents WHERE id = $1`,

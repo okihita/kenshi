@@ -44,6 +44,7 @@ services:
     environment:
       PORT: "8080"
       KENSHI_DATABASE_URL: ${KENSHI_DATABASE_URL:-postgres://kenshi:kenshi@postgres:5432/kenshi?sslmode=disable}
+      KENSHI_ARTIFACT_DIR: /data/artifacts
       KENSHI_LLM_BASE_URL: ${KENSHI_LLM_BASE_URL:-}
       KENSHI_LLM_MODEL: ${KENSHI_LLM_MODEL:-}
       KENSHI_LLM_API_KEY: ${KENSHI_LLM_API_KEY:-}
@@ -55,6 +56,8 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    volumes:
+      - kenshi-artifacts:/data/artifacts
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -115,3 +118,4 @@ services:
 
 volumes:
   kenshi-pg:
+  kenshi-artifacts:
