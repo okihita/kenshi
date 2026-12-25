@@ -140,14 +140,14 @@ function MonthDetail({ datum: d, cost }: { datum: MonthDatum; cost: number }) {
       <div className="mt-2 space-y-1.5 text-[12px]">
         <div className="flex items-center justify-between gap-3">
           <span className="flex items-center gap-1.5 text-ink-soft">
-            <span className="h-2 w-2 rounded-[2px] bg-forest" />
+            <span className="h-2 w-2 rounded-[2px] bg-mint-ink" />
             Penjualan
           </span>
           <span className="tnum font-medium">Rp{(d.revenue / 1_000_000).toLocaleString("id-ID")} jt</span>
         </div>
         <div className="flex items-center justify-between gap-3">
           <span className="flex items-center gap-1.5 text-ink-soft">
-            <span className="h-2 w-2 rounded-[2px] bg-[#c9b48c]" />
+            <span className="h-2 w-2 rounded-[2px] bg-clay" />
             Biaya
           </span>
           <span className="tnum font-medium">Rp{(cost / 1_000_000).toLocaleString("id-ID")} jt</span>
@@ -275,14 +275,14 @@ export function MonthlyBarsChart({ data, height = 270 }: { data: MonthDatum[]; h
                     ) : null}
                     <span
                       className={cn(
-                        "relative z-[1] w-[22%] min-w-[6px] max-w-[26px] rounded-t-[2px] bg-forest transition-opacity duration-150",
+                        "relative z-[1] w-[22%] min-w-[6px] max-w-[26px] rounded-t-[2px] bg-mint-ink transition-opacity duration-150",
                         dim && "opacity-35",
                       )}
                       style={{ height: `${revH}%` }}
                     />
                     <span
                       className={cn(
-                        "relative z-[1] w-[22%] min-w-[6px] max-w-[26px] rounded-t-[2px] bg-[#c9b48c] transition-opacity duration-150",
+                        "relative z-[1] w-[22%] min-w-[6px] max-w-[26px] rounded-t-[2px] bg-clay transition-opacity duration-150",
                         dim && "opacity-45",
                       )}
                       style={{ height: `${costH}%` }}
