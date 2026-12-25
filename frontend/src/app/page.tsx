@@ -11,6 +11,11 @@ import {
   PageHeader,
   SectionTitle,
   Segmented,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
   buttonStyles,
   cx,
@@ -22,20 +27,16 @@ import { DailyBarsChart, MonthlyBarsChart, Sparkline } from "@/components/charts
 import { useApi, useJakartaMonth, useTodayLabel } from "@/lib/hooks";
 import { formatDate, formatIDR, formatPct, formatSigned, formatTime } from "@/lib/format";
 import { actionMeta, actorLabel } from "@/lib/labels";
+import { TIMEZONE_OPTIONS, timezoneShortLabel, useTimezone, type TimezoneOption } from "@/lib/timezone";
 import { setPendingDroppedFile } from "@/lib/pending-drop";
 import { isSupportedDocumentFilename } from "@/lib/document-intake";
 import { useToast } from "@/components/toast";
 import type { ComplianceOverview, Overview } from "@/lib/api";
 
-function quickAsksFor(latestLabel?: string): string[] {
-  const period = latestLabel || "bulan ini";
-  return [
-    `Kenapa margin ${period} berubah?`,
-    "Ke mana uang pergi bulan ini?",
-    `Berapa laba bersih ${period}?`,
-    "Berapa saldo kas dan bank?",
-  ];
-}
+const CARD_LINK_CLS =
+  "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-line bg-card px-2.5 text-[11.5px] font-medium text-ink-soft shadow-[0_1px_1px_rgba(13,33,55,0.03)] transition-colors hover:border-line-strong hover:bg-paper hover:text-ink active:translate-y-px";
+
+const CHART_VIEW_STORAGE_KEY = "kenshi.dashboard.chartView";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -43,8 +44,28 @@ export default function DashboardPage() {
   const complianceApi = useApi<ComplianceOverview>("/api/compliance/overview");
   const today = useTodayLabel();
   const monthFromClock = useJakartaMonth();
+  const [timeZone, setTimeZone] = useTimezone();
   const toast = useToast();
-  const [chartView, setChartView] = useState<"all" | "month">("all");
+  const [chartView, setChartViewState] = useState<"all" | "month">("all");
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = window.localStorage.getItem(CHART_VIEW_STORAGE_KEY);
+        if (saved === "month" || saved === "all") setChartViewState(saved);
+      } catch {
+        // ignore storage errors
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const setChartView = (next: "all" | "month") => {
+    setChartViewState(next);
+    try {
+      window.localStorage.setItem(CHART_VIEW_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  };
   const [dropActive, setDropActive] = useState(false);
   const dragDepthRef = useRef(0);
 
@@ -127,7 +148,7 @@ export default function DashboardPage() {
   const todayISO = (() => {
     try {
       return new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Jakarta",
+        timeZone,
         year: "numeric",
         month: "2-digit",
         day: "2-digit",
@@ -145,7 +166,6 @@ export default function DashboardPage() {
   const latest = basis[basis.length - 1];
   const prev = basis[basis.length - 2];
   const latestShort = latest?.label.split(" ")[0] ?? "";
-  const prevShort = prev?.label.split(" ")[0] ?? "bulan lalu";
 
   const netDelta = latest && prev ? latest.net_profit - prev.net_profit : 0;
   const netPct = latest && prev && prev.net_profit !== 0 ? (netDelta / prev.net_profit) * 100 : 0;
@@ -211,7 +231,27 @@ export default function DashboardPage() {
 
       <PageHeader
         title="Ringkasan"
-        meta={today}
+        meta={
+          <span className="inline-flex items-center gap-1.5">
+            <span>{today}</span>
+            {today ? <span aria-hidden="true">·</span> : null}
+            <Select value={timeZone} onValueChange={(v) => setTimeZone(v as TimezoneOption["id"])}>
+              <SelectTrigger
+                aria-label="Zona waktu"
+                className="h-6 w-auto gap-1 border-transparent bg-transparent px-1.5 py-0 font-mono text-[11px] font-medium text-muted shadow-none hover:bg-paper hover:text-ink"
+              >
+                <SelectValue>{timezoneShortLabel(timeZone)}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {TIMEZONE_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </span>
+        }
         actions={
           <>
             <Link href="/box?mode=manual" className={buttonStyles("secondary", "md")}>
@@ -326,18 +366,15 @@ export default function DashboardPage() {
                   : "Belum ada transaksi diposting. Unggah dokumen untuk mulai."}
               </p>
             </div>
-            <Link
-              href="/ledger"
-              className="inline-flex items-center gap-1 text-[12px] font-medium text-forest hover:underline"
-            >
+            <Link href="/ledger" className={CARD_LINK_CLS}>
               Laba rugi lengkap
-              <Icon name="arrow-right" className="h-3.5 w-3.5" />
+              <Icon name="arrow-right" className="h-3 w-3" />
             </Link>
           </div>
 
           <div className="grid grid-cols-2 gap-px border-y border-line bg-line @[620px]:grid-cols-4">
             <div className="min-w-0 bg-card px-4 py-4">
-              <p className="text-[11px] font-medium text-muted">Penjualan</p>
+              <p className="text-[11px] font-medium text-muted">Pendapatan</p>
               <p className="tnum mt-2 text-[clamp(15px,1.7vw,20px)] font-semibold leading-none tracking-[-0.01em] text-ink">
                 <CountMoney key={metrics.revenue_latest} value={metrics.revenue_latest} />
               </p>
@@ -349,7 +386,6 @@ export default function DashboardPage() {
                 <span className="tnum font-medium text-ink-soft">
                   {formatSigned(metrics.revenue_change_pct * 100, 1)}%
                 </span>
-                vs {prevShort}
               </p>
             </div>
 
@@ -366,7 +402,6 @@ export default function DashboardPage() {
                 <span className="tnum font-medium text-ink-soft">
                   {formatSigned(cogsPct, 1)}%
                 </span>
-                vs {prevShort}
               </p>
             </div>
 
@@ -383,7 +418,6 @@ export default function DashboardPage() {
                 <span className="tnum font-medium text-ink-soft">
                   {formatSigned(netPct, 1)}%
                 </span>
-                vs {prevShort}
               </p>
             </div>
 
@@ -400,7 +434,6 @@ export default function DashboardPage() {
                 <span className="tnum font-medium text-ink-soft">
                   {formatSigned(metrics.margin_delta_pts, 1)} poin
                 </span>
-                vs {prevShort}
               </p>
             </div>
           </div>
@@ -432,7 +465,7 @@ export default function DashboardPage() {
         <Card className="col-span-12 p-5 sm:p-6 xl:col-span-7">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <SectionTitle>Penjualan vs biaya</SectionTitle>
+              <SectionTitle>Pendapatan vs beban</SectionTitle>
               <p className="mt-1 text-[12px] text-muted">
                 {chartView === "month"
                   ? dailyMonthObj
@@ -452,7 +485,7 @@ export default function DashboardPage() {
           </div>
           <div className="mt-3 flex items-center gap-4 text-[11.5px] text-muted">
             <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-[2px] bg-mint-ink" /> Penjualan
+              <span className="h-2 w-2 rounded-[2px] bg-mint-ink" /> Pendapatan
             </span>
             <span className="flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-[2px] bg-clay" /> HPP + operasional
@@ -508,12 +541,9 @@ export default function DashboardPage() {
         <Card className="col-span-12 flex flex-col p-5 sm:p-6 xl:col-span-5">
           <SectionTitle
             aside={
-              <Link
-                href="/ledger"
-                className="inline-flex items-center gap-1 text-[12px] font-medium text-forest hover:underline"
-              >
+              <Link href="/ledger" className={CARD_LINK_CLS}>
                 Semua laporan
-                <Icon name="arrow-right" className="h-3.5 w-3.5" />
+                <Icon name="arrow-right" className="h-3 w-3" />
               </Link>
             }
           >
@@ -539,7 +569,7 @@ export default function DashboardPage() {
                   </thead>
                   <tbody className="tnum divide-y divide-line/70">
                     <tr>
-                      <td className="px-3 py-2 text-ink-soft">Penjualan</td>
+                      <td className="px-3 py-2 text-ink-soft">Pendapatan</td>
                       <td className="px-2.5 py-2 text-right text-muted">{prev ? formatIDR(prev.revenue) : "—"}</td>
                       <td className="px-3 py-2 text-right font-medium text-ink">{formatIDR(latest.revenue)}</td>
                     </tr>
@@ -554,7 +584,7 @@ export default function DashboardPage() {
                       <td className="px-3 py-2 text-right font-medium text-ink">{formatIDR(latest.gross_profit)}</td>
                     </tr>
                     <tr>
-                      <td className="px-3 py-2 text-ink-soft">Biaya operasional</td>
+                      <td className="px-3 py-2 text-ink-soft">Beban operasional</td>
                       <td className="px-2.5 py-2 text-right text-muted">{prev ? formatIDR(prev.opex) : "—"}</td>
                       <td className="px-3 py-2 text-right text-ink">{formatIDR(latest.opex)}</td>
                     </tr>
@@ -590,12 +620,9 @@ export default function DashboardPage() {
         <Card className="col-span-12 flex flex-col p-5 sm:p-6 xl:col-span-7">
           <SectionTitle
             aside={
-              <Link
-                href="/review"
-                className="inline-flex items-center gap-1 text-[12px] font-medium text-forest hover:underline"
-              >
+              <Link href="/review" className={CARD_LINK_CLS}>
                 Tinjau semua
-                <Icon name="arrow-right" className="h-3.5 w-3.5" />
+                <Icon name="arrow-right" className="h-3 w-3" />
               </Link>
             }
           >
@@ -619,7 +646,8 @@ export default function DashboardPage() {
                     <div className="min-w-0 basis-full sm:flex-1">
                       <p className="truncate text-[13px] font-medium text-ink">{j.description}</p>
                       <p className="mt-0.5 font-mono text-[11px] text-muted">
-                        {j.id} · {formatDate(j.date)} · keyakinan {Math.round(j.confidence * 100)}%
+                        {j.id} · {formatDate(j.date)}
+                        <span className="sm:hidden"> · keyakinan {Math.round(j.confidence * 100)}%</span>
                       </p>
                     </div>
                     <span className="sm:ml-auto">
@@ -637,7 +665,7 @@ export default function DashboardPage() {
                 <span>
                   Total menunggu <span className="tnum font-semibold text-ink">{formatIDR(pendingTotal)}</span>
                 </span>
-                <span>{pending.length} draf · belum menyentuh buku besar</span>
+                <span>{data.pending_count} draf · belum menyentuh buku besar</span>
               </div>
             </div>
           ) : null}
@@ -647,12 +675,9 @@ export default function DashboardPage() {
         <Card className="col-span-12 p-5 sm:p-6 xl:col-span-5">
           <SectionTitle
             aside={
-              <Link
-                href="/audit"
-                className="inline-flex items-center gap-1 text-[12px] font-medium text-forest hover:underline"
-              >
+              <Link href="/audit" className={CARD_LINK_CLS}>
                 Jejak audit
-                <Icon name="arrow-right" className="h-3.5 w-3.5" />
+                <Icon name="arrow-right" className="h-3 w-3" />
               </Link>
             }
           >
@@ -663,55 +688,35 @@ export default function DashboardPage() {
               Belum ada aktivitas tercatat.
             </p>
           ) : (
-            <ul className="mt-2 divide-y divide-line/80">
-              {recent_audit.slice(0, 5).map((e) => {
-                const meta = actionMeta(e.action);
-                return (
-                  <li key={e.id} className="flex items-start gap-3 py-2.5">
-                    <span className="tnum mt-0.5 w-9 shrink-0 font-mono text-[10.5px] leading-4 text-muted">
-                      {formatTime(e.at)}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="line-clamp-2 text-[12.5px] leading-snug text-ink-soft">{e.summary}</p>
-                      <p className="mt-0.5 text-[11px] text-muted">
-                        {actorLabel(e.actor)} · <span className="font-mono">{meta.label}</span>
-                      </p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="mt-2 space-y-3">
+              {groupAuditByDay(recent_audit.slice(0, 5), timeZone, todayISO).map((group) => (
+                <div key={group.key}>
+                  <div className="flex items-center gap-2.5 pt-1">
+                    <span className="text-[11.5px] font-semibold text-ink-soft">{group.label}</span>
+                    <span className="h-px flex-1 bg-line" aria-hidden="true" />
+                  </div>
+                  <ul className="mt-1 divide-y divide-line/80">
+                    {group.items.map((e) => {
+                      const meta = actionMeta(e.action);
+                      return (
+                        <li key={e.id} className="flex items-start gap-3 py-2.5">
+                          <span className="tnum mt-0.5 w-11 shrink-0 font-mono text-[10.5px] leading-4 text-muted">
+                            {formatTime(e.at, { timeZone })}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="line-clamp-2 text-[12.5px] leading-snug text-ink-soft">{e.summary}</p>
+                            <p className="mt-0.5 text-[11px] text-muted">
+                              {actorLabel(e.actor)} · <span className="font-mono">{meta.label}</span>
+                            </p>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </div>
           )}
-        </Card>
-
-        {/* Quick ask */}
-        <Card className="col-span-12 p-5 sm:p-6">
-          <SectionTitle
-            aside={
-              <Link
-                href="/ask"
-                className="inline-flex items-center gap-1 text-[12px] font-medium text-forest hover:underline"
-              >
-                Buka Tanya
-                <Icon name="arrow-right" className="h-3.5 w-3.5" />
-              </Link>
-            }
-          >
-            Pertanyaan cepat untuk buku
-          </SectionTitle>
-          <div className="mt-4 grid gap-2 sm:grid-cols-2">
-            {quickAsksFor(latest?.label).map((q, i) => (
-              <Link
-                key={q}
-                href={`/ask?q=${encodeURIComponent(q)}`}
-                className="group flex items-center gap-3 rounded-lg border border-line bg-card px-3.5 py-2.5 text-left text-[12.5px] text-ink-soft shadow-[0_1px_2px_rgba(13,33,55,0.04)] transition-colors hover:border-forest/35 hover:bg-paper active:translate-y-px"
-              >
-                <span className="font-mono text-[10px] text-muted">0{i + 1}</span>
-                <span className="flex-1">{q}</span>
-                <Icon name="arrow-up-right" className="h-3.5 w-3.5 text-muted transition-colors group-hover:text-forest" />
-              </Link>
-            ))}
-          </div>
         </Card>
       </div>
     </div>
@@ -719,29 +724,20 @@ export default function DashboardPage() {
 }
 
 function ComplianceStrip({ data, className }: { data: ComplianceOverview; className?: string }) {
-  const { checks_fail: checksFail, checks_pass: checksPass, checks_total: checksTotal, blockers, disclosures_pending: pendingNotes } = data.status;
+  const { checks_fail: checksFail, blockers, disclosures_pending: pendingNotes } = data.status;
   const hasFailure = checksFail > 0;
   const frameworkShort = data.framework === "SAK_EP" ? "SAK EP" : "SAK EMKM";
 
   const summaryParts = hasFailure
-    ? [
-        `Periode ${data.period.label}`,
-        `${checksFail} pemeriksaan gagal`,
-        `${checksPass}/${checksTotal} cek lulus`,
-      ]
+    ? [`Pembukuan ${data.period.label}`, `${checksFail} pemeriksaan gagal`]
     : pendingNotes > 0
       ? [
-          `${data.period.label} terbuka`,
-          `${pendingNotes} catatan menunggu`,
-          `${checksPass}/${checksTotal} cek lulus`,
+          `Pembukuan ${data.period.label} seimbang`,
+          `${pendingNotes} catatan laporan belum dikonfirmasi`,
         ]
       : blockers > 0
-        ? [
-            `${data.period.label} terbuka`,
-            `${blockers} hambatan`,
-            `${checksPass}/${checksTotal} cek lulus`,
-          ]
-        : [`${data.period.label} siap ditutup`, `${checksPass}/${checksTotal} cek lulus`];
+        ? [`Pembukuan ${data.period.label} seimbang`, `${blockers} langkah tutup buku tersisa`]
+        : [`Pembukuan ${data.period.label} siap ditutup`];
 
   return (
     <section
@@ -774,24 +770,65 @@ function ComplianceStrip({ data, className }: { data: ComplianceOverview; classN
         />
         <p className="min-w-0 leading-snug">
           <span className={cx("font-medium", hasFailure ? "text-rust-ink" : "text-ink")}>{summaryParts[0]}</span>
-          <span className={hasFailure ? "text-rust-ink/85" : "text-muted"}>
-            {" · "}
-            {summaryParts.slice(1).join(" · ")}
-          </span>
+          {summaryParts.length > 1 ? (
+            <span className={hasFailure ? "text-rust-ink/85" : "text-muted"}>
+              {" · "}
+              {summaryParts.slice(1).join(" · ")}
+            </span>
+          ) : null}
         </p>
       </div>
       <Link
         href="/kepatuhan"
-        className={cx(
-          "inline-flex shrink-0 items-center gap-1 text-[12px] font-medium hover:underline",
-          hasFailure ? "text-rust-ink" : "text-forest",
-        )}
+        className={
+          hasFailure
+            ? "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-rust-line bg-card px-2.5 text-[11.5px] font-medium text-rust-ink transition-colors hover:bg-rust-soft active:translate-y-px"
+            : CARD_LINK_CLS
+        }
       >
         Tinjau
-        <Icon name="arrow-right" className="h-3.5 w-3.5" />
+        <Icon name="arrow-right" className="h-3 w-3" />
       </Link>
     </section>
   );
+}
+
+function groupAuditByDay(
+  items: Overview["recent_audit"],
+  timeZone: string,
+  todayKey?: string,
+): Array<{ key: string; label: string; items: Overview["recent_audit"] }> {
+  const fmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  let yesterdayKey = "";
+  if (todayKey && /^\d{4}-\d{2}-\d{2}$/.test(todayKey)) {
+    const [y, m, d] = todayKey.split("-").map(Number);
+    yesterdayKey = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+  }
+  const groups: Array<{ key: string; label: string; items: Overview["recent_audit"] }> = [];
+  for (const item of items) {
+    const dt = new Date(item.at);
+    const key = Number.isNaN(dt.getTime()) ? "unknown" : fmt.format(dt);
+    let group = groups[groups.length - 1];
+    if (!group || group.key !== key) {
+      const label =
+        key === "unknown"
+          ? "Lainnya"
+          : todayKey && key === todayKey
+            ? "Hari ini"
+            : yesterdayKey && key === yesterdayKey
+              ? "Kemarin"
+              : formatDate(key);
+      group = { key, label, items: [] };
+      groups.push(group);
+    }
+    group.items.push(item);
+  }
+  return groups;
 }
 
 function DashboardSkeleton() {
