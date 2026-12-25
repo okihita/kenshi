@@ -7,7 +7,7 @@ WEB_PORT ?= 3000
 TEST_DB_PORT ?= 55432
 POSTGRES_IMAGE ?= postgres:18-alpine
 
-.PHONY: help setup seed server web test test-db-up test-db-down vet check build clean docker-build docker-up docker-down docker-logs docker-ps
+.PHONY: help setup seed server web test test-db-up test-db-down vet eval check build clean docker-build docker-up docker-down docker-logs docker-ps
 
 # Load backend/.env.local (KENSHI_DATABASE_URL) when present — used by seed/server.
 with-env = set -a && if [ -f .env.local ]; then . ./.env.local; fi && set +a &&
@@ -19,7 +19,8 @@ help:
 	@echo "  make web     run the Next.js app on :$(WEB_PORT) (proxies /api → :$(API_PORT))"
 	@echo "  make test-db-up / test-db-down  disposable PostgreSQL on :$(TEST_DB_PORT) for Go tests"
 	@echo "  make test    go test ./... + frontend node tests + eslint"
-	@echo "  make check   go vet + go test + node tests + eslint + next build"
+	@echo "  make eval    run the golden-dataset classification & ledger eval harness"
+	@echo "  make check   go vet + go test + eval + node tests + eslint + next build"
 	@echo "  make build   compile the API binary to backend/bin/kenshi-server"
 	@echo "  make clean   remove frontend build output and Go binaries"
 	@echo "  make docker-build  build the Go API and Next.js images"
@@ -58,8 +59,11 @@ test: test-db-up
 vet:
 	cd backend && $(GO) vet ./...
 
+eval:
+	cd backend && $(GO) run ./cmd/eval
+
 check: test-db-up
-	cd backend && $(GO) vet ./... && $(GO) test ./...
+	cd backend && $(GO) vet ./... && $(GO) test ./... && $(GO) run ./cmd/eval
 	cd frontend && npm test && npm run lint && npm run build
 
 build:

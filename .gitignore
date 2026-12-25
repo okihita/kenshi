@@ -26,6 +26,7 @@ node_modules/
 
 # Tooling
 .commandcode/
+.firebase/
 PROGRESS.md
 docs/APPLICATION.md
 docs/application/

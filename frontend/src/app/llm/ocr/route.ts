@@ -3,10 +3,14 @@
 // sends them to the configured multimodal model and returns plain text only.
 // The API key stays in .env.local (server only, never NEXT_PUBLIC_*).
 
+import { checkRateLimit, clientIp } from "@/lib/rate-limit";
+
 const DEFAULT_BASE_URL = "https://api.commandcode.ai/provider/v1";
 const DEFAULT_MODEL = "deepseek/deepseek-v4-flash";
 const MAX_IMAGES = 5;
 const MAX_BODY_CHARS = 8_000_000;
+const RATE_LIMIT_PER_MIN = 6;
+const RATE_WINDOW_MS = 60_000;
 
 const OCR_SYSTEM = `Kamu adalah mesin OCR untuk dokumen pembukuan UMKM Indonesia (mutasi bank, tagihan vendor, faktur penjualan, struk/nota).
 
@@ -46,6 +50,18 @@ function isImageDataUrl(value: unknown): value is string {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const rl = checkRateLimit(`ocr:${clientIp(request)}`, RATE_LIMIT_PER_MIN, RATE_WINDOW_MS);
+  if (!rl.allowed) {
+    return new Response(JSON.stringify({ error: "rate_limited", retry_after_sec: rl.retryAfterSec }), {
+      status: 429,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Retry-After": String(rl.retryAfterSec),
+      },
+    });
+  }
+
   let rawText: string;
   try {
     rawText = await request.text();

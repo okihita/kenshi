@@ -7,8 +7,12 @@
 // answer (plus a compact snapshot of the demo ledger) in natural Indonesian;
 // any failure makes the client keep the deterministic answer.
 
+import { checkRateLimit, clientIp } from "@/lib/rate-limit";
+
 const DEFAULT_BASE_URL = "https://api.commandcode.ai/provider/v1";
 const DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash";
+const RATE_LIMIT_PER_MIN = 15;
+const RATE_WINDOW_MS = 60_000;
 
 const LEDGER_SYSTEM = `Kamu adalah "Asisten buku besar" di Kenshi, aplikasi pembukuan AI untuk UMKM Indonesia (SAK EP). Gaya jawaban: bank back-office yang tenang, ringkas, jelas, Bahasa Indonesia baku, tanpa emoji, tanpa judul markdown atau tabel.
 
@@ -67,6 +71,18 @@ function parseAnswer(content: string): string | null {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const rl = checkRateLimit(`chat:${clientIp(request)}`, RATE_LIMIT_PER_MIN, RATE_WINDOW_MS);
+  if (!rl.allowed) {
+    return new Response(JSON.stringify({ error: "rate_limited", retry_after_sec: rl.retryAfterSec }), {
+      status: 429,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Retry-After": String(rl.retryAfterSec),
+      },
+    });
+  }
+
   let rawBody: unknown;
   try {
     rawBody = await request.json();
