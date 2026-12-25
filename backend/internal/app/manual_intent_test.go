@@ -71,8 +71,8 @@ func TestManualIntentCreateEvidenceAndComplianceCheck(t *testing.T) {
 	if jOut.Status != "draft" || jOut.AutoPosted || jOut.EntryMode != "manual" || jOut.Intent != "out" {
 		t.Fatalf("unexpected draft metadata: %+v", jOut)
 	}
-	if len(jOut.RequiredDocs) != 3 || len(jOut.MissingDocs) != 3 || jOut.HasEvidence {
-		t.Fatalf("expected 3 missing docs before attach (PKP rent), got req=%d miss=%d has=%t", len(jOut.RequiredDocs), len(jOut.MissingDocs), jOut.HasEvidence)
+	if len(jOut.RequiredDocs) != 3 || len(jOut.MissingDocs) != 3 || jOut.HasEvidence || jOut.Sources == nil {
+		t.Fatalf("expected 3 missing docs and non-nil empty sources before attach (PKP rent), got req=%d miss=%d has=%t sourcesNil=%t", len(jOut.RequiredDocs), len(jOut.MissingDocs), jOut.HasEvidence, jOut.Sources == nil)
 	}
 	if err := validateLinesDB(ctx, a.db, jOut.Lines); err != nil {
 		t.Fatalf("draft unbalanced: %v", err)

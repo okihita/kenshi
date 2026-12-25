@@ -152,7 +152,7 @@ func (a *App) ListDocuments(ctx context.Context) ([]Document, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Document
+	out := []Document{}
 	for rows.Next() {
 		var d Document
 		if err := rows.Scan(&d.ID, &d.Kind, &d.Filename, &d.UploadedAt, &d.ItemCount, &d.ArtifactURL, &d.ArtifactMime, &d.ArtifactSHA256); err != nil {

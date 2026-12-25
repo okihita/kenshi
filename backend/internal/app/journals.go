@@ -63,7 +63,7 @@ func loadJournalLines(ctx context.Context, q execer, journalID string) ([]ledger
 		return nil, err
 	}
 	defer rows.Close()
-	var lines []ledger.Line
+	lines := []ledger.Line{}
 	for rows.Next() {
 		var l ledger.Line
 		if err := rows.Scan(&l.AccountCode, &l.Debit, &l.Credit, &l.Memo); err != nil {
@@ -80,7 +80,7 @@ func loadJournalSources(ctx context.Context, q execer, journalID string) ([]Jour
 		return nil, err
 	}
 	defer rows.Close()
-	var out []JournalSource
+	out := []JournalSource{}
 	for rows.Next() {
 		var s JournalSource
 		if err := rows.Scan(&s.DocumentID, &s.Filename, &s.Quote, &s.ArtifactURL, &s.ArtifactMime, &s.ArtifactSHA256); err != nil {
@@ -110,6 +110,12 @@ func loadJournal(ctx context.Context, q execer, id string) (Journal, error) {
 }
 
 func (a *App) decorateJournal(j *Journal) {
+	if j.Lines == nil {
+		j.Lines = []ledger.Line{}
+	}
+	if j.Sources == nil {
+		j.Sources = []JournalSource{}
+	}
 	j.Amount = ledger.JournalAmount(j.Lines)
 	j.HasEvidence = len(j.Sources) > 0
 	if len(j.RequiredDocs) > 0 {
@@ -164,7 +170,7 @@ func (a *App) ListJournals(ctx context.Context, status string) ([]Journal, error
 	if err != nil {
 		return nil, err
 	}
-	var out []Journal
+	out := []Journal{}
 	for rows.Next() {
 		j, err := scanJournalRow(rows)
 		if err != nil {

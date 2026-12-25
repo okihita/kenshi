@@ -130,23 +130,26 @@ export function JournalSources({
   onApprove,
   onReject,
 }: {
-  sources: JournalSource[];
+  sources: JournalSource[] | null | undefined;
   journal?: Journal;
   onApprove?: (j: Journal) => void;
   onReject?: (j: Journal) => void;
 }) {
   const [activeSource, setActiveSource] = useState<JournalSource | null>(null);
-  if (sources.length === 0) {
+  const list = sources ?? [];
+  if (list.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-line-strong bg-paper/40 px-4 py-4 text-[12.5px] text-muted">
-        Tanpa sumber dokumen — jurnal pembuka atau jurnal balik.
+        {journal?.entry_mode === "manual"
+          ? "Tanpa dokumen bukti — lampirkan bukti pendukung di atas."
+          : "Tanpa sumber dokumen — jurnal pembuka atau jurnal balik."}
       </div>
     );
   }
   return (
     <>
       <div className="space-y-2.5">
-        {sources.map((s, i) => (
+        {list.map((s, i) => (
           <SourceCard key={`${s.document_id}-${i}`} source={s} index={i} onInspect={setActiveSource} />
         ))}
       </div>
@@ -326,7 +329,7 @@ export function JournalDetail({
       <div>
         <div className="mb-2 flex items-center justify-between">
           <Kicker>Sumber angka</Kicker>
-          <span className="text-[11.5px] text-muted">{journal.sources.length} dokumen</span>
+          <span className="text-[11.5px] text-muted">{(journal.sources ?? []).length} dokumen</span>
         </div>
         <JournalSources sources={journal.sources} journal={journal} />
       </div>
