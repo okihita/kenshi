@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
@@ -22,6 +22,9 @@ import { DailyBarsChart, MonthlyBarsChart, Sparkline } from "@/components/charts
 import { useApi, useJakartaMonth, useTodayLabel } from "@/lib/hooks";
 import { formatDate, formatIDR, formatPct, formatSigned, formatTime } from "@/lib/format";
 import { actionMeta, actorLabel } from "@/lib/labels";
+import { setPendingDroppedFile } from "@/lib/pending-drop";
+import { isSupportedDocumentFilename } from "@/lib/document-intake";
+import { useToast } from "@/components/toast";
 import type { ComplianceOverview, Overview } from "@/lib/api";
 
 function quickAsksFor(latestLabel?: string): string[] {
@@ -40,7 +43,57 @@ export default function DashboardPage() {
   const complianceApi = useApi<ComplianceOverview>("/api/compliance/overview");
   const today = useTodayLabel();
   const monthFromClock = useJakartaMonth();
+  const toast = useToast();
   const [chartView, setChartView] = useState<"all" | "month">("all");
+  const [dropActive, setDropActive] = useState(false);
+  const dragDepthRef = useRef(0);
+
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+    const onDragEnter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepthRef.current += 1;
+      setDropActive(true);
+    };
+    const onDragOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+    };
+    const onDragLeave = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) setDropActive(false);
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepthRef.current = 0;
+      setDropActive(false);
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      if (!isSupportedDocumentFilename(file.name)) {
+        toast.push({
+          tone: "error",
+          title: "Format belum didukung",
+          description: "Gunakan PDF, gambar JPG/PNG/WebP, Word DOC/DOCX, atau Excel XLS/XLSX.",
+        });
+        return;
+      }
+      setPendingDroppedFile(file);
+      router.push("/box");
+    };
+    window.addEventListener("dragenter", onDragEnter);
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("dragleave", onDragLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragenter", onDragEnter);
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("dragleave", onDragLeave);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, [router, toast]);
 
   useEffect(() => {
     if (!data?.needs_onboarding) return;
@@ -137,11 +190,33 @@ export default function DashboardPage() {
 
   return (
     <div>
+      {dropActive ? (
+        <div
+          aria-live="polite"
+          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-paper p-6"
+        >
+          <div className="flex w-full max-w-md flex-col items-center rounded-xl border-2 border-dashed border-forest bg-card px-8 py-12 text-center shadow-lg">
+            <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-mint text-mint-ink">
+              <Icon name="upload" className="h-6 w-6" />
+            </span>
+            <p className="mt-4 text-[16px] font-semibold text-ink">
+              Lepas dokumen untuk diproses di AI Box
+            </p>
+            <p className="mt-1.5 text-[12.5px] text-muted">
+              PDF, JPG, PNG, WebP, DOCX, atau XLSX — otomatis diarahkan ke AI Box.
+            </p>
+          </div>
+        </div>
+      ) : null}
+
       <PageHeader
         title="Ringkasan"
         meta={today}
         actions={
           <>
+            <Link href="/box?mode=manual" className={buttonStyles("secondary", "md")}>
+              Catat manual
+            </Link>
             <Link href="/box" className={buttonStyles("primary", "md")}>
               <Icon name="plus" className="h-4 w-4" />
               Masukkan dokumen
@@ -332,22 +407,15 @@ export default function DashboardPage() {
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-[11.5px] text-muted">
             <span>
-              <span className="tnum font-medium text-ink-soft">{data.journals}</span> jurnal
-            </span>
-            <span>
-              <span className="tnum font-medium text-ink-soft">{data.posted}</span> diposting
+              <span className="tnum font-medium text-ink-soft">{data.posted}</span> jurnal diposting
             </span>
             {data.pending_count > 0 ? (
               <span>
-                <span className="tnum font-medium text-ink-soft">{data.pending_count}</span> menunggu
+                <span className="tnum font-medium text-ink-soft">{data.pending_count}</span> menunggu persetujuan
               </span>
             ) : null}
-            <span>
-              <span className="tnum font-medium text-ink-soft">{data.reversed}</span> dibatalkan
-            </span>
             <span className="ml-auto">
-              <span className="tnum font-medium text-ink-soft">{data.documents}</span> dokumen ·{" "}
-              <span className="tnum font-medium text-ink-soft">{data.unprocessed_items}</span> baris belum diproses
+              <span className="tnum font-medium text-ink-soft">{data.documents}</span> dokumen
             </span>
           </div>
         </Card>

@@ -98,6 +98,13 @@ export default function BoxPage() {
   const historyDragRef = useRef<{ pointerId: number; offset: number } | null>(null);
   const [compactTab, setCompactTab] = useState<CompactTab>("workbench");
   const [inputMode, setInputMode] = useState<"auto" | "manual">("auto");
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const mode = new URLSearchParams(window.location.search).get("mode");
+      if (mode === "manual") setInputMode("manual");
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [analysisTab, setAnalysisTab] = useState<AnalysisTab>("doc");
   const [runResult, setRunResult] = useState<RunResult | null>(null);
   // When a wide workspace narrows (e.g. Tanya panel docked), keep the user's
