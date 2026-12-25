@@ -11,6 +11,11 @@ import {
   PageHeader,
   SectionTitle,
   Segmented,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
   buttonStyles,
   cx,
@@ -22,6 +27,7 @@ import { DailyBarsChart, MonthlyBarsChart, Sparkline } from "@/components/charts
 import { useApi, useJakartaMonth, useTodayLabel } from "@/lib/hooks";
 import { formatDate, formatIDR, formatPct, formatSigned, formatTime } from "@/lib/format";
 import { actionMeta, actorLabel } from "@/lib/labels";
+import { TIMEZONE_OPTIONS, timezoneShortLabel, useTimezone, type TimezoneOption } from "@/lib/timezone";
 import { setPendingDroppedFile } from "@/lib/pending-drop";
 import { isSupportedDocumentFilename } from "@/lib/document-intake";
 import { useToast } from "@/components/toast";
@@ -43,6 +49,7 @@ export default function DashboardPage() {
   const complianceApi = useApi<ComplianceOverview>("/api/compliance/overview");
   const today = useTodayLabel();
   const monthFromClock = useJakartaMonth();
+  const [timeZone, setTimeZone] = useTimezone();
   const toast = useToast();
   const [chartView, setChartView] = useState<"all" | "month">("all");
   const [dropActive, setDropActive] = useState(false);
@@ -127,7 +134,7 @@ export default function DashboardPage() {
   const todayISO = (() => {
     try {
       return new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Jakarta",
+        timeZone,
         year: "numeric",
         month: "2-digit",
         day: "2-digit",
@@ -211,7 +218,27 @@ export default function DashboardPage() {
 
       <PageHeader
         title="Ringkasan"
-        meta={today}
+        meta={
+          <span className="inline-flex items-center gap-1.5">
+            <span>{today}</span>
+            {today ? <span aria-hidden="true">·</span> : null}
+            <Select value={timeZone} onValueChange={(v) => setTimeZone(v as TimezoneOption["id"])}>
+              <SelectTrigger
+                aria-label="Zona waktu"
+                className="h-6 w-auto gap-1 border-transparent bg-transparent px-1.5 py-0 font-mono text-[11px] font-medium text-muted shadow-none hover:bg-paper hover:text-ink"
+              >
+                <SelectValue>{timezoneShortLabel(timeZone)}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {TIMEZONE_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </span>
+        }
         actions={
           <>
             <Link href="/box?mode=manual" className={buttonStyles("secondary", "md")}>
@@ -668,8 +695,8 @@ export default function DashboardPage() {
                 const meta = actionMeta(e.action);
                 return (
                   <li key={e.id} className="flex items-start gap-3 py-2.5">
-                    <span className="tnum mt-0.5 w-9 shrink-0 font-mono text-[10.5px] leading-4 text-muted">
-                      {formatTime(e.at)}
+                    <span className="tnum mt-0.5 w-11 shrink-0 font-mono text-[10.5px] leading-4 text-muted">
+                      {formatTime(e.at, { timeZone })}
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="line-clamp-2 text-[12.5px] leading-snug text-ink-soft">{e.summary}</p>

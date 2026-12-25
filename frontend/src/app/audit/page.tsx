@@ -18,6 +18,7 @@ import {
 } from "@/components/ui";
 import { useApi, useClientNow } from "@/lib/hooks";
 import { formatDateTime, formatTime } from "@/lib/format";
+import { timezoneShortLabel, useTimezone } from "@/lib/timezone";
 import { actionMeta, actorLabel, toneBadge } from "@/lib/labels";
 import type { AuditEvent } from "@/lib/api";
 
@@ -74,6 +75,7 @@ export default function AuditPage() {
   const [actor, setActor] = useState<ActorFilter>("all");
   const [visible, setVisible] = useState(60);
   const [selected, setSelected] = useState<AuditEvent | null>(null);
+  const [timeZone] = useTimezone();
   const now = useClientNow();
 
   const events = useMemo(() => data?.events ?? [], [data]);
@@ -231,7 +233,9 @@ export default function AuditPage() {
                               onClick={() => setSelected(e)}
                               className="-mx-2 grid w-[calc(100%+16px)] cursor-pointer grid-cols-[44px_64px_minmax(0,1fr)_16px] items-start gap-3 rounded-md px-2 py-3 text-left transition-colors hover:bg-paper/60 active:translate-y-px sm:grid-cols-[52px_76px_minmax(0,1fr)_20px]"
                             >
-                              <span className="tnum pt-0.5 font-mono text-[11px] text-muted">{formatTime(e.at)}</span>
+                              <span className="tnum pt-0.5 font-mono text-[11px] text-muted" title={timezoneShortLabel(timeZone)}>
+                                {formatTime(e.at, { timeZone })}
+                              </span>
                               <span className="pt-0.5 text-[11.5px] text-ink-soft">{actorLabel(e.actor)}</span>
                               <span className="min-w-0">
                                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
