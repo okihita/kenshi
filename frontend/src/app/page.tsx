@@ -16,6 +16,7 @@ import {
 } from "@/components/ui";
 import CountMoney from "@/components/reactbits/CountMoney";
 import GuideSummaryCard from "@/components/GuideSummaryCard";
+import { CashAmount } from "@/components/CashAmount";
 import { MonthlyBarsChart, Sparkline } from "@/components/charts";
 import { useApi, useJakartaMonth, useTodayLabel } from "@/lib/hooks";
 import { formatDate, formatIDR, formatPct, formatSigned, formatTime } from "@/lib/format";
@@ -498,7 +499,9 @@ export default function DashboardPage() {
                         {j.id} · {formatDate(j.date)} · keyakinan {Math.round(j.confidence * 100)}%
                       </p>
                     </div>
-                    <p className="tnum text-[13px] font-semibold text-ink sm:ml-auto">{formatIDR(j.amount)}</p>
+                    <span className="sm:ml-auto">
+                      <CashAmount journal={j} className="text-[13px] font-semibold" />
+                    </span>
                     <Icon name="chevron-right" className="h-4 w-4 shrink-0 text-muted/60" />
                   </Link>
                 </li>

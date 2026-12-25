@@ -31,6 +31,7 @@ import { useToast } from "@/components/toast";
 import ApprovalRulesForm from "@/components/ApprovalRulesForm";
 import HoldButton from "@/components/reactbits/HoldButton";
 import { JournalDrawer, JournalLines, JournalSources } from "@/components/JournalDetail";
+import { CashAmount } from "@/components/CashAmount";
 import { ArtifactViewerModal } from "@/components/ArtifactViewerModal";
 import { notifyDataChanged, useApi } from "@/lib/hooks";
 import { formatDate, formatDateTime, formatIDR, timeLeft } from "@/lib/format";
@@ -730,9 +731,13 @@ function DraftCard({
 
           <div className="mt-4 rounded-lg border border-line bg-card px-4 py-3.5">
             <p className="text-[11.5px] font-medium text-muted">Nilai draf</p>
-            <p className="tnum mt-1.5 text-[24px] font-semibold leading-none tracking-[-0.01em] text-ink">
-              {formatIDR(journal.amount)}
-            </p>
+            <div className="mt-1.5">
+              <CashAmount
+                journal={journal}
+                align="left"
+                className="text-[24px] font-semibold leading-none tracking-[-0.01em]"
+              />
+            </div>
             <p className="mt-1.5 text-[11px] text-muted">Belum menyentuh buku besar.</p>
           </div>
 
@@ -885,8 +890,8 @@ function HistoryRow({
       </button>
 
       <div className="flex w-full shrink-0 items-center gap-2.5 sm:w-auto">
-        <span className="tnum min-w-0 flex-1 text-left text-[13.5px] font-semibold text-ink sm:min-w-[112px] sm:flex-none sm:text-right">
-          {formatIDR(journal.amount)}
+        <span className="min-w-0 flex-1 text-left sm:min-w-[120px] sm:flex-none sm:text-right">
+          <CashAmount journal={journal} className="text-[13.5px] font-semibold" />
         </span>
         <span className="flex shrink-0 items-center justify-end gap-1.5 sm:min-w-[132px]">
           {variant === "posted" ? (
