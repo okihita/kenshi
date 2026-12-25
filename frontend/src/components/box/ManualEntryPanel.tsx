@@ -25,10 +25,42 @@ import type { Account, Company, Journal, ManualRequirementsResponse } from "@/li
 
 type Intent = "out" | "in" | "transfer";
 
-const INTENTS: Array<{ id: Intent; label: string; desc: string }> = [
-  { id: "out", label: "Uang keluar", desc: "Bayar sewa, bahan, gaji, operasional, aset" },
-  { id: "in", label: "Uang masuk", desc: "Penjualan, pencairan pinjaman, modal" },
-  { id: "transfer", label: "Pindah saldo", desc: "Mutasi antar kas dan rekening bank" },
+const INTENTS: Array<{
+  id: Intent;
+  label: string;
+  desc: string;
+  icon: "arrow-up" | "arrow-down" | "refresh";
+  activeCard: string;
+  activeIcon: string;
+  idleIcon: string;
+}> = [
+  {
+    id: "out",
+    label: "Uang keluar",
+    desc: "Bayar sewa, bahan, gaji, operasional, aset",
+    icon: "arrow-up",
+    activeCard: "border-clay bg-clay-soft",
+    activeIcon: "bg-clay text-white",
+    idleIcon: "bg-clay-soft text-clay-ink",
+  },
+  {
+    id: "in",
+    label: "Uang masuk",
+    desc: "Penjualan, pencairan pinjaman, modal",
+    icon: "arrow-down",
+    activeCard: "border-mint-ink bg-mint",
+    activeIcon: "bg-mint-ink text-white",
+    idleIcon: "bg-mint text-mint-ink",
+  },
+  {
+    id: "transfer",
+    label: "Pindah saldo",
+    desc: "Mutasi antar kas dan rekening bank",
+    icon: "refresh",
+    activeCard: "border-forest bg-sky-soft",
+    activeIcon: "bg-forest text-white",
+    idleIcon: "bg-sky-soft text-sky-ink",
+  },
 ];
 
 const ACCEPT_PROOF = ".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx";
@@ -256,26 +288,37 @@ export function ManualEntryPanel({ company }: { company?: Company }) {
 
         {/* Intent selector */}
         <div className="mt-4 grid gap-2 sm:grid-cols-3">
-          {INTENTS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              aria-pressed={intent === opt.id}
-              onClick={() => {
-                setIntent(opt.id);
-                setFormError(null);
-              }}
-              className={cx(
-                "cursor-pointer rounded-xl border p-3 text-left transition-colors",
-                intent === opt.id
-                  ? "border-forest bg-lime-soft/50"
-                  : "border-line bg-card hover:border-line-strong",
-              )}
-            >
-              <p className="text-[13px] font-semibold text-ink">{opt.label}</p>
-              <p className="mt-0.5 text-[11px] leading-snug text-muted">{opt.desc}</p>
-            </button>
-          ))}
+          {INTENTS.map((opt) => {
+            const active = intent === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setIntent(opt.id);
+                  setFormError(null);
+                }}
+                className={cx(
+                  "cursor-pointer rounded-xl border p-3 text-left transition-colors",
+                  active ? opt.activeCard : "border-line bg-card hover:border-line-strong",
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  <span
+                    className={cx(
+                      "flex h-5 w-5 shrink-0 items-center justify-center rounded-md",
+                      active ? opt.activeIcon : opt.idleIcon,
+                    )}
+                  >
+                    <Icon name={opt.icon} className="h-3 w-3" strokeWidth={2.2} />
+                  </span>
+                  <p className="text-[13px] font-semibold text-ink">{opt.label}</p>
+                </div>
+                <p className="mt-1.5 text-[11px] leading-snug text-muted">{opt.desc}</p>
+              </button>
+            );
+          })}
         </div>
 
         <div className="mt-5 space-y-4">
