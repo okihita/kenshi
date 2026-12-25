@@ -105,6 +105,7 @@ export default function OnboardingPage() {
     { id: "acc-cash-1", name: "Kas Tunai", kind: "cash", last4: "", balanceInput: "" },
   ]);
   const [formError, setFormError] = useState<string | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const submitLockRef = useRef(false);
@@ -395,123 +396,6 @@ export default function OnboardingPage() {
               />
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="onb-start-date" className="block text-[12.5px] font-semibold text-ink">
-                  Tanggal mulai pembukuan
-                </label>
-                <Input
-                  id="onb-start-date"
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => {
-                    setStartDate(e.target.value);
-                    setFormError(null);
-                  }}
-                  className="mt-1.5"
-                />
-                <p className="mt-1 text-[11.5px] text-muted">
-                  Periode aktif pertama dan jurnal pembuka dimulai pada tanggal ini.
-                </p>
-              </div>
-              <div>
-                <label htmlFor="onb-year-end" className="block text-[12.5px] font-semibold text-ink">
-                  Akhir tahun buku
-                </label>
-                <Select value={yearEnd} onValueChange={setYearEnd}>
-                  <SelectTrigger id="onb-year-end" className="mt-1.5 text-[13px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {YEAR_ENDS.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="mt-1 text-[11.5px] text-muted">
-                  Bisa diubah kapan saja di Pengaturan sebelum periode ditutup.
-                </p>
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div>
-                <label htmlFor="onb-purpose" className="block text-[12.5px] font-semibold text-ink">
-                  Tujuan pelaporan
-                </label>
-                <Select value={purpose} onValueChange={(v) => setPurpose(v as ReportingPurpose)}>
-                  <SelectTrigger id="onb-purpose" className="mt-1.5 text-[13px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PURPOSES.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <label htmlFor="onb-preparer" className="block text-[12.5px] font-semibold text-ink">
-                  Penyusun laporan
-                </label>
-                <Input
-                  id="onb-preparer"
-                  value={preparer}
-                  onChange={(e) => setPreparer(e.target.value)}
-                  placeholder="Nama penyusun"
-                  className="mt-1.5"
-                />
-              </div>
-              <div>
-                <label htmlFor="onb-approver" className="block text-[12.5px] font-semibold text-ink">
-                  Penanggung jawab
-                </label>
-                <Input
-                  id="onb-approver"
-                  value={approver}
-                  onChange={(e) => setApprover(e.target.value)}
-                  placeholder="Nama penanggung jawab"
-                  className="mt-1.5"
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="onb-tax-regime" className="block text-[12.5px] font-semibold text-ink">
-                  Regime pajak penghasilan
-                </label>
-                <Select value={taxRegime} onValueChange={(v) => setTaxRegime(v as TaxRegime)}>
-                  <SelectTrigger id="onb-tax-regime" className="mt-1.5 text-[13px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="pp23_final">PPh final UMKM 0,5% (PP 23/2018)</SelectItem>
-                    <SelectItem value="badan_31e">PPh Badan tarif umum + Pasal 31E</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex items-end pb-1">
-                <label htmlFor="onb-pkp" className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-paper/60 px-3.5 py-2.5 text-[12px] text-ink">
-                  <input
-                    id="onb-pkp"
-                    type="checkbox"
-                    checked={pkp}
-                    onChange={(e) => setPkp(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 accent-forest"
-                  />
-                  <span>
-                    <span className="block font-semibold">Pengusaha Kena Pajak (PKP)</span>
-                    <span className="text-[11px] text-muted">Centang jika usaha memungut dan melaporkan PPN.</span>
-                  </span>
-                </label>
-              </div>
-            </div>
-
             <div>
               <p className="text-[12.5px] font-semibold text-ink">Standar pelaporan keuangan</p>
               <div className="mt-2 grid gap-3 sm:grid-cols-2">
@@ -551,6 +435,149 @@ export default function OnboardingPage() {
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* Postponable settings collapsed behind sensible defaults */}
+            <div className="rounded-xl border border-line bg-paper/45">
+              <button
+                type="button"
+                aria-expanded={advancedOpen}
+                aria-controls="onb-advanced-fields"
+                onClick={() => setAdvancedOpen((v) => !v)}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-paper"
+              >
+                <div className="min-w-0">
+                  <p className="text-[12.5px] font-semibold text-ink">
+                    Opsi lanjutan{" "}
+                    <span className="font-normal text-muted">(opsional · bisa diubah nanti di Pengaturan)</span>
+                  </p>
+                  <p className="mt-0.5 truncate text-[11.5px] text-muted">
+                    Mulai {startDate || "hari ini"} · Akhir tahun{" "}
+                    {YEAR_ENDS.find((y) => y.value === yearEnd)?.label.replace(" (standar kalender)", "") ?? yearEnd} ·{" "}
+                    {PURPOSES.find((p) => p.value === purpose)?.label ?? purpose} ·{" "}
+                    {taxRegime === "pp23_final" ? "PP 23/2018" : "PPh Badan 31E"} · {pkp ? "PKP" : "Non-PKP"}
+                  </p>
+                </div>
+                <Icon
+                  name="chevron-down"
+                  className={cx("h-4 w-4 shrink-0 text-muted transition-transform", advancedOpen && "rotate-180")}
+                />
+              </button>
+
+              {advancedOpen ? (
+                <div id="onb-advanced-fields" className="space-y-4 border-t border-line px-4 py-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="onb-start-date" className="block text-[12px] font-semibold text-ink">
+                        Tanggal mulai pembukuan
+                      </label>
+                      <Input
+                        id="onb-start-date"
+                        type="date"
+                        value={startDate}
+                        onChange={(e) => {
+                          setStartDate(e.target.value);
+                          setFormError(null);
+                        }}
+                        className="mt-1.5"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="onb-year-end" className="block text-[12px] font-semibold text-ink">
+                        Akhir tahun buku
+                      </label>
+                      <Select value={yearEnd} onValueChange={setYearEnd}>
+                        <SelectTrigger id="onb-year-end" className="mt-1.5 text-[13px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {YEAR_ENDS.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div>
+                      <label htmlFor="onb-purpose" className="block text-[12px] font-semibold text-ink">
+                        Tujuan pelaporan
+                      </label>
+                      <Select value={purpose} onValueChange={(v) => setPurpose(v as ReportingPurpose)}>
+                        <SelectTrigger id="onb-purpose" className="mt-1.5 text-[13px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {PURPOSES.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <label htmlFor="onb-preparer" className="block text-[12px] font-semibold text-ink">
+                        Penyusun laporan
+                      </label>
+                      <Input
+                        id="onb-preparer"
+                        value={preparer}
+                        onChange={(e) => setPreparer(e.target.value)}
+                        placeholder="Pemilik"
+                        className="mt-1.5"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="onb-approver" className="block text-[12px] font-semibold text-ink">
+                        Penanggung jawab
+                      </label>
+                      <Input
+                        id="onb-approver"
+                        value={approver}
+                        onChange={(e) => setApprover(e.target.value)}
+                        placeholder="Pemilik"
+                        className="mt-1.5"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="onb-tax-regime" className="block text-[12px] font-semibold text-ink">
+                        Regime pajak penghasilan
+                      </label>
+                      <Select value={taxRegime} onValueChange={(v) => setTaxRegime(v as TaxRegime)}>
+                        <SelectTrigger id="onb-tax-regime" className="mt-1.5 text-[13px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="pp23_final">PPh final UMKM 0,5% (PP 23/2018)</SelectItem>
+                          <SelectItem value="badan_31e">PPh Badan tarif umum + Pasal 31E</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="flex items-end pb-0.5">
+                      <label htmlFor="onb-pkp" className="flex w-full cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-card px-3.5 py-2 text-[12px] text-ink">
+                        <input
+                          id="onb-pkp"
+                          type="checkbox"
+                          checked={pkp}
+                          onChange={(e) => setPkp(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 accent-forest"
+                        />
+                        <span>
+                          <span className="block font-semibold">Pengusaha Kena Pajak (PKP)</span>
+                          <span className="text-[11px] text-muted">Centang jika usaha memungut PPN.</span>
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
             </div>
 
             <div className="flex items-center justify-end border-t border-line pt-5">
