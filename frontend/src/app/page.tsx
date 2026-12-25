@@ -664,7 +664,7 @@ export default function DashboardPage() {
                 <span>
                   Total menunggu <span className="tnum font-semibold text-ink">{formatIDR(pendingTotal)}</span>
                 </span>
-                <span>{pending.length} draf · belum menyentuh buku besar</span>
+                <span>{data.pending_count} draf · belum menyentuh buku besar</span>
               </div>
             </div>
           ) : null}
@@ -690,24 +690,33 @@ export default function DashboardPage() {
               Belum ada aktivitas tercatat.
             </p>
           ) : (
-            <ul className="mt-2 divide-y divide-line/80">
-              {recent_audit.slice(0, 5).map((e) => {
-                const meta = actionMeta(e.action);
-                return (
-                  <li key={e.id} className="flex items-start gap-3 py-2.5">
-                    <span className="tnum mt-0.5 w-11 shrink-0 font-mono text-[10.5px] leading-4 text-muted">
-                      {formatTime(e.at, { timeZone })}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="line-clamp-2 text-[12.5px] leading-snug text-ink-soft">{e.summary}</p>
-                      <p className="mt-0.5 text-[11px] text-muted">
-                        {actorLabel(e.actor)} · <span className="font-mono">{meta.label}</span>
-                      </p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="mt-2 space-y-3">
+              {groupAuditByDay(recent_audit.slice(0, 5), timeZone, todayISO).map((group) => (
+                <div key={group.key}>
+                  <p className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">
+                    {group.label}
+                  </p>
+                  <ul className="mt-1 divide-y divide-line/80">
+                    {group.items.map((e) => {
+                      const meta = actionMeta(e.action);
+                      return (
+                        <li key={e.id} className="flex items-start gap-3 py-2.5">
+                          <span className="tnum mt-0.5 w-11 shrink-0 font-mono text-[10.5px] leading-4 text-muted">
+                            {formatTime(e.at, { timeZone })}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="line-clamp-2 text-[12.5px] leading-snug text-ink-soft">{e.summary}</p>
+                            <p className="mt-0.5 text-[11px] text-muted">
+                              {actorLabel(e.actor)} · <span className="font-mono">{meta.label}</span>
+                            </p>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </div>
           )}
         </Card>
 
@@ -819,6 +828,44 @@ function ComplianceStrip({ data, className }: { data: ComplianceOverview; classN
       </Link>
     </section>
   );
+}
+
+function groupAuditByDay(
+  items: Overview["recent_audit"],
+  timeZone: string,
+  todayKey?: string,
+): Array<{ key: string; label: string; items: Overview["recent_audit"] }> {
+  const fmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  let yesterdayKey = "";
+  if (todayKey && /^\d{4}-\d{2}-\d{2}$/.test(todayKey)) {
+    const [y, m, d] = todayKey.split("-").map(Number);
+    yesterdayKey = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+  }
+  const groups: Array<{ key: string; label: string; items: Overview["recent_audit"] }> = [];
+  for (const item of items) {
+    const dt = new Date(item.at);
+    const key = Number.isNaN(dt.getTime()) ? "unknown" : fmt.format(dt);
+    let group = groups[groups.length - 1];
+    if (!group || group.key !== key) {
+      const label =
+        key === "unknown"
+          ? "Lainnya"
+          : todayKey && key === todayKey
+            ? "Hari ini"
+            : yesterdayKey && key === yesterdayKey
+              ? "Kemarin"
+              : formatDate(key);
+      group = { key, label, items: [] };
+      groups.push(group);
+    }
+    group.items.push(item);
+  }
+  return groups;
 }
 
 function DashboardSkeleton() {
