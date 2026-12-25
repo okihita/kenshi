@@ -17,6 +17,34 @@ func seededApp(t *testing.T) (*App, context.Context) {
 	return a, ctx
 }
 
+func TestSeedDemoResetsComplianceDecisions(t *testing.T) {
+	a := newTestApp(t)
+	ctx := context.Background()
+	if _, err := a.UpdateAccountingPolicy(ctx, "inventory", "fifo"); err != nil {
+		t.Fatalf("mutate policy before seed: %v", err)
+	}
+	if _, err := a.UpdateComplianceProfile(ctx, ComplianceProfilePatch{Framework: strPtr("SAK_EMKM")}); err != nil {
+		t.Fatalf("mutate profile before seed: %v", err)
+	}
+	if _, err := a.SeedDemo(ctx); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	policies, err := a.CompliancePolicies(ctx)
+	if err != nil {
+		t.Fatalf("policies: %v", err)
+	}
+	if policies.Framework != "SAK_EP" || policies.Policies[0].Value != "weighted_average" {
+		t.Fatalf("seed did not reset compliance decisions: %+v", policies)
+	}
+	overview, err := a.ComplianceOverview(ctx)
+	if err != nil {
+		t.Fatalf("overview: %v", err)
+	}
+	if overview.Status.Blockers != 2 || overview.Status.Closed || overview.Profile.Framework != "SAK_EP" {
+		t.Fatalf("seed compliance overview = %+v", overview.Status)
+	}
+}
+
 func TestComplianceReadModelsOnSeededBooks(t *testing.T) {
 	a, ctx := seededApp(t)
 

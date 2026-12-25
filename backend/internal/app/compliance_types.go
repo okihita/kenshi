@@ -313,7 +313,6 @@ type complianceSnapshot struct {
 	Journals    []Journal
 	Accounts    []ledger.Account
 	CompanyName string
-	Period      CompliancePeriod
 }
 
 type complianceAudit struct {

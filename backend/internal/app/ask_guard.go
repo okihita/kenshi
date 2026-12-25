@@ -2,6 +2,7 @@ package app
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -118,7 +119,7 @@ func actionsForIntent(intent string, pendingCount int) []AskAction {
 	case "pending":
 		label := "Buka persetujuan"
 		if pendingCount > 0 {
-			label = "Tinjau " + itoa(pendingCount) + " draf"
+			label = "Tinjau " + strconv.Itoa(pendingCount) + " draf"
 		}
 		return []AskAction{{Label: label, Href: "/review"}}
 	case "summary":
@@ -126,28 +127,6 @@ func actionsForIntent(intent string, pendingCount int) []AskAction {
 	default:
 		return []AskAction{}
 	}
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	neg := n < 0
-	if neg {
-		n = -n
-	}
-	buf := make([]byte, 0, 12)
-	for n > 0 {
-		buf = append(buf, byte('0'+n%10))
-		n /= 10
-	}
-	if neg {
-		buf = append(buf, '-')
-	}
-	for i, j := 0, len(buf)-1; i < j; i, j = i+1, j-1 {
-		buf[i], buf[j] = buf[j], buf[i]
-	}
-	return string(buf)
 }
 
 func formatScopeLabel(postedCount int, monthLabels []string) string {
@@ -167,7 +146,7 @@ func formatScopeLabel(postedCount int, monthLabels []string) string {
 	if len(unique) > 1 {
 		rangeLabel = unique[0] + "–" + unique[len(unique)-1]
 	}
-	return "Dihitung dari " + itoa(postedCount) + " jurnal posted · " + rangeLabel
+	return "Dihitung dari " + strconv.Itoa(postedCount) + " jurnal posted · " + rangeLabel
 }
 
 func sanitizeAskContext(c AskContext) AskContext {

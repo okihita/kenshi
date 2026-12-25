@@ -116,10 +116,6 @@ func buildDisclosuresView(cs complianceState, snap complianceSnapshot) []Disclos
 	return out
 }
 
-func buildTaxCheck(cs complianceState, snap complianceSnapshot) TaxReconciliation {
-	return buildTax(cs, snap)
-}
-
 // buildChecks returns the deterministic pre-close checks for the active framework.
 func buildChecks(cs complianceState, snap complianceSnapshot) []ComplianceCheck {
 	core := computeCore(snap)
@@ -136,7 +132,7 @@ func buildChecks(cs complianceState, snap complianceSnapshot) []ComplianceCheck 
 			pending = append(pending, d)
 		}
 	}
-	tax := buildTaxCheck(cs, snap)
+	tax := buildTax(cs, snap)
 	policies := make([]AccountingPolicy, 0, len(cs.Policies))
 	for _, p := range cs.Policies {
 		if policyApplicable(p, fw) {

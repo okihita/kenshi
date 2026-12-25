@@ -103,7 +103,7 @@ func loadComplianceSnapshot(ctx context.Context, q execer, cs complianceState) (
 			return complianceSnapshot{}, err
 		}
 	}
-	return complianceSnapshot{Journals: journals, Accounts: accounts, CompanyName: company.Name, Period: cs.Period}, nil
+	return complianceSnapshot{Journals: journals, Accounts: accounts, CompanyName: company.Name}, nil
 }
 
 // mutateCompliance serialises one decision change: load → mutate → persist →
@@ -163,6 +163,12 @@ func (a *App) readCompliance(ctx context.Context) (complianceState, complianceSn
 		return complianceState{}, complianceSnapshot{}, err
 	}
 	return cs, snap, nil
+}
+
+// resetComplianceState returns decisions to their initial demo values. Called
+// when the demo seed is loaded into an empty database.
+func (a *App) resetComplianceState(ctx context.Context, q execer, at string) error {
+	return saveComplianceState(ctx, q, defaultComplianceState(), at)
 }
 
 // ---------------------------------------------------------------- read endpoints
@@ -240,6 +246,24 @@ func (a *App) ComplianceTransition(ctx context.Context) (TransitionPlan, error) 
 }
 
 // ---------------------------------------------------------------- mutations
+
+func findDisclosureState(cs *complianceState, id string) *Disclosure {
+	for i := range cs.Disclosures {
+		if cs.Disclosures[i].ID == id {
+			return &cs.Disclosures[i]
+		}
+	}
+	return nil
+}
+
+func findDisclosureByID(disclosures []Disclosure, id string) *Disclosure {
+	for i := range disclosures {
+		if disclosures[i].ID == id {
+			return &disclosures[i]
+		}
+	}
+	return nil
+}
 
 func ensurePeriodOpen(cs complianceState) error {
 	if cs.Period.Status == "closed" {
@@ -411,14 +435,7 @@ func (a *App) DraftDisclosure(ctx context.Context, id string) (Disclosure, error
 			return nil, false, err
 		}
 		view := buildDisclosuresView(*cs, snap)
-		var current *Disclosure
-		for i := range view {
-			if view[i].ID == id {
-				cp := view[i]
-				current = &cp
-				break
-			}
-		}
+		current := findDisclosureByID(view, id)
 		if current == nil {
 			return nil, false, fmt.Errorf("%w: catatan %s tidak ditemukan.", ErrNotFound, id)
 		}
@@ -428,13 +445,7 @@ func (a *App) DraftDisclosure(ctx context.Context, id string) (Disclosure, error
 		if current.Status == "confirmed" || current.Status == "not_applicable" {
 			return nil, false, fmt.Errorf("%w: catatan ini sudah diputuskan; perubahan kebijakan akan membuka kembali catatan terkait. Catatan terkonfirmasi tidak dapat ditimpa draf AI.", ErrConflict)
 		}
-		var stored *Disclosure
-		for i := range cs.Disclosures {
-			if cs.Disclosures[i].ID == id {
-				stored = &cs.Disclosures[i]
-				break
-			}
-		}
+		stored := findDisclosureState(cs, id)
 		if stored == nil {
 			return nil, false, fmt.Errorf("%w: catatan %s tidak ditemukan.", ErrNotFound, id)
 		}
@@ -466,17 +477,14 @@ func (a *App) DraftDisclosure(ctx context.Context, id string) (Disclosure, error
 }
 
 func findDisclosureView(cs complianceState, snap complianceSnapshot, id string) (Disclosure, error) {
-	for _, d := range buildDisclosuresView(cs, snap) {
-		if d.ID == id {
-			if !disclosureApplicable(d, cs.Profile.Framework) {
-				// Match the mock: after a mutation the returned note must still
-				// apply to the active framework.
-				return Disclosure{}, fmt.Errorf("%w: catatan %s tidak berlaku untuk kerangka yang dipilih.", ErrNotFound, id)
-			}
-			return d, nil
-		}
+	found := findDisclosureByID(buildDisclosuresView(cs, snap), id)
+	if found == nil {
+		return Disclosure{}, fmt.Errorf("%w: catatan %s tidak ditemukan.", ErrNotFound, id)
 	}
-	return Disclosure{}, fmt.Errorf("%w: catatan %s tidak ditemukan.", ErrNotFound, id)
+	if !disclosureApplicable(*found, cs.Profile.Framework) {
+		return Disclosure{}, fmt.Errorf("%w: catatan %s tidak berlaku untuk kerangka yang dipilih.", ErrNotFound, id)
+	}
+	return *found, nil
 }
 
 func (a *App) ConfirmDisclosure(ctx context.Context, id string, inputText *string) (Disclosure, error) {
@@ -485,14 +493,7 @@ func (a *App) ConfirmDisclosure(ctx context.Context, id string, inputText *strin
 			return nil, false, err
 		}
 		view := buildDisclosuresView(*cs, snap)
-		var found *Disclosure
-		for i := range view {
-			if view[i].ID == id {
-				cp := view[i]
-				found = &cp
-				break
-			}
-		}
+		found := findDisclosureByID(view, id)
 		if found == nil {
 			return nil, false, fmt.Errorf("%w: catatan %s tidak ditemukan.", ErrNotFound, id)
 		}
@@ -502,13 +503,7 @@ func (a *App) ConfirmDisclosure(ctx context.Context, id string, inputText *strin
 		if found.Status == "not_applicable" {
 			return nil, false, fmt.Errorf("%w: catatan ditandai tidak relevan; tandai ulang sebagai perlu konfirmasi melalui reset demo.", ErrConflict)
 		}
-		var stored *Disclosure
-		for i := range cs.Disclosures {
-			if cs.Disclosures[i].ID == id {
-				stored = &cs.Disclosures[i]
-				break
-			}
-		}
+		stored := findDisclosureState(cs, id)
 		if stored == nil {
 			return nil, false, fmt.Errorf("%w: catatan %s tidak ditemukan.", ErrNotFound, id)
 		}
@@ -575,14 +570,7 @@ func (a *App) MarkDisclosureNotApplicable(ctx context.Context, id, reason string
 			return nil, false, err
 		}
 		view := buildDisclosuresView(*cs, snap)
-		var found *Disclosure
-		for i := range view {
-			if view[i].ID == id {
-				cp := view[i]
-				found = &cp
-				break
-			}
-		}
+		found := findDisclosureByID(view, id)
 		if found == nil {
 			return nil, false, fmt.Errorf("%w: catatan %s tidak ditemukan.", ErrNotFound, id)
 		}
@@ -593,13 +581,7 @@ func (a *App) MarkDisclosureNotApplicable(ctx context.Context, id, reason string
 		if len([]rune(trimmed)) < 5 {
 			return nil, false, fmt.Errorf("%w: alasan tidak relevan wajib diisi (minimal 5 karakter).", ErrInvalid)
 		}
-		var stored *Disclosure
-		for i := range cs.Disclosures {
-			if cs.Disclosures[i].ID == id {
-				stored = &cs.Disclosures[i]
-				break
-			}
-		}
+		stored := findDisclosureState(cs, id)
 		if stored == nil {
 			return nil, false, fmt.Errorf("%w: catatan %s tidak ditemukan.", ErrNotFound, id)
 		}
