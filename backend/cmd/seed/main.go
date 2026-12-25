@@ -20,10 +20,10 @@ func envOr(key, def string) string {
 }
 
 func main() {
-	dbPath := flag.String("db", envOr("KENSHI_DB", store.DefaultDBPath), "path file SQLite")
+	dsn := flag.String("dsn", envOr("KENSHI_DATABASE_URL", store.DefaultDSN), "DSN PostgreSQL")
 	flag.Parse()
 
-	a, err := app.Open(*dbPath)
+	a, err := app.Open(*dsn)
 	if err != nil {
 		log.Fatalf("buka basis data: %v", err)
 	}
@@ -32,6 +32,6 @@ func main() {
 	if err != nil {
 		log.Fatalf("seed: %v", err)
 	}
-	log.Printf("Data demo dimuat ke %s: %d dokumen, %d jurnal, %d draf menunggu persetujuan, %d diposting, %d dibatalkan",
-		*dbPath, s.Documents, s.Journals, s.Pending, s.Posted, s.Reversed)
+	log.Printf("Data demo dimuat ke PostgreSQL: %d dokumen, %d jurnal, %d draf menunggu persetujuan, %d diposting, %d dibatalkan",
+		s.Documents, s.Journals, s.Pending, s.Posted, s.Reversed)
 }

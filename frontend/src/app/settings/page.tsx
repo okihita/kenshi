@@ -252,7 +252,7 @@ export default function SettingsPage() {
                 </>
               ) : (
                 <>
-                  Data berjalan di server Go + SQLite:{" "}
+                  Data berjalan di server Go + PostgreSQL:{" "}
                   <span className="tnum font-medium text-ink-soft">{overview?.documents ?? 0}</span> dokumen,{" "}
                   <span className="tnum font-medium text-ink-soft">{overview?.journals ?? 0}</span> jurnal,{" "}
                   <span className="tnum font-medium text-ink-soft">{overview?.pending_count ?? 0}</span> draf menunggu.
@@ -273,7 +273,7 @@ export default function SettingsPage() {
             <div className="mt-3 flex flex-wrap gap-2">
               <Badge tone="neutral" icon="shield">CV Kopi Lereng Merbabu · fiktif</Badge>
               <Badge tone="neutral" icon="clock">
-                {mock ? "6 bulan · Jun–Nov 2026" : `${complianceApi.data?.period.label ?? "OKT–NOV 2026"} · SQLite`}
+                {mock ? "6 bulan · Jun–Nov 2026" : `${complianceApi.data?.period.label ?? "OKT–NOV 2026"} · PostgreSQL`}
               </Badge>
               <Badge tone="neutral" icon="lock">{mock ? "Data lokal" : "Data server"}</Badge>
             </div>

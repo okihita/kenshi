@@ -3,17 +3,17 @@ package app
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"kenshi/internal/ledger"
+	"kenshi/internal/testdb"
 )
 
 func newTestApp(t *testing.T, opts ...Option) *App {
 	t.Helper()
-	a, err := Open(filepath.Join(t.TempDir(), "test.db"), opts...)
+	a, err := Open(testdb.DSN(t), opts...)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}

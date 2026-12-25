@@ -18,7 +18,7 @@ test("system-design diagrams are horizontal left-to-right Mermaid flowcharts", (
   assert.match(ACCOUNTING_WORKFLOW_MERMAID, /Buku besar/);
   assert.match(ACCOUNTING_WORKFLOW_MERMAID, /classDef gate/);
   assert.match(SYSTEM_ARCHITECTURE_MERMAID, /Mock browser/);
-  assert.match(SYSTEM_ARCHITECTURE_MERMAID, /Go API \+ SQLite/);
+  assert.match(SYSTEM_ARCHITECTURE_MERMAID, /Go API \+ PostgreSQL/);
   assert.match(SYSTEM_ARCHITECTURE_MERMAID, /\/llm\/chat/);
   assert.match(SYSTEM_ARCHITECTURE_MERMAID, /Command Code/);
 });
@@ -26,7 +26,7 @@ test("system-design diagrams are horizontal left-to-right Mermaid flowcharts", (
 test("system-design limits stay honest about LLM, RAG and Go parity", () => {
   const text = SYSTEM_LIMITS.map((item) => `${item.title} ${item.body}`).join(" ");
   assert.match(text, /Bukan LangGraph, tool calling, atau RAG/);
-  assert.match(text, /back-end Go|Backend Go|Go \+ SQLite/i);
+  assert.match(text, /back-end Go|Backend Go|Go \+ PostgreSQL/i);
   assert.match(text, /compliance\/\*/);
   assert.match(text, /Docker Compose/);
   assert.match(text, /KENSHI_LLM_API_KEY/);

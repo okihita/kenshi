@@ -28,7 +28,7 @@ func envOr(key, def string) string {
 
 func main() {
 	port := flag.String("port", envOr("PORT", "8080"), "port HTTP")
-	dbPath := flag.String("db", envOr("KENSHI_DB", store.DefaultDBPath), "path file SQLite")
+	dsn := flag.String("dsn", envOr("KENSHI_DATABASE_URL", store.DefaultDSN), "DSN PostgreSQL")
 	seed := flag.Bool("seed", false, "isi data demo jika basis data masih kosong")
 	flag.Parse()
 
@@ -37,7 +37,7 @@ func main() {
 		os.Getenv("KENSHI_LLM_API_KEY"),
 		envOr("KENSHI_LLM_MODEL", "gpt-4o-mini"),
 	)
-	a, err := app.Open(*dbPath, app.WithLLM(llm))
+	a, err := app.Open(*dsn, app.WithLLM(llm))
 	if err != nil {
 		log.Fatalf("buka basis data: %v", err)
 	}
@@ -71,7 +71,7 @@ func main() {
 		MaxHeaderBytes:    1 << 20,
 	}
 	go func() {
-		log.Printf("Kenshi API mendengarkan di http://localhost:%s (db: %s)", *port, *dbPath)
+		log.Printf("Kenshi API mendengarkan di http://localhost:%s (PostgreSQL)", *port)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server: %v", err)
 		}

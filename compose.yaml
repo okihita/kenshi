@@ -1,12 +1,41 @@
 name: kenshi
 
-# Kenshi full stack: Next.js (API mode, standalone) → Go API → SQLite volume.
+# Kenshi full stack: Next.js (API mode, standalone) → Go API → PostgreSQL.
 #   docker compose up -d --build
 #   open http://localhost:3000
+# By default Compose starts its own PostgreSQL 18 container (kenshi-pg volume).
+# To use an external database such as Neon instead, pass a DSN:
+#   KENSHI_DATABASE_URL=postgres://... docker compose up -d --build
 # Optional LLM polishing / OCR: pass frontend/.env.local (never baked into images)
 #   docker compose --env-file frontend/.env.local up -d --build
 
 services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: kenshi
+      POSTGRES_PASSWORD: kenshi
+      POSTGRES_DB: kenshi
+    ports:
+      - "127.0.0.1:${KENSHI_PG_PORT:-5432}:5432"
+    volumes:
+      - kenshi-pg:/var/lib/postgresql
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kenshi -d kenshi"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
+    stop_grace_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
   api:
     build:
       context: ./backend
@@ -14,14 +43,15 @@ services:
     command: ["-seed"]
     environment:
       PORT: "8080"
-      KENSHI_DB: /data/kenshi.db
+      KENSHI_DATABASE_URL: ${KENSHI_DATABASE_URL:-postgres://kenshi:kenshi@postgres:5432/kenshi?sslmode=disable}
       KENSHI_LLM_BASE_URL: ${KENSHI_LLM_BASE_URL:-}
       KENSHI_LLM_MODEL: ${KENSHI_LLM_MODEL:-}
       KENSHI_LLM_API_KEY: ${KENSHI_LLM_API_KEY:-}
     ports:
       - "127.0.0.1:${KENSHI_API_PORT:-8080}:8080"
-    volumes:
-      - kenshi-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
     read_only: true
     tmpfs:
       - /tmp
@@ -84,4 +114,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  kenshi-data:
+  kenshi-pg:

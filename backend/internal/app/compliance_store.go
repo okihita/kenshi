@@ -40,7 +40,7 @@ func saveComplianceState(ctx context.Context, q execer, cs complianceState, at s
 		return fmt.Errorf("marshal compliance state: %w", err)
 	}
 	if _, err := q.ExecContext(ctx,
-		`INSERT INTO compliance_state (id, data, updated_at) VALUES (1, ?, ?)
+		`INSERT INTO compliance_state (id, data, updated_at) VALUES (1, $1, $2)
 		 ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`,
 		string(data), at); err != nil {
 		return fmt.Errorf("simpan compliance state: %w", err)
