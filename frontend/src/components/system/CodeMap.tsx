@@ -292,7 +292,7 @@ export function CodeMapCard() {
 
       <p className="border-t border-line bg-paper/25 px-4 py-3 text-[11px] leading-relaxed text-muted sm:px-5">
         Arus data: browser → <span className="font-mono text-ink-soft">/api/*</span> di Next.js → Go API pada{" "}
-        <span className="font-mono text-ink-soft">:8080</span> (Docker) → SQLite <span className="font-mono text-ink-soft">/data/kenshi.db</span>.
+        <span className="font-mono text-ink-soft">:8080</span> (Docker) → PostgreSQL <span className="font-mono text-ink-soft">kenshi</span>.
         Mock browser memakai bentuk respons yang sama; keputusan kepatuhan disimpan di{" "}
         <span className="font-mono text-ink-soft">compliance_state</span> dan setiap perubahan menulis audit dalam
         transaksi yang sama.

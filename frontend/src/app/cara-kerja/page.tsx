@@ -92,7 +92,7 @@ export default function CaraKerjaPage() {
               </div>
             </div>
             <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-muted">
-              UI berbicara lewat adaptor bertipe ke backend mock di browser (default) atau Go API + SQLite
+              UI berbicara lewat adaptor bertipe ke backend mock di browser (default) atau Go API + PostgreSQL
               (opsional). Jalur Command Code hanya merapikan jawaban yang sudah dihitung mesin deterministik dan
               tidak pernah memegang kuncinya di sisi klien.
             </p>
@@ -110,7 +110,7 @@ export default function CaraKerjaPage() {
                   dan OCR; tanpa kunci atau saat terjadi galat, UI tetap memakai jawaban deterministik. Backend Go kini
                   mencakup seluruh kontrak termasuk{" "}
                   <span className="font-mono text-[11.5px] text-ink-soft">/api/compliance/*</span>; Docker Compose
-                  menjalankan web mode API + api + volume SQLite.
+                  menjalankan web mode API + api + postgres.
                 </>
               }
             />
@@ -126,7 +126,7 @@ export default function CaraKerjaPage() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <Kicker>Docker</Kicker>
-                <SectionTitle className="mt-1.5">Satu perintah: web + api + SQLite</SectionTitle>
+                <SectionTitle className="mt-1.5">Satu perintah: web + api + PostgreSQL</SectionTitle>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 <Badge tone="mint" icon="shield">
@@ -139,8 +139,10 @@ export default function CaraKerjaPage() {
             </div>
             <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-muted">
               <span className="font-mono text-[11.5px] text-ink-soft">compose.yaml</span> menjalankan web Next.js
-              standalone mode API (port 3000), api Go + SQLite yang otomatis memuat seed saat volume kosong, dan
-              volume <span className="font-mono text-[11.5px] text-ink-soft">/data</span> yang bertahan antar-restart.
+              standalone mode API (port 3000), api Go + PostgreSQL yang otomatis menjalankan migrasi dan memuat seed saat
+              basis data kosong, dan container{" "}
+              <span className="font-mono text-[11.5px] text-ink-soft">postgres</span> dengan volume{" "}
+              <span className="font-mono text-[11.5px] text-ink-soft">kenshi-pg</span> yang bertahan antar-restart.
               Web menunggu api sehat sebelum mulai.
             </p>
           </div>
@@ -154,11 +156,12 @@ export default function CaraKerjaPage() {
                 </li>
                 <li>
                   <span className="font-mono text-[11px] font-semibold text-ink">api</span> · Go 1.27,{" "}
-                  <span className="font-mono text-[10.5px] text-ink-soft">-seed</span>, SQLite WAL di /data.
+                  <span className="font-mono text-[10.5px] text-ink-soft">-seed</span>, PostgreSQL via KENSHI_DATABASE_URL.
                 </li>
                 <li>
-                  <span className="font-mono text-[11px] font-semibold text-ink">volume</span> · kenshi-data:
-                  /data/kenshi.db (seed dilewati bila sudah berisi).
+                  <span className="font-mono text-[11px] font-semibold text-ink">postgres</span> · Postgres 18, volume{" "}
+                  <span className="font-mono text-[10.5px] text-ink-soft">kenshi-pg</span>:
+                  /var/lib/postgresql (seed dilewati bila sudah berisi).
                 </li>
               </ul>
             </div>

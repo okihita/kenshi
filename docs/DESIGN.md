@@ -405,7 +405,7 @@ shadcn's `InputGroup` send button (see §5).
   `ssr: false`, Kenshi `themeVariables` + `classDef` node styles, `role="img"` with Indonesian description):
   (1) **Alur akuntansi** — AI Box → Agen → Gerbang (≤ batas & ≥ ambang) → Posting otomatis / Menunggu Persetujuan
   / Ditolak → Buku besar append-only → Keluaran (laba rugi, PPN, SAK EP, Tanya, audit) + Pembatalan ≤ 24 jam;
-  (2) **Peta sistem** — UI Browser → Adaptor API → Mock browser (default) / Go API + SQLite
+  (2) **Peta sistem** — UI Browser → Adaptor API → Mock browser (default) / Go API + PostgreSQL
   (`NEXT_PUBLIC_USE_API=1`, full parity incl. `/api/compliance/*`, Docker Compose), plus the dotted optional path
   UI → `/llm/chat` · `/llm/ocr` → Command Code; each keeps its source under **Lihat kode Mermaid**; the card
   header has no Mermaid badge.

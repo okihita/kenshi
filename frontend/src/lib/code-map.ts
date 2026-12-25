@@ -860,8 +860,8 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
   {
     id: "platform-docker",
     group: "ask",
-    title: "Platform: server, SQLite, audit transaksi, seed",
-    summary: "Proses HTTP, skema SQLite (WAL + foreign keys), penyimpanan keputusan kepatuhan, dan seed demo untuk Docker.",
+    title: "Platform: server, PostgreSQL, audit transaksi, seed",
+    summary: "Proses HTTP, skema PostgreSQL (pgx, migrasi idempoten), penyimpanan keputusan kepatuhan, dan seed demo untuk Docker.",
     functions: [
       {
         layer: "HTTP",
@@ -879,13 +879,13 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
         layer: "APP",
         file: "backend/cmd/server/main.go",
         symbol: "main",
-        does: "flag port/db/-seed, shutdown graceful, mulai HTTP server",
+        does: "flag port/dsn/-seed, shutdown graceful, mulai HTTP server",
       },
       {
         layer: "STORE",
         file: "backend/internal/store/store.go",
         symbol: "Open",
-        does: "migrasi skema (termasuk compliance_state), foreign_keys, WAL, busy_timeout",
+        does: "koneksi pgx, migrasi skema idempoten (termasuk compliance_state)",
       },
       {
         layer: "APP",

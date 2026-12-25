@@ -18,7 +18,7 @@ through `src/app/llm/ocr/route.ts` (`POST /llm/ocr`, session header, one retry o
 The configured `deepseek/deepseek-v4.1-flash-fast` model was verified with vision on a crumpled Typst receipt scan.
 CSV, TXT, JSON, PDF with text, DOC/DOCX and XLS/XLSX extraction is fully browser-side and needs no key.
 
-Optionally, the UI runs against the **Go 1.27 + SQLite API** (full parity, including `/api/compliance/*`) or the
+Optionally, the UI runs against the **Go 1.27 + PostgreSQL API** (full parity, including `/api/compliance/*`) or the
 one-command **Docker Compose** stack in [`../compose.yaml`](../compose.yaml):
 
 ```bash
@@ -120,6 +120,6 @@ test/           register.mjs (TS loader) + assistant.test.mts + system-diagram.t
 - **SAK EP compliance design:** [`../docs/SAKEP.md`](../docs/SAKEP.md) — architecture, screen spec, flows, mock
   endpoint contracts, implementation map and verification notes.
 - **Full story + walkthrough:** [`../README.md`](../README.md).
-- **Real Go API + SQLite backend:** [`../docs/FULLSTACK.md`](../docs/FULLSTACK.md) — full parity, Docker Compose,
+- **Real Go API + PostgreSQL backend:** [`../docs/FULLSTACK.md`](../docs/FULLSTACK.md) — full parity, Docker Compose,
   API reference. Start with `NEXT_PUBLIC_USE_API=1 npm run dev` to hit a local Go API through `/api/*` rewrites
   (`KENSHI_API_URL`, default `http://127.0.0.1:8080`), or `make docker-up` from the repo root.

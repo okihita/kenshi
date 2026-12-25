@@ -7,7 +7,7 @@ sources and confidence; you approve what matters; an append-only ledger keeps th
 **working product UI, end to end, in Bahasa Indonesia** — thirteen routes across the original back-office plus a
 **SAK EP compliance layer** (financial statements, disclosure drafting with human confirmation, accounting
 policies, COA mapping, period close, first-time adoption) — running against a deterministic in-browser mock
-backend by default, or the **Go 1.27 + SQLite API** with full parity and a one-command **Docker Compose** stack.
+backend by default, or the **Go 1.27 + PostgreSQL API** with full parity and a one-command **Docker Compose** stack.
 The mock needs zero setup: no server, no database, no API keys. Everything works offline; if you add a Command
 Code key to `frontend/.env.local` (optional), the chat can phrase answers through a server-only route while the
 deterministic ledger stays the source of truth.
@@ -32,15 +32,15 @@ cd frontend
 npm install
 npm run dev            # → http://localhost:3000 (mock browser backend)
 
-# Full stack: Next.js (API mode) + Go API + SQLite volume
+# Full stack: Next.js (API mode) + Go API + PostgreSQL 18
 make docker-up         # or: docker compose up -d --build
 open http://localhost:3000
 ```
 
 That is the whole setup. In mock mode the app seeds a complete demo company (*CV Kopi Lereng Merbabu*, Jun–Nov 2026)
-into the browser's `localStorage` on first load. In Docker/API mode the **Go server seeds its SQLite volume** on
-first start (9 documents, 31 journals, 3 drafts; period Okt–Nov 2026) and the UI is built with
-`NEXT_PUBLIC_USE_API=1`. Upload a document, run the agent, approve a draft, reverse a journal, ask
+into the browser's `localStorage` on first load. In Docker/API mode the **Go server migrates and seeds the
+PostgreSQL database** on first start (9 documents, 31 journals, 3 drafts; period Okt–Nov 2026) and the UI is built
+with `NEXT_PUBLIC_USE_API=1`. Upload a document, run the agent, approve a draft, reverse a journal, ask
 the books a question, export the ledger to CSV — it all works offline, in one tab. Reset everything from
 **Pengaturan → Reset data demo**.
 
@@ -52,14 +52,16 @@ the books a question, export the ledger to CSV — it all works offline, in one 
 | `npm run lint` | ESLint (Next.js core-web-vitals + TypeScript + React Compiler rules) |
 | `npm test` | Deterministic node tests for the assistant engine, guards, context chips, audit metadata, chat snapshot, Mermaid/system copy, the Panduan guide resolver, document intake (hard text/PDF/OCR parsing, PDF layout, row pagination) and the document library (Node ≥22.18) |
 | `npx tsc --noEmit` | Type-check the whole frontend |
-| `make docker-up` | Build + start the full stack (`web` → `api` → SQLite volume) on `:3000` |
-| `make docker-ps` / `make docker-down` | Show stack health / stop it (the `kenshi-data` volume persists) |
+| `make docker-up` | Build + start the full stack (`web` → `api` → PostgreSQL) on `:3000` |
+| `make docker-ps` / `make docker-down` | Show stack health / stop it (the `kenshi-pg` volume persists) |
+| `make test-db-up` / `make test-db-down` | Disposable PostgreSQL on `:55432` for the Go test suite |
 
-> **Full-stack mode (Go + SQLite + Docker).** The Go API now implements the **entire contract** — core accounting
-> plus all `/api/compliance/*` endpoints — with persistent decision state and audit in SQLite. The UI adapter
+> **Full-stack mode (Go + PostgreSQL + Docker).** The Go API now implements the **entire contract** — core accounting
+> plus all `/api/compliance/*` endpoints — with persistent decision state and audit in PostgreSQL. The UI adapter
 > switches to it when built/started with `NEXT_PUBLIC_USE_API=1` (`KENSHI_API_URL` rewrites `/api/*`). Docker
 > Compose (`compose.yaml`) builds the Next.js standalone frontend in API mode, the Go API (auto-seed on an empty
-> `/data` volume, non-root, healthchecks), and a named `kenshi-data` volume. See
+> database, non-root, healthchecks), and a `postgres:18-alpine` container with a named `kenshi-pg` volume. Set
+> `KENSHI_DATABASE_URL` to point the API at a managed PostgreSQL such as Neon instead. See
 > [docs/FULLSTACK.md](docs/FULLSTACK.md) for the API/Docker reference and the **code map on `/cara-kerja`** for
 > which backend function powers which screen.
 
@@ -108,7 +110,7 @@ kepatuhan → tanya & audit.**
 | **Buku besar** | `/ledger` | Four tabs: **Laba rugi** (chart, expense-composition donut from ledger lines, six-month table with totals), **Neraca saldo** (grouped by account type, balanced banner, debit/credit/saldo), **Buku besar** (searchable posting rows with clear button, **sortable columns**—Tanggal/Jurnal/Keterangan/Akun/Debit/Kredit toggles asc/desc with `aria-sort` and ties keeping API order, keyboard-accessible rows (Enter/Space opens the journal drawer), **Ekspor CSV** following the current search + sort), **PPN** (PPN Keluaran, PPN Masukan, position, source journals — empty state explains how to populate it). The running month shows a `berjalan` badge while closed months drive comparisons. |
 | **Tanya** | `/ask` | Chat UI with a greeting, quick prompts, free-form input, animated answers and an intent badge. Answers are computed from posted journals only, always cite `JR-…` journals (chips open the journal drawer), show the scope line (`Dihitung dari N jurnal posted · …`) and deep-link actions (`Buka PPN`, `Tinjau 3 draf`), and mention pending drafts. The same thread is available on any page through the collapsible **Tanya buku panel** (sidebar Tanya, `⌘J`/Ctrl+J, mobile top-bar chat icon, ⌘K quick questions); page context tunes its suggestions and chips. Write requests (“tolong setujui draf…”, “buatkan jurnal…”) and unrelated topics are refused read-only. Deep linkable: `/ask?q=Kenapa%20margin%20November%20turun%3F`. Empty-data cases answer “belum ada”, never guess. |
 | **Jejak audit** | `/audit` | Full trail by day (Hari ini / Kemarin / dates), filterable by actor (Anda / Agen / Sistem) and free-text search with a clear button; a contextual `Reset filter` appears whenever a search or actor filter is active; each event opens a detail modal with entity, action and technical JSON. |
-| **Cara kerja** | `/cara-kerja` | System-design page for reviewers: a **Mermaid LR** accounting workflow (AI Box → agen → gerbang persetujuan → posting/buku besar append-only → laporan/SAK EP/tanya/audit, plus 24h reversal), a second **Mermaid LR** architecture map (UI → typed API adapter → mock vs Go API + SQLite; optional server-only `/llm/chat` + `/llm/ocr` → Command Code), an interactive **code map** (`src/lib/code-map.ts` + `CodeMapCard`: 21 flows, 89 functions/handlers, all 36 Go routes + 2 optional Next routes, filter by group/search with clear + reset, and real **UI links** with tab/query to `/`, `/box`, `/review`, `/settings`, `/laporan?tab=…`, `/kepatuhan?tab=…`, `/kepatuhan/tutup`, `/transisi`, `/audit`, `/ask`, etc.; node tests assert every file/symbol/route/page exists), a **Docker** strip (web + api + volume, commands, optional `--env-file` secrets), plus four honest-limit cards (deterministic first, no LangGraph/RAG, mock + Go parity, server-side key). |
+| **Cara kerja** | `/cara-kerja` | System-design page for reviewers: a **Mermaid LR** accounting workflow (AI Box → agen → gerbang persetujuan → posting/buku besar append-only → laporan/SAK EP/tanya/audit, plus 24h reversal), a second **Mermaid LR** architecture map (UI → typed API adapter → mock vs Go API + PostgreSQL; optional server-only `/llm/chat` + `/llm/ocr` → Command Code), an interactive **code map** (`src/lib/code-map.ts` + `CodeMapCard`: 21 flows, 89 functions/handlers, all 36 Go routes + 2 optional Next routes, filter by group/search with clear + reset, and real **UI links** with tab/query to `/`, `/box`, `/review`, `/settings`, `/laporan?tab=…`, `/kepatuhan?tab=…`, `/kepatuhan/tutup`, `/transisi`, `/audit`, `/ask`, etc.; node tests assert every file/symbol/route/page exists), a **Docker** strip (web + api + postgres volume, commands, optional `--env-file` secrets), plus four honest-limit cards (deterministic first, no LangGraph/RAG, mock + Go parity, server-side key). |
 | **Pengaturan** | `/settings` | A responsive **2-column workspace** (container query at ≥860px: main column + fixed 340px rail, no empty grid cells): **“Kerangka & pelaporan”** (SAK EP ↔ SAK EMKM radio cards, purpose, transition date, preparer/penanggung jawab in a 4-up field row, framework notes, links to Laporan/Kepatuhan/Transisi, pinned save footer; saves via `PATCH /api/compliance/profile`) beside **Profil bisnis** (identity card, evenly stretched detail rows, workspace summary Dokumen/Jurnal/Draf menunggu); **Aturan persetujuan** (shared form with Review modal, pinned save row) beside **Data demo** (storage facts, privacy callout, badges, reset button + confirmation modal) — rows stretch to matching card heights and fill their width; **Bagan akun** spans the full width below in five account-type columns with PPN tags. Below 860px the layout flows single-column (Profile first, destructive Data demo last). |
 | **Peta jalan** | `/roadmap` | Accounting is live; Penggajian & Persediaan are “soon” previews with a local “Saya tertarik” state — mirroring Keibi's accounting → payroll → inventory roadmap. |
 | **Laporan keuangan** | `/laporan` | SAK EP reports computed from posted journals: **Laba rugi, Posisi keuangan, Perubahan ekuitas, Arus kas, Rekonsiliasi fiskal** tabs with tie-out status. Source-count buttons open a line drawer → journal drawer. “Tanya laporan ini” opens a grounded AI drawer with citations. EMKM hides equity and cash-flow tabs. Deep-linkable with `?tab=`. |
@@ -315,12 +317,13 @@ What the mock engine really does:
   `PATCH /api/compliance/profile`, `POST /api/compliance/policies/:id`,
   `POST /api/compliance/disclosures/:id/{draft,confirm,not-applicable}`, `POST /api/compliance/period/close`,
   `POST /api/compliance/transition/step`, `POST /api/compliance/ask`. The **Go API implements the same contract**
-  on SQLite (`compliance_state` JSON decision row + `audit_events` in the same transaction) and is what Docker
+  on PostgreSQL (`compliance_state` JSON decision row + `audit_events` in the same transaction) and is what Docker
   Compose runs; mock and Go responses are kept shape-identical. Full architecture, screen spec and flows:
   [docs/SAKEP.md](docs/SAKEP.md).
 - **Persistence** in the mock is `localStorage` under `kenshi.mock.state.v4`; reset re-seeds from the deterministic
-  builder. In API mode the Go server persists the same decisions and audit in SQLite (`/data/kenshi.db` in Docker;
-  seed runs only when the volume is empty). Every action a real API would audit is appended in the same
+  builder. In API mode the Go server persists the same decisions and audit in PostgreSQL (`KENSHI_DATABASE_URL` —
+  Compose's own container, or Neon in the hosted demo; seed runs only when the database is empty). Every action a
+  real API would audit is appended in the same
   transaction/state, so `/audit` stays honest.
 - **No network calls by default** — with no LLM key, mock mode makes no fetch, no telemetry, and no outbound
   requests. The optional outbound calls are the server-side `/llm/chat` phrasing route and `/llm/ocr` transcription
@@ -787,9 +790,9 @@ frontend/
                            fixtures/ (Typst, DOCX/DOC, XLS/XLSX sources & binaries; see fixtures/README.md)
   next.config.ts           /api/* rewrite (API mode) + Cache Components + standalone output + security headers
   Dockerfile               multi-stage Next 16 standalone runtime (non-root, healthcheck)
-backend/                   Go 1.27 API + SQLite: agents, ledger, store, HTTP API, SAK EP compliance parity
+backend/                   Go 1.27 API + PostgreSQL (pgx): agents, ledger, store, HTTP API, SAK EP compliance parity
                            — see docs/FULLSTACK.md; Dockerfile builds the API + seed binary
-compose.yaml               Docker stack: web (API mode) → api (Go) → kenshi-data volume; optional env-file keys
+compose.yaml               Docker stack: web (API mode) → api (Go) → postgres (kenshi-pg volume); optional env-file keys
 docs/DESIGN.md             design system, tokens, layout & interaction notes
 docs/ASK_PANEL.md          PRD — Tanya buku in-context ask panel: context, guards, actions, tests
 docs/SAKEP.md              SAK EP architecture, screen spec, function flows, implementation map

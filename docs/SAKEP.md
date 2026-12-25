@@ -58,7 +58,7 @@ Principles:
 | `MappingRow` | account_code/name/type, statement, line, note_ref, tax_tag, frameworks | COA → statement mapping table |
 | `TransitionPlan` | status, mode (`first_time\|upgrade\|adopted`), transition_date, steps[{id,order,title,body,status,evidence}], reconciliation rows, completion | First-time adoption workflow |
 
-### Endpoints (mock + Go API parity, same shapes; SQLite-backed in Docker)
+### Endpoints (mock + Go API parity, same shapes; PostgreSQL-backed in Docker)
 
 The Go backend implements every route below with the same payloads (`compliance_state` JSON decision row +
 `audit_events` in one transaction; AI draft label `kenshi-compliance-drafter (server)` vs `(mock)` in the browser).

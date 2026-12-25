@@ -1,7 +1,7 @@
-# Kenshi — full-stack notes (Go API + SQLite + Docker)
+# Kenshi — full-stack notes (Go API + PostgreSQL + Docker)
 
 > **Context:** the frontend defaults to an in-browser mock backend (see the root [README](../README.md)).
-> This document describes the **Go 1.27 API + SQLite** implementation, which now has **full parity** with the mock —
+> This document describes the **Go 1.27 API + PostgreSQL** implementation, which now has **full parity** with the mock —
 > core accounting plus all `/api/compliance/*` endpoints — and the Docker Compose stack that runs it.
 > To run the UI against this API:
 >
@@ -13,7 +13,8 @@
 > ```
 >
 > Or one command with Docker Desktop: `make docker-up` (`docker compose up -d --build`) → web on
-> `http://localhost:3000` in API mode, API on `127.0.0.1:8080`, SQLite volume `kenshi-data` at `/data/kenshi.db`.
+> `http://localhost:3000` in API mode, API on `127.0.0.1:8080`, PostgreSQL 18 container on `127.0.0.1:5432`
+> (volume `kenshi-pg`). Point the API at Neon or any other PostgreSQL with `KENSHI_DATABASE_URL`.
 > Optional LLM/OCR keys: `docker compose --env-file frontend/.env.local up -d --build` (never baked into images).
 >
 > The Go suite (`69` test functions) lives in `backend/` and passes with `make check`. The backend→UI code map lives
@@ -63,9 +64,10 @@ number in the demo dataset is fictional.
 Prerequisites: **Go 1.27+** (see `backend/go.mod`), **Node.js 20+** (tested on 26), npm.
 
 ```bash
-# 1) API — creates backend/kenshi.db and seeds the fictional demo dataset when the DB is empty
-cd backend
-go run ./cmd/server -seed        # http://localhost:8080
+# 1) API — PostgreSQL is required: start Compose's postgres, or point KENSHI_DATABASE_URL
+#    (e.g. in backend/.env.local) at Neon. Migrations run on open; -seed fills an empty DB.
+docker compose up -d postgres     # or: make docker-up (full stack)
+cd backend && go run ./cmd/server -seed   # http://localhost:8080
 
 # 2) Web (second terminal) — Next.js proxies /api/* to the API
 cd frontend
@@ -80,16 +82,19 @@ Or with make: `make setup`, `make server`, `make web` (in two terminals). If `go
 
 ```bash
 make docker-up          # docker compose up -d --build
-make docker-ps          # both containers should report (healthy)
+make docker-ps          # postgres, api and web should report (healthy)
 # optional LLM polishing + OCR: forward frontend/.env.local at runtime
 docker compose --env-file frontend/.env.local up -d --build
-make docker-down        # data stays in the kenshi-data volume
+make docker-down        # data stays in the kenshi-pg volume
 ```
 
-`compose.yaml` builds two images: **api** (Go 1.27 alpine, non-root UID 10001, read-only root with tmpfs `/tmp`,
-`-seed` only fills an empty `/data` volume, healthcheck `/api/health`) and **web** (Next.js 16 standalone built with
+`compose.yaml` builds two images and runs one database container: **postgres** (`postgres:18-alpine`, volume
+`kenshi-pg`, `pg_isready` healthcheck), **api** (Go 1.27 alpine, non-root UID 10001, read-only root with tmpfs `/tmp`,
+`-seed` only fills an empty database, healthcheck `/api/health`, `KENSHI_DATABASE_URL` defaults to the compose
+postgres and can be overridden with Neon) and **web** (Next.js 16 standalone built with
 `NEXT_PUBLIC_USE_API=1` + `KENSHI_API_URL=http://api:8080`, non-root UID 1001, healthcheck through `/api/health`,
-depends on api healthy). The web service publishes `:3000`; the API is bound to `127.0.0.1:8080` for local curl/debug.
+depends on api healthy). The web service publishes `:3000`; the API is bound to `127.0.0.1:8080` and PostgreSQL to
+`127.0.0.1:5432` for local curl/debug (`KENSHI_PG_PORT`, `KENSHI_API_PORT`, `KENSHI_WEB_PORT`).
 
 The Docker/API seed is the two-month Go dataset (Oct–Nov 2026: 9 documents, 31 journals, 3 drafts) while the browser
 mock keeps its six-month Jun–Nov 2026 seed; both use the same contracts and compliance engine.
@@ -103,7 +108,7 @@ when the keyword rules have low confidence.
 | Variable | Default | Used by | Meaning |
 |---|---|---|---|
 | `PORT` | `8080` | backend | HTTP port |
-| `KENSHI_DB` | `kenshi.db` | backend | SQLite file path (relative to the working directory) |
+| `KENSHI_DATABASE_URL` | `postgres://kenshi:kenshi@127.0.0.1:5432/kenshi?sslmode=disable` (local) · `postgres://kenshi:kenshi@postgres:5432/kenshi?sslmode=disable` (Compose) | backend | PostgreSQL DSN — point it at Neon (`backend/.env.local`, gitignored) or another managed Postgres in production; migrations run on open |
 | `KENSHI_LLM_BASE_URL` | `https://api.openai.com/v1` (backend) · `https://api.commandcode.ai/provider/v1` (frontend) | backend + frontend `/llm/chat` | OpenAI-compatible base URL |
 | `KENSHI_LLM_API_KEY` | *(empty)* | backend + frontend | enables the optional LLM; backend classifier and/or frontend chat phrasing (Next loads `frontend/.env.local`) |
 | `KENSHI_LLM_MODEL` | `gpt-4o-mini` (backend) · `deepseek/deepseek-v4.1-flash-fast` (frontend) | backend + frontend | model name |
@@ -111,7 +116,6 @@ when the keyword rules have low confidence.
 | `KENSHI_OCR_MODEL` | *(falls back to `KENSHI_LLM_MODEL`)* | frontend `/llm/ocr` | vision model override for OCR |
 | `KENSHI_OCR_TIMEOUT_MS` | `45000` | frontend `/llm/ocr` | per-attempt OCR timeout (5–45 s clamp; route retries once) |
 | `KENSHI_API_URL` | `http://127.0.0.1:8080` (local) · `http://api:8080` (Docker build/runtime) | frontend | rewrite target for `/api/*` |
-| `KENSHI_DB` | `kenshi.db` (local) · `/data/kenshi.db` (Docker) | backend | SQLite path (persistent `/data` volume in Compose) |
 
 The frontend chat refinement lives outside `/api/*` (`frontend/src/app/llm/chat/route.ts`) so it does not collide
 with the Go rewrite; it reads `KENSHI_LLM_*` from `frontend/.env.local` (server-only, gitignored). With no key the
@@ -274,8 +278,9 @@ numbers; with no data the answer says so instead of guessing.
   atomically. If the write fails, no audit entry or partial journal remains.
 - **Traceability.** Every draft carries confidence, reasoning (Indonesian keywords / match / LLM), and quoted source
   snippets (file name + raw row or invoice text). Numbers in Ask answers map to journal IDs.
-- **SQLite via `modernc.org/sqlite`** (pure Go, no CGO), one connection, WAL, busy timeout; simple to run anywhere,
-  easy to reason about. All schema is in `internal/store/store.go`.
+- **PostgreSQL via `pgx/v5`** (pure Go, no CGO), small connection pool; migrations are idempotent DDL in
+  `internal/store/store.go` and run on every open. All multi-step writes stay inside one transaction; the service
+  layer serialises mutations in-process. Works unchanged against Neon's pooled endpoint or a local container.
 - **Next.js** calls the API through same-origin `/api/*` rewrites, so there is no CORS handling in the browser and the
   API origin is a single env var. The Go API also sends permissive CORS headers for direct curl/API use.
 
@@ -286,10 +291,12 @@ numbers; with no data the answer says so instead of guessing.
 ```
 backend/
   Dockerfile                multi-stage Go 1.27 alpine image, non-root, healthcheck, `-seed` entrypoint
-  cmd/server/main.go        HTTP server (flags: -port, -db, -seed; env config; timeouts; graceful shutdown)
-  cmd/seed/main.go          loads the demo dataset into an empty DB
+  cmd/server/main.go        HTTP server (flags: -port, -dsn, -seed; env config; timeouts; graceful shutdown)
+  cmd/seed/main.go          loads the demo dataset into an empty PostgreSQL database
+  scripts/test-go.sh        starts the disposable test PostgreSQL and runs go test
   internal/ledger/          chart of accounts, Line, ValidateLines, Reverse, JournalAmount
-  internal/store/           SQLite open + schema migrations (incl. compliance_state)
+  internal/store/           PostgreSQL open (pgx) + schema migrations (incl. compliance_state)
+  internal/testdb/          per-test PostgreSQL schema provisioning (src, dropped on cleanup)
   internal/agent/           parse, classify, match, draft, llm, eval tests
   internal/app/             service layer: ingest, run agent, journals, reports, ask, seed, SAK EP compliance
                             (compliance_store.go persistence/transactions · compliance_mutate.go decisions ·
@@ -301,8 +308,8 @@ frontend/
                             /kepatuhan/tutup, /transisi, /cara-kerja, /roadmap
   src/components/           AppShell, ui.tsx + shadcn/, compliance registers, system/CodeMap.tsx
   src/lib/                  api.ts (typed client), code-map.ts (backend→UI map), format.ts, mock/ (browser backend)
-compose.yaml                web + api + kenshi-data volume (healthchecks, non-root, log rotation)
-Makefile                    setup / seed / server / web / test / check / docker-up / docker-ps / docker-down
+compose.yaml                web + api + postgres containers + kenshi-pg volume (healthchecks, non-root, log rotation)
+Makefile                    setup / seed / server / web / test-db-up / test / check / docker-up / docker-ps / docker-down
 ```
 
 ## API reference
@@ -358,13 +365,15 @@ curl -s localhost:8080/api/ask -H 'Content-Type: application/json' \
 ## Testing
 
 ```bash
+make test-db-up          # disposable PostgreSQL 18 on 127.0.0.1:55432 (or: backend/scripts/test-go.sh)
 cd backend && go vet ./... && go test ./...
 cd frontend && npm run lint && npm run build
-# or: make check    (and: make test)
+# or: make check    (starts the test database, then runs the same gates)
 ```
 
-The Go suite currently holds **69 test functions** across five packages (unit tests for the domain and agent, service-level
-tests against real SQLite temp files, and end-to-end `httptest` API tests). The LLM client is tested with an
+The Go suite currently holds **69 test functions** across five tested packages (unit tests for the domain and agent,
+service-level tests against real PostgreSQL schemas, and end-to-end `httptest` API tests). Each test gets its own
+schema from `internal/testdb` and drops it on cleanup, so tests never share rows. The LLM client is tested with an
 `httptest` fake; the classification eval runs inside `go test` and logs its accuracy.
 
 | Package | What the tests pin down |
@@ -376,10 +385,14 @@ tests against real SQLite temp files, and end-to-end `httptest` API tests). The 
 
 ## Deploying (Docker Compose)
 
-- **One command:** `docker compose up -d --build` (or `make docker-up`). Two images and one named volume:
-  - `api` — multi-stage `golang:1.27-alpine` build (`CGO_ENABLED=0`, pure-Go SQLite), runtime `alpine:3.22` +
-    `ca-certificates`, non-root UID 10001, read-only root + tmpfs `/tmp`, `/data` volume for `kenshi.db` (WAL),
-    `-seed` CMD (no-op when the volume already has documents), `HEALTHCHECK /api/health`.
+- **One command:** `docker compose up -d --build` (or `make docker-up`). Two images, one database container and one
+  named volume:
+  - `postgres` — `postgres:18-alpine`, user/db `kenshi` (password `kenshi`, demo-only defaults), volume
+    `kenshi-pg` mounted at `/var/lib/postgresql`, `pg_isready` healthcheck, published on `127.0.0.1:5432`.
+  - `api` — multi-stage `golang:1.27-alpine` build (`CGO_ENABLED=0`, pure-Go pgx), runtime `alpine:3.22` +
+    `ca-certificates`, non-root UID 10001, read-only root + tmpfs `/tmp`, `KENSHI_DATABASE_URL` pointing at the
+    compose postgres (override with a Neon DSN), `-seed` CMD (no-op when the database already has documents),
+    `HEALTHCHECK /api/health`.
   - `web` — multi-stage `node:24-alpine`, `npm ci`, `next build` with `NEXT_PUBLIC_USE_API=1` and
     `KENSHI_API_URL=http://api:8080`, standalone runtime copying `.next/standalone`, `.next/static`, `public`;
     non-root UID 1001, `HEALTHCHECK http://127.0.0.1:3000/api/health` (proxied to api), `depends_on: api healthy`.
@@ -395,10 +408,13 @@ tests against real SQLite temp files, and end-to-end `httptest` API tests). The 
   verify all 36 Go routes (and 2 optional Next routes), function symbols/files and App Router pages. Update the map
   when adding a route; the test fails on drift.
 - **Still demo-grade:** no authentication/roles, permissive CORS on the API (single-tenant demo), no TLS
-  termination, and the database is one local SQLite file. Put auth, tenant isolation and a real database/proxy in
+  termination, and the demo credentials are fixed. Put auth, tenant isolation and a managed database/proxy in
   front before touching real books.
-- **Without Docker:** build the API with `make build` and run it with `KENSHI_DB` on a persistent disk; deploy
-  `frontend/` on any Node host with `KENSHI_API_URL` pointing at the API (the `/api/*` rewrite proxy handles CORS).
+- **Without Docker / hosted:** build the API with `make build` and run it with `KENSHI_DATABASE_URL` pointing at a
+  managed PostgreSQL — this repo's demo instance lives on **Neon** (`ep-red-glitter-brv2mggv.c-6.ap-southeast-1.aws.neon.tech`,
+  db `kenshi`, DSN in gitignored `backend/.env.local`; migrate + seed with `go run ./cmd/seed`). A minimal split is
+  API on Railway/Fly.io/VPS and the Next.js `frontend/` on Vercel with `NEXT_PUBLIC_USE_API=1` and
+  `KENSHI_API_URL` pointing at the API (the `/api/*` rewrite proxy handles CORS).
 
 ## Not built (deliberate scope)
 
