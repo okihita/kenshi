@@ -166,7 +166,6 @@ export default function DashboardPage() {
   const latest = basis[basis.length - 1];
   const prev = basis[basis.length - 2];
   const latestShort = latest?.label.split(" ")[0] ?? "";
-  const prevShort = prev?.label.split(" ")[0] ?? "bulan lalu";
 
   const netDelta = latest && prev ? latest.net_profit - prev.net_profit : 0;
   const netPct = latest && prev && prev.net_profit !== 0 ? (netDelta / prev.net_profit) * 100 : 0;
@@ -387,7 +386,6 @@ export default function DashboardPage() {
                 <span className="tnum font-medium text-ink-soft">
                   {formatSigned(metrics.revenue_change_pct * 100, 1)}%
                 </span>
-                vs {prevShort}
               </p>
             </div>
 
@@ -404,7 +402,6 @@ export default function DashboardPage() {
                 <span className="tnum font-medium text-ink-soft">
                   {formatSigned(cogsPct, 1)}%
                 </span>
-                vs {prevShort}
               </p>
             </div>
 
@@ -421,7 +418,6 @@ export default function DashboardPage() {
                 <span className="tnum font-medium text-ink-soft">
                   {formatSigned(netPct, 1)}%
                 </span>
-                vs {prevShort}
               </p>
             </div>
 
@@ -438,7 +434,6 @@ export default function DashboardPage() {
                 <span className="tnum font-medium text-ink-soft">
                   {formatSigned(metrics.margin_delta_pts, 1)} poin
                 </span>
-                vs {prevShort}
               </p>
             </div>
           </div>
