@@ -8,12 +8,46 @@ import { clearLocalArtifacts, inferArtifactMime, putLocalArtifact, sha256Hex } f
 export type Direction = "in" | "out";
 export type JournalStatus = "draft" | "posted" | "rejected" | "reversed";
 
+export interface CashAccount {
+  id: number;
+  name: string;
+  kind: "cash" | "bank";
+  account_code: string;
+  last4?: string;
+  opening_balance: number;
+  created_at?: string;
+}
+
 export interface Company {
   name: string;
   currency: string;
   approval_limit: number;
   auto_post_confidence: number;
   created_at?: string;
+  onboarding_completed?: boolean;
+  cash_accounts?: CashAccount[];
+}
+
+export interface OnboardingAccountInput {
+  name: string;
+  kind: "cash" | "bank";
+  last4?: string;
+  opening_balance: number;
+}
+
+export interface OnboardingSetupRequest {
+  company_name: string;
+  framework: "SAK_EMKM" | "SAK_EP";
+  start_date?: string;
+  accounts: OnboardingAccountInput[];
+}
+
+export interface OnboardingSetupResult {
+  company: Company;
+  framework: string;
+  opening_journal_id?: string;
+  opening_total: number;
+  accounts: CashAccount[];
 }
 
 export interface Account {
@@ -205,6 +239,7 @@ export interface Overview {
   reversed: number;
   pending_count: number;
   unprocessed_items: number;
+  needs_onboarding?: boolean;
 }
 
 export interface IngestResult {

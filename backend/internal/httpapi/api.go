@@ -86,6 +86,7 @@ func New(a *app.App) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /api/health", h.health)
+	mux.HandleFunc("POST /api/onboarding/setup", h.onboardingSetup)
 	mux.HandleFunc("GET /api/overview", h.overview)
 	mux.HandleFunc("GET /api/company", h.company)
 	mux.HandleFunc("PATCH /api/company", h.updateCompany)
@@ -238,6 +239,20 @@ func withRecovery(next http.Handler) http.Handler {
 
 func (h *api) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "kenshi-api"})
+}
+
+func (h *api) onboardingSetup(w http.ResponseWriter, r *http.Request) {
+	var body app.OnboardingSetupRequest
+	if err := decodeJSON(r, &body); err != nil {
+		badRequest(w, err)
+		return
+	}
+	res, err := h.app.SetupOnboarding(r.Context(), body)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (h *api) uploadArtifact(w http.ResponseWriter, r *http.Request) {

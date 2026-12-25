@@ -247,6 +247,7 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 	if ov.UnprocessedItems, err = a.count(ctx, `SELECT COUNT(*) FROM source_items WHERE processed = 0`); err != nil {
 		return Overview{}, err
 	}
+	ov.NeedsOnboarding = !company.OnboardingCompleted && ov.Documents == 0 && ov.Journals == 0
 
 	m := Metrics{
 		BankBalance: balances[ledger.AccountBank],

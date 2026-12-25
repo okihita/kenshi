@@ -5,6 +5,7 @@ package ledger
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -131,6 +132,9 @@ func ValidateLines(lines []Line) error {
 		if (l.Debit > 0) == (l.Credit > 0) {
 			return fmt.Errorf("%w: baris %d: isi tepat satu sisi (debit atau kredit)", ErrInvalid, i+1)
 		}
+		if l.Debit > math.MaxInt64-debit || l.Credit > math.MaxInt64-credit {
+			return fmt.Errorf("%w: total nominal melebihi batas maksimum", ErrInvalid)
+		}
 		debit += l.Debit
 		credit += l.Credit
 	}
@@ -143,10 +147,13 @@ func ValidateLines(lines []Line) error {
 	return nil
 }
 
-// JournalAmount returns the journal's value (total debit side).
+// JournalAmount returns the journal's value (total debit side), saturating at MaxInt64.
 func JournalAmount(lines []Line) int64 {
 	var total int64
 	for _, l := range lines {
+		if l.Debit > math.MaxInt64-total {
+			return math.MaxInt64
+		}
 		total += l.Debit
 	}
 	return total

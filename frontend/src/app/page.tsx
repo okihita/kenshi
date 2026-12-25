@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
 import {
   Card,
@@ -28,14 +30,35 @@ const QUICK_ASKS = [
 ];
 
 export default function DashboardPage() {
+  const router = useRouter();
   const { data, error, loading, reload } = useApi<Overview>("/api/overview");
   const complianceApi = useApi<ComplianceOverview>("/api/compliance/overview");
   const today = useTodayLabel();
   const monthFromClock = useJakartaMonth();
 
+  useEffect(() => {
+    if (!data?.needs_onboarding) return;
+    try {
+      if (window.sessionStorage.getItem("kenshi.onboarding.skipped") === "1") return;
+    } catch {
+      // ignore storage errors
+    }
+    router.replace("/onboarding");
+  }, [data?.needs_onboarding, router]);
+
+  const skippedOnboarding = (() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return window.sessionStorage.getItem("kenshi.onboarding.skipped") === "1";
+    } catch {
+      return false;
+    }
+  })();
+
   if (loading && !data) return <DashboardSkeleton />;
   if (error && !data) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return null;
+  if (data.needs_onboarding && !skippedOnboarding) return <DashboardSkeleton />;
 
   const { metrics, months, pending, recent_audit } = data;
   // Comparisons use the last closed month; a running month (e.g. December
@@ -56,14 +79,38 @@ export default function DashboardPage() {
   const revPositive = metrics.revenue_change_pct >= 0;
   const marginPositive = metrics.margin_delta_pts >= 0;
 
-  // Running bank balance, month by month (opening Rp45.000.000 + cumulative profit).
+  const cashAccounts = data.company.cash_accounts ?? [];
+  const primaryBank = cashAccounts.find((a) => a.kind === "bank") ?? cashAccounts[0];
+  const accountLabel = primaryBank
+    ? primaryBank.name
+    : data.journals === 0
+      ? "Belum terdaftar"
+      : "Bank BCA";
+  const accountLast4 = primaryBank
+    ? primaryBank.last4
+      ? `•••• ${primaryBank.last4}`
+      : cashAccounts.length > 1
+        ? `${cashAccounts.length} akun`
+        : ""
+    : data.journals === 0
+      ? ""
+      : "•••• 4821";
+  const openingBaseline =
+    cashAccounts.length > 0
+      ? cashAccounts.reduce((sum, a) => sum + a.opening_balance, 0)
+      : data.journals > 0
+        ? 45_000_000
+        : 0;
+
+  // Running bank balance, month by month.
   const cumulativeProfit = (upto: number) => months.slice(0, upto + 1).reduce((sum, m) => sum + m.net_profit, 0);
   const bankSeries =
     months.length > 0
-      ? [45_000_000, ...months.map((_, i) => 45_000_000 + cumulativeProfit(i))]
-      : [45_000_000, metrics.bank_balance || 45_000_000];
+      ? [openingBaseline, ...months.map((_, i) => openingBaseline + cumulativeProfit(i))]
+      : [openingBaseline, metrics.bank_balance + metrics.cash_balance];
 
   const pendingTotal = pending.reduce((sum, j) => sum + j.amount, 0);
+  const latestProfit = latest?.net_profit ?? 0;
 
   return (
     <div>
@@ -121,8 +168,8 @@ export default function DashboardPage() {
               <p className="text-[11px] font-medium text-white/55">Rekening operasional</p>
               <p className="mt-1 flex items-center gap-1.5 text-[13px] text-white/90">
                 <Icon name="bank" className="h-4 w-4 text-lime" />
-                Bank BCA
-                <span className="font-mono text-[11px] text-white/40">•••• 4821</span>
+                {accountLabel}
+                {accountLast4 ? <span className="font-mono text-[11px] text-white/40">{accountLast4}</span> : null}
               </p>
             </div>
             <span className="rounded-[4px] border border-white/15 px-1.5 py-0.5 font-mono text-[10px] text-white/60">
@@ -147,7 +194,10 @@ export default function DashboardPage() {
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-[11.5px]">
             <span className="flex items-center gap-1.5 text-white/80">
               <Icon name="trending-up" className="h-3.5 w-3.5 text-[#6fd0a8]" />
-              Laba {latestShort} <span className="tnum font-medium text-white">+{formatIDR(latest?.net_profit ?? 0)}</span>
+              Laba {latestShort || "periode ini"}{" "}
+              <span className="tnum font-medium text-white">
+                {latestProfit > 0 ? `+${formatIDR(latestProfit)}` : formatIDR(latestProfit)}
+              </span>
             </span>
             <Link
               href="/ledger"
@@ -165,7 +215,9 @@ export default function DashboardPage() {
             <div>
               <SectionTitle>Ringkasan {latest?.label ?? "periode"}</SectionTitle>
               <p className="mt-1 text-[12px] text-muted">
-                Periode tertutup terakhir{prev ? ` · dibanding ${prev.label}` : ""}
+                {latest
+                  ? `Periode tertutup terakhir${prev ? ` · dibanding ${prev.label}` : ""}`
+                  : "Belum ada transaksi diposting. Unggah dokumen untuk mulai."}
               </p>
             </div>
             <Link
@@ -460,24 +512,30 @@ export default function DashboardPage() {
           >
             Aktivitas terbaru
           </SectionTitle>
-          <ul className="mt-2 divide-y divide-line/80">
-            {recent_audit.slice(0, 5).map((e) => {
-              const meta = actionMeta(e.action);
-              return (
-                <li key={e.id} className="flex items-start gap-3 py-2.5">
-                  <span className="tnum mt-0.5 w-9 shrink-0 font-mono text-[10.5px] leading-4 text-muted">
-                    {formatTime(e.at)}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="line-clamp-2 text-[12.5px] leading-snug text-ink-soft">{e.summary}</p>
-                    <p className="mt-0.5 text-[11px] text-muted">
-                      {actorLabel(e.actor)} · <span className="font-mono">{meta.label}</span>
-                    </p>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          {recent_audit.length === 0 ? (
+            <p className="mt-3 rounded-lg border border-line bg-paper/50 px-3.5 py-3 text-[12.5px] text-muted">
+              Belum ada aktivitas tercatat.
+            </p>
+          ) : (
+            <ul className="mt-2 divide-y divide-line/80">
+              {recent_audit.slice(0, 5).map((e) => {
+                const meta = actionMeta(e.action);
+                return (
+                  <li key={e.id} className="flex items-start gap-3 py-2.5">
+                    <span className="tnum mt-0.5 w-9 shrink-0 font-mono text-[10.5px] leading-4 text-muted">
+                      {formatTime(e.at)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 text-[12.5px] leading-snug text-ink-soft">{e.summary}</p>
+                      <p className="mt-0.5 text-[11px] text-muted">
+                        {actorLabel(e.actor)} · <span className="font-mono">{meta.label}</span>
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </Card>
 
         {/* Quick ask */}
@@ -543,7 +601,7 @@ function ComplianceStrip({ data }: { data: ComplianceOverview }) {
 
   return (
     <section
-      aria-label="Status kepatuhan SAK EP"
+      aria-label={`Status kepatuhan ${data.framework_label}`}
       className="mb-4 flex flex-col gap-3 rounded-lg border border-line bg-card px-4 py-3 shadow-[0_1px_2px_rgba(13,33,55,0.04)] sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="flex min-w-0 items-start gap-3">

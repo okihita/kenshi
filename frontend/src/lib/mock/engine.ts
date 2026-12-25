@@ -1285,6 +1285,9 @@ export async function mockSend<T>(pathWithQuery: string, method: Method, bodyInp
     save();
     return result as T;
   }
+  if (method === "POST" && path === "/api/onboarding/setup") {
+    throw new Error("Perusahaan sudah diinisialisasi pada mode demo.");
+  }
   if (method === "POST" && path === "/api/demo/seed") {
     if (s.documents.length > 0) throw new Error("Basis data sudah berisi data; seed dilewati.");
     return buildOverview(s) as unknown as T;
