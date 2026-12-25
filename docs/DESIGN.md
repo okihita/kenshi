@@ -410,7 +410,7 @@ shadcn's `InputGroup` send button (see §5).
   UI → `/llm/chat` · `/llm/ocr` → Command Code; each keeps its source under **Lihat kode Mermaid**; the card
   header has no Mermaid badge.
   **Code map (`CodeMapCard`, data in `src/lib/code-map.ts`)**: a filterable/searchable card of 21 flows across four
-  groups (AI Box & agen · Persetujuan & buku besar · SAK EP & pelaporan · Tanya, opsional & platform), 89
+  groups (AI Box & agen · Persetujuan & buku besar · SAK EP & pelaporan · Tanya, opsional & platform), 90
   functions/handlers, 38 Go routes + 2 optional Next routes. Each row shows endpoint chips (method tone), the
   backend chain (`HTTP` / `APP` / `AGENT` / `STORE` / `ROUTE` layer pill, symbol + shortened file path, one-line
   function description) and a right-hand **Tautan UI** panel with real Next `Link`s (full href + screen/action

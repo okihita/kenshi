@@ -5,9 +5,13 @@ GO ?= go
 API_PORT ?= 8080
 WEB_PORT ?= 3000
 TEST_DB_PORT ?= 55432
+BLANK_DB_PORT ?= 5433
+BLANK_DB_DSN ?= postgres://kenshi:kenshi@127.0.0.1:$(BLANK_DB_PORT)/kenshi_blank?sslmode=disable
+BLANK_ARTIFACT_DIR ?= /tmp/kenshi-blank-artifacts
+DEMO_ARTIFACT_DIR ?= /tmp/kenshi-demo-artifacts
 POSTGRES_IMAGE ?= postgres:18-alpine
 
-.PHONY: help setup seed server web test test-db-up test-db-down vet eval check build clean docker-build docker-up docker-down docker-logs docker-ps
+.PHONY: help setup seed server web dev-demo dev-blank blank-db-up blank-db-down reset-blank test test-db-up test-db-down vet eval check build clean docker-build docker-up docker-down docker-logs docker-ps
 
 # Load backend/.env.local (KENSHI_DATABASE_URL) when present — used by seed/server.
 with-env = set -a && if [ -f .env.local ]; then . ./.env.local; fi && set +a &&
@@ -17,6 +21,10 @@ help:
 	@echo "  make seed    load the demo dataset into PostgreSQL (only if empty)"
 	@echo "  make server  run the Go API on :$(API_PORT) (auto-seeds an empty DB)"
 	@echo "  make web     run the Next.js app on :$(WEB_PORT) (proxies /api → :$(API_PORT))"
+	@echo "  make dev-demo   run Go API (backend/.env.local, NO -seed) + Next.js (API mode)"
+	@echo "  make dev-blank  run disposable blank Postgres (:$(BLANK_DB_PORT)) + Go API + Next.js (API mode)"
+	@echo "  make reset-blank wipe the blank Postgres container and $(BLANK_ARTIFACT_DIR)"
+	@echo "  make blank-db-up / blank-db-down  manage the blank local Postgres container"
 	@echo "  make test-db-up / test-db-down  disposable PostgreSQL on :$(TEST_DB_PORT) for Go tests"
 	@echo "  make test    go test ./... + frontend node tests + eslint"
 	@echo "  make eval    run the golden-dataset classification & ledger eval harness"
@@ -41,6 +49,46 @@ server:
 
 web:
 	cd frontend && npm run dev -- --port $(WEB_PORT)
+
+blank-db-up:
+	@docker start kenshi-blank-pg >/dev/null 2>&1 || docker run -d --name kenshi-blank-pg \
+		-e POSTGRES_USER=kenshi -e POSTGRES_PASSWORD=kenshi -e POSTGRES_DB=kenshi_blank \
+		-p 127.0.0.1:$(BLANK_DB_PORT):5432 $(POSTGRES_IMAGE) >/dev/null
+	@until docker exec kenshi-blank-pg pg_isready -U kenshi -d kenshi_blank >/dev/null 2>&1; do sleep 1; done
+	@echo "Blank PostgreSQL ready on 127.0.0.1:$(BLANK_DB_PORT) (database: kenshi_blank)"
+
+blank-db-down:
+	-docker rm -f kenshi-blank-pg
+
+reset-blank: blank-db-down
+	rm -rf $(BLANK_ARTIFACT_DIR)
+	@echo "Blank state wiped (kenshi-blank-pg + $(BLANK_ARTIFACT_DIR)). Next 'make dev-blank' starts empty."
+
+# Run both Go API (connected to backend/.env.local, NO -seed) and Next.js in API mode.
+dev-demo:
+	@test -f backend/.env.local || { echo "Missing backend/.env.local (set KENSHI_DATABASE_URL)."; exit 1; }
+	@mkdir -p $(DEMO_ARTIFACT_DIR)
+	@bash -c 'set -euo pipefail; \
+		set -a; source backend/.env.local; set +a; \
+		export PORT=$(API_PORT); \
+		export KENSHI_ARTIFACT_DIR="$${KENSHI_ARTIFACT_DIR:-$(DEMO_ARTIFACT_DIR)}"; \
+		(cd backend && $(GO) run ./cmd/server) & API_PID=$$!; \
+		(cd frontend && NEXT_PUBLIC_USE_API=1 KENSHI_API_URL=http://127.0.0.1:$(API_PORT) npm run dev -- --port $(WEB_PORT)) & WEB_PID=$$!; \
+		trap "kill $$API_PID $$WEB_PID 2>/dev/null || true; wait $$API_PID $$WEB_PID 2>/dev/null || true" EXIT INT TERM; \
+		wait'
+
+# Run both Go API (blank local Postgres, NO -seed) and Next.js in API mode.
+dev-blank: blank-db-up
+	@mkdir -p $(BLANK_ARTIFACT_DIR)
+	@bash -c 'set -euo pipefail; \
+		export PORT=$(API_PORT); \
+		export KENSHI_DATABASE_URL="$(BLANK_DB_DSN)"; \
+		export KENSHI_GCS_BUCKET=""; \
+		export KENSHI_ARTIFACT_DIR="$(BLANK_ARTIFACT_DIR)"; \
+		(cd backend && $(GO) run ./cmd/server) & API_PID=$$!; \
+		(cd frontend && NEXT_PUBLIC_USE_API=1 KENSHI_API_URL=http://127.0.0.1:$(API_PORT) npm run dev -- --port $(WEB_PORT)) & WEB_PID=$$!; \
+		trap "kill $$API_PID $$WEB_PID 2>/dev/null || true; wait $$API_PID $$WEB_PID 2>/dev/null || true" EXIT INT TERM; \
+		wait'
 
 test-db-up:
 	@docker start kenshi-test-pg >/dev/null 2>&1 || docker run -d --name kenshi-test-pg \

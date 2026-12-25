@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -26,6 +28,27 @@ func envOr(key, def string) string {
 	return def
 }
 
+// describeTarget formats a safe, credential-free database target label for logs.
+func describeTarget(dsn string) string {
+	u, err := url.Parse(dsn)
+	if err != nil || u.Host == "" {
+		return "UNKNOWN POSTGRES"
+	}
+	host := u.Hostname()
+	db := strings.TrimPrefix(u.Path, "/")
+	if db == "" {
+		db = "default"
+	}
+	kind := "REMOTE POSTGRES"
+	switch {
+	case strings.Contains(host, "neon.tech"):
+		kind = "NEON REMOTE"
+	case host == "127.0.0.1" || host == "localhost" || host == "postgres":
+		kind = "LOCAL POSTGRES"
+	}
+	return fmt.Sprintf("%s (%s/%s)", kind, u.Host, db)
+}
+
 func main() {
 	port := flag.String("port", envOr("PORT", "8080"), "port HTTP")
 	dsn := flag.String("dsn", envOr("KENSHI_DATABASE_URL", store.DefaultDSN), "DSN PostgreSQL")
@@ -42,6 +65,12 @@ func main() {
 		log.Fatalf("buka basis data: %v", err)
 	}
 	defer a.Close()
+
+	artStore := "local:" + envOr("KENSHI_ARTIFACT_DIR", os.TempDir()+"/kenshi-artifacts")
+	if b := strings.TrimSpace(os.Getenv("KENSHI_GCS_BUCKET")); b != "" {
+		artStore = "gcs:" + b
+	}
+	log.Printf("=== KENSHI API TARGET: %s | seed=%v | artifacts=%s ===", describeTarget(*dsn), *seed, artStore)
 
 	if *seed {
 		s, err := a.SeedDemo(context.Background())
