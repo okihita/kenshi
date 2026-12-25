@@ -33,6 +33,9 @@ import { isSupportedDocumentFilename } from "@/lib/document-intake";
 import { useToast } from "@/components/toast";
 import type { ComplianceOverview, Overview } from "@/lib/api";
 
+const CARD_LINK_CLS =
+  "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-line bg-card px-2.5 text-[11.5px] font-medium text-ink-soft shadow-[0_1px_1px_rgba(13,33,55,0.03)] transition-colors hover:border-line-strong hover:bg-paper hover:text-ink active:translate-y-px";
+
 export default function DashboardPage() {
   const router = useRouter();
   const { data, error, loading, reload } = useApi<Overview>("/api/overview");
@@ -343,12 +346,9 @@ export default function DashboardPage() {
                   : "Belum ada transaksi diposting. Unggah dokumen untuk mulai."}
               </p>
             </div>
-            <Link
-              href="/ledger"
-              className="inline-flex items-center gap-1 text-[12px] font-medium text-forest hover:underline"
-            >
+            <Link href="/ledger" className={CARD_LINK_CLS}>
               Laba rugi lengkap
-              <Icon name="arrow-right" className="h-3.5 w-3.5" />
+              <Icon name="arrow-right" className="h-3 w-3" />
             </Link>
           </div>
 
@@ -525,12 +525,9 @@ export default function DashboardPage() {
         <Card className="col-span-12 flex flex-col p-5 sm:p-6 xl:col-span-5">
           <SectionTitle
             aside={
-              <Link
-                href="/ledger"
-                className="inline-flex items-center gap-1 text-[12px] font-medium text-forest hover:underline"
-              >
+              <Link href="/ledger" className={CARD_LINK_CLS}>
                 Semua laporan
-                <Icon name="arrow-right" className="h-3.5 w-3.5" />
+                <Icon name="arrow-right" className="h-3 w-3" />
               </Link>
             }
           >
@@ -607,12 +604,9 @@ export default function DashboardPage() {
         <Card className="col-span-12 flex flex-col p-5 sm:p-6 xl:col-span-7">
           <SectionTitle
             aside={
-              <Link
-                href="/review"
-                className="inline-flex items-center gap-1 text-[12px] font-medium text-forest hover:underline"
-              >
+              <Link href="/review" className={CARD_LINK_CLS}>
                 Tinjau semua
-                <Icon name="arrow-right" className="h-3.5 w-3.5" />
+                <Icon name="arrow-right" className="h-3 w-3" />
               </Link>
             }
           >
@@ -664,12 +658,9 @@ export default function DashboardPage() {
         <Card className="col-span-12 p-5 sm:p-6 xl:col-span-5">
           <SectionTitle
             aside={
-              <Link
-                href="/audit"
-                className="inline-flex items-center gap-1 text-[12px] font-medium text-forest hover:underline"
-              >
+              <Link href="/audit" className={CARD_LINK_CLS}>
                 Jejak audit
-                <Icon name="arrow-right" className="h-3.5 w-3.5" />
+                <Icon name="arrow-right" className="h-3 w-3" />
               </Link>
             }
           >
@@ -779,13 +770,14 @@ function ComplianceStrip({ data, className }: { data: ComplianceOverview; classN
       </div>
       <Link
         href="/kepatuhan"
-        className={cx(
-          "inline-flex shrink-0 items-center gap-1 text-[12px] font-medium hover:underline",
-          hasFailure ? "text-rust-ink" : "text-forest",
-        )}
+        className={
+          hasFailure
+            ? "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-rust-line bg-card px-2.5 text-[11.5px] font-medium text-rust-ink transition-colors hover:bg-rust-soft active:translate-y-px"
+            : CARD_LINK_CLS
+        }
       >
         Tinjau
-        <Icon name="arrow-right" className="h-3.5 w-3.5" />
+        <Icon name="arrow-right" className="h-3 w-3" />
       </Link>
     </section>
   );
