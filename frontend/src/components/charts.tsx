@@ -150,14 +150,14 @@ function MonthDetail({ datum: d, cost }: { datum: MonthDatum; cost: number }) {
         <div className="flex items-center justify-between gap-3">
           <span className="flex items-center gap-1.5 text-ink-soft">
             <span className="h-2 w-2 rounded-[2px] bg-mint-ink" />
-            Penjualan
+            Pendapatan
           </span>
           <span className="tnum font-medium">Rp{(d.revenue / 1_000_000).toLocaleString("id-ID")} jt</span>
         </div>
         <div className="flex items-center justify-between gap-3">
           <span className="flex items-center gap-1.5 text-ink-soft">
             <span className="h-2 w-2 rounded-[2px] bg-clay" />
-            Biaya
+            Beban
           </span>
           <span className="tnum font-medium">Rp{(cost / 1_000_000).toLocaleString("id-ID")} jt</span>
         </div>
@@ -209,7 +209,7 @@ export function MonthlyBarsChart({ data, height = 270 }: { data: MonthDatum[]; h
       className="select-none"
       role="group"
       data-slot="monthly-bars"
-      aria-label={`Grafik penjualan dan total biaya per bulan, ${data.length} bulan. Fokus atau ketuk satu bulan untuk melihat rincian.`}
+      aria-label={`Grafik pendapatan dan total beban per bulan, ${data.length} bulan. Fokus atau ketuk satu bulan untuk melihat rincian.`}
     >
       <div className="flex gap-2.5 sm:gap-3">
         {/* Y axis labels */}
@@ -254,7 +254,7 @@ export function MonthlyBarsChart({ data, height = 270 }: { data: MonthDatum[]; h
                   <button
                     key={d.month}
                     type="button"
-                    aria-label={`${d.label}: penjualan ${rupiahShort(d.revenue)}, biaya ${rupiahShort(cost)}, laba bersih ${rupiahShort(d.net_profit)}`}
+                    aria-label={`${d.label}: pendapatan ${rupiahShort(d.revenue)}, beban ${rupiahShort(cost)}, laba bersih ${rupiahShort(d.net_profit)}`}
                     aria-pressed={pinned === i}
                     onClick={() => setPinned((prev) => (prev === i ? null : i))}
                     onMouseEnter={() => setHovered(i)}
@@ -432,7 +432,7 @@ export function DailyBarsChart({
       className="select-none"
       role="group"
       data-slot="daily-bars"
-      aria-label={`Grafik harian penjualan dan biaya ${monthLabel ?? ""}, ${data.length} hari.`}
+      aria-label={`Grafik harian pendapatan dan beban ${monthLabel ?? ""}, ${data.length} hari.`}
     >
       <div className="flex gap-2 sm:gap-3">
         <div className="relative w-10 shrink-0" style={{ height: plotH }}>
@@ -476,7 +476,7 @@ export function DailyBarsChart({
                   <button
                     key={d.date}
                     type="button"
-                    aria-label={`${d.day} ${monthLabel ?? ""}: penjualan ${formatDayRp(d.revenue)}, biaya ${formatDayRp(cost)}, laba bersih ${formatDayRp(d.net_profit)}`}
+                    aria-label={`${d.day} ${monthLabel ?? ""}: pendapatan ${formatDayRp(d.revenue)}, beban ${formatDayRp(cost)}, laba bersih ${formatDayRp(d.net_profit)}`}
                     aria-pressed={pinned === i}
                     onClick={() => setPinned((prev) => (prev === i ? null : i))}
                     onMouseEnter={() => setHovered(i)}
@@ -512,14 +512,14 @@ export function DailyBarsChart({
                           <div className="flex items-center justify-between gap-2">
                             <span className="flex items-center gap-1.5 text-ink-soft">
                               <span className="h-2 w-2 rounded-[2px] bg-mint-ink" />
-                              Penjualan
+                              Pendapatan
                             </span>
                             <span className="tnum font-medium">{formatDayRp(d.revenue)}</span>
                           </div>
                           <div className="flex items-center justify-between gap-2">
                             <span className="flex items-center gap-1.5 text-ink-soft">
                               <span className="h-2 w-2 rounded-[2px] bg-clay" />
-                              Biaya
+                              Beban
                             </span>
                             <span className="tnum font-medium">{formatDayRp(cost)}</span>
                           </div>
@@ -578,8 +578,8 @@ export function DailyBarsChart({
             {activeDatum.day} {monthLabel ?? activeDatum.date}
           </p>
           <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
-            <span className="tnum text-mint-ink">Penjualan {formatDayRp(activeDatum.revenue)}</span>
-            <span className="tnum text-clay-ink">Biaya {formatDayRp(activeDatum.cogs + activeDatum.opex)}</span>
+            <span className="tnum text-mint-ink">Pendapatan {formatDayRp(activeDatum.revenue)}</span>
+            <span className="tnum text-clay-ink">Beban {formatDayRp(activeDatum.cogs + activeDatum.opex)}</span>
             <span className={cn("tnum font-semibold", activeDatum.net_profit >= 0 ? "text-forest" : "text-rust-ink")}>
               Laba {formatDayRp(activeDatum.net_profit)}
             </span>

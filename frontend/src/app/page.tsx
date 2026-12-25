@@ -375,7 +375,7 @@ export default function DashboardPage() {
 
           <div className="grid grid-cols-2 gap-px border-y border-line bg-line @[620px]:grid-cols-4">
             <div className="min-w-0 bg-card px-4 py-4">
-              <p className="text-[11px] font-medium text-muted">Penjualan</p>
+              <p className="text-[11px] font-medium text-muted">Pendapatan</p>
               <p className="tnum mt-2 text-[clamp(15px,1.7vw,20px)] font-semibold leading-none tracking-[-0.01em] text-ink">
                 <CountMoney key={metrics.revenue_latest} value={metrics.revenue_latest} />
               </p>
@@ -470,7 +470,7 @@ export default function DashboardPage() {
         <Card className="col-span-12 p-5 sm:p-6 xl:col-span-7">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <SectionTitle>Penjualan vs biaya</SectionTitle>
+              <SectionTitle>Pendapatan vs beban</SectionTitle>
               <p className="mt-1 text-[12px] text-muted">
                 {chartView === "month"
                   ? dailyMonthObj
@@ -490,7 +490,7 @@ export default function DashboardPage() {
           </div>
           <div className="mt-3 flex items-center gap-4 text-[11.5px] text-muted">
             <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-[2px] bg-mint-ink" /> Penjualan
+              <span className="h-2 w-2 rounded-[2px] bg-mint-ink" /> Pendapatan
             </span>
             <span className="flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-[2px] bg-clay" /> HPP + operasional
@@ -574,7 +574,7 @@ export default function DashboardPage() {
                   </thead>
                   <tbody className="tnum divide-y divide-line/70">
                     <tr>
-                      <td className="px-3 py-2 text-ink-soft">Penjualan</td>
+                      <td className="px-3 py-2 text-ink-soft">Pendapatan</td>
                       <td className="px-2.5 py-2 text-right text-muted">{prev ? formatIDR(prev.revenue) : "—"}</td>
                       <td className="px-3 py-2 text-right font-medium text-ink">{formatIDR(latest.revenue)}</td>
                     </tr>
@@ -589,7 +589,7 @@ export default function DashboardPage() {
                       <td className="px-3 py-2 text-right font-medium text-ink">{formatIDR(latest.gross_profit)}</td>
                     </tr>
                     <tr>
-                      <td className="px-3 py-2 text-ink-soft">Biaya operasional</td>
+                      <td className="px-3 py-2 text-ink-soft">Beban operasional</td>
                       <td className="px-2.5 py-2 text-right text-muted">{prev ? formatIDR(prev.opex) : "—"}</td>
                       <td className="px-3 py-2 text-right text-ink">{formatIDR(latest.opex)}</td>
                     </tr>
