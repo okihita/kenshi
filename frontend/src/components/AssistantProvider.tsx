@@ -53,7 +53,7 @@ export interface AssistantMessage {
 }
 
 export const ASSISTANT_GREETING =
-  "Tanya apa saja tentang pembukuan CV Kopi Lereng Merbabu. Jawaban dihitung ulang dari jurnal yang sudah diposting — draf yang belum disetujui tidak ikut dihitung, dan setiap angka menyebut sumbernya.";
+  "Tanya apa saja tentang pembukuan usaha Anda. Jawaban dihitung ulang dari jurnal yang sudah diposting — draf yang belum disetujui tidak ikut dihitung, dan setiap angka menyebut sumbernya.";
 
 /**
  * At ≥1280px the panel is docked: it pushes the main column inward
