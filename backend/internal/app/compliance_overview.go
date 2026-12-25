@@ -8,17 +8,24 @@ import (
 	"kenshi/internal/ledger"
 )
 
+func formatYearEndID(mmdd string) string {
+	if len(mmdd) != 5 || mmdd[2] != '-' {
+		return mmdd
+	}
+	var m, d int
+	if _, err := fmt.Sscanf(mmdd, "%d-%d", &m, &d); err != nil || m < 1 || m > 12 || d < 1 || d > 31 {
+		return mmdd
+	}
+	return fmt.Sprintf("%d %s", d, longMonthsID[m-1])
+}
+
 // profileView renders the stored profile with labels and formatted dates.
 func profileView(cs complianceState) ComplianceProfile {
 	p := cs.Profile
-	yearEndLabel := p.YearEnd
-	if p.YearEnd == "12-31" {
-		yearEndLabel = "31 Desember"
-	}
 	return ComplianceProfile{
 		Framework: p.Framework, FrameworkLabel: frameworkLabels[p.Framework],
 		Purpose: p.Purpose, PurposeLabel: purposeLabels[p.Purpose],
-		YearEnd: p.YearEnd, YearEndLabel: yearEndLabel,
+		YearEnd: p.YearEnd, YearEndLabel: formatYearEndID(p.YearEnd),
 		FirstTimeAdoption: p.FirstTimeAdoption,
 		TransitionDate:    p.TransitionDate, TransitionDateLabel: FormatDateID(p.TransitionDate),
 		Preparer: p.Preparer, Approver: p.Approver,
@@ -73,14 +80,24 @@ func buildDisclosuresView(cs complianceState, snap complianceSnapshot) []Disclos
 			}
 		case "kas-setara-kas":
 			if d.Origin == "ledger" {
+				bankLabel := "Rekening Bank"
+				var bankNames []string
+				for _, acc := range snap.Accounts {
+					if ledger.IsBankCode(acc.Code) {
+						bankNames = append(bankNames, acc.Name)
+					}
+				}
+				if len(bankNames) > 0 {
+					bankLabel = strings.Join(bankNames, ", ")
+				}
 				d.Facts = []string{
 					"Kas dan setara kas: " + FormatIDR(core.cashTotal),
 					fmt.Sprintf("Kas: %s · Bank: %s", FormatIDR(core.cash), FormatIDR(core.bank)),
 					"Tidak ada saldo yang dibatasi penggunaannya",
 				}
 				d.Text = strPtr(fmt.Sprintf(
-					"Kas dan setara kas per %s sebesar %s (Kas %s; Bank BCA %s). Seluruh saldo dapat digunakan untuk operasional usaha dan tidak terdapat saldo yang dibatasi penggunaannya.",
-					periodEndLong, FormatIDR(core.cashTotal), FormatIDR(core.cash), FormatIDR(core.bank)))
+					"Kas dan setara kas per %s sebesar %s (Kas %s; %s %s). Seluruh saldo dapat digunakan untuk operasional usaha dan tidak terdapat saldo yang dibatasi penggunaannya.",
+					periodEndLong, FormatIDR(core.cashTotal), FormatIDR(core.cash), bankLabel, FormatIDR(core.bank)))
 			}
 		case "pendapatan":
 			if d.Origin == "ledger" {
@@ -205,8 +222,12 @@ func buildChecks(cs complianceState, snap complianceSnapshot) []ComplianceCheck 
 		{ID: "tax", Label: "Rekonsiliasi fiskal tersedia",
 			Detail: fmt.Sprintf("%s: %s — belum dibukukan", tax.TaxLabel, FormatIDR(tax.TaxDue)),
 			Status: "warn", Blocking: false, Area: "pajak", Link: "/laporan?tab=tax"},
-		{ID: "transition", Label: "Langkah transisi SAK EP", Detail: transitionDetail,
-			Status: map[bool]string{true: "pass", false: "warn"}[transitionDone == len(cs.TransitionSteps)], Blocking: false, Area: "transisi", Link: "/transisi"},
+	}
+	if fw == "SAK_EP" {
+		checks = append(checks, ComplianceCheck{
+			ID: "transition", Label: "Langkah transisi SAK EP", Detail: transitionDetail,
+			Status: map[bool]string{true: "pass", false: "warn"}[transitionDone == len(cs.TransitionSteps)], Blocking: false, Area: "transisi", Link: "/transisi",
+		})
 	}
 	return checks
 }
@@ -308,7 +329,7 @@ func buildOverview(cs complianceState, snap complianceSnapshot) ComplianceOvervi
 		attention = append(attention, AttentionItem{ID: "check-" + c.ID, Label: c.Label, Detail: c.Detail, Severity: severity, Href: href, CTA: cta})
 	}
 	return ComplianceOverview{
-		Profile: profile, Period: cs.Period, Framework: fw, FrameworkLabel: profile.FrameworkLabel,
+		Profile: profile, Period: cs.Period, ClosedPeriods: cs.ClosedPeriods, Framework: fw, FrameworkLabel: profile.FrameworkLabel,
 		Status: status, Checks: checks, Attention: attention, PendingDisclosureTitles: titles,
 	}
 }
@@ -402,7 +423,7 @@ func askComplianceReport(cs complianceState, snap complianceSnapshot, questionIn
 	case has("kas", "bank", "cash", "posisi kas", "saldo"):
 		intent = "cash"
 		cf := scanCashFlows(snap)
-		bankIDs := idsFor(core, []string{ledger.AccountCash, ledger.AccountBank})
+		bankIDs := idsWhere(core, func(a ledger.Account) bool { return ledger.IsCashOrBankCode(a.Code) })
 		answer = fmt.Sprintf("Kas dan setara kas per %s sebesar %s (Kas %s; Bank %s). Arus kas neto dari operasi %s; pendanaan (setoran modal) %s; perubahan neto %s menyambung ke saldo kas.",
 			periodEndLong, FormatIDR(core.cashTotal), FormatIDR(core.cash), FormatIDR(core.bank),
 			FormatIDR(cf.operatingNet), FormatIDR(cf.financingNet), FormatIDR(cf.netChange))
@@ -465,8 +486,12 @@ func askComplianceReport(cs complianceState, snap complianceSnapshot, questionIn
 		}
 	case has("ekuitas", "modal", "equity"):
 		intent = "equity"
-		answer = fmt.Sprintf("Total ekuitas per %s sebesar %s, terdiri atas modal pemilik %s dan saldo laba %s. Tidak ada dividen/prive pada periode ini.",
-			periodEndLong, FormatIDR(core.totalEquity), FormatIDR(core.modal), FormatIDR(core.retained))
+		drawNote := "Tidak ada dividen/prive pada periode ini."
+		if core.ownerDraw > 0 {
+			drawNote = fmt.Sprintf("Prive / distribusi pemilik tercatat sebesar %s.", FormatIDR(core.ownerDraw))
+		}
+		answer = fmt.Sprintf("Total ekuitas per %s sebesar %s, terdiri atas modal pemilik %s dan saldo laba %s. %s",
+			periodEndLong, FormatIDR(core.totalEquity), FormatIDR(core.modal), FormatIDR(core.retained), drawNote)
 		citations = append(citations, ReportCitation{Label: "Laporan posisi keuangan — Total ekuitas", StatementID: "financial_position", Detail: FormatIDR(core.totalEquity)})
 		if fw == "SAK_EP" {
 			citations = append(citations, ReportCitation{Label: "Laporan perubahan ekuitas — Total ekuitas akhir", StatementID: "equity",

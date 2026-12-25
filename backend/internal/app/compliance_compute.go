@@ -60,9 +60,12 @@ type coreFigures struct {
 	inventory          int64
 	inputVAT           int64
 	totalCurrentAssets int64
+	nonCurrentAssets   int64
 	totalAssets        int64
+	loans              int64
 	totalLiabilities   int64
 	modal              int64
+	ownerDraw          int64
 	retained           int64
 	totalEquity        int64
 	revenue            int64
@@ -128,15 +131,43 @@ func computeCore(snap complianceSnapshot) coreFigures {
 	raw := func(code string) int64 { return balances[code] }
 	credit := func(code string) int64 { return -balances[code] }
 
-	bank := raw(ledger.AccountBank)
-	cash := raw(ledger.AccountCash)
+	var bank, cash, totalCurrentAssets, nonCurrentAssets, loans, totalLiabilities, modal, ownerDraw int64
+	for code, bal := range balances {
+		if ledger.IsBankCode(code) {
+			bank += bal
+		}
+		if ledger.IsCashCode(code) {
+			cash += bal
+		}
+		acc, ok := accountsByCode[code]
+		if !ok {
+			continue
+		}
+		switch acc.Type {
+		case ledger.TypeAsset:
+			if strings.HasPrefix(code, "1-1") {
+				totalCurrentAssets += bal
+			} else {
+				nonCurrentAssets += bal
+			}
+		case ledger.TypeLiability:
+			totalLiabilities += -bal
+			if code == ledger.AccountLoans || strings.HasPrefix(code, "2-3") {
+				loans += -bal
+			}
+		case ledger.TypeEquity:
+			if code == ledger.AccountOwnerDraw || strings.HasPrefix(code, "3-2") {
+				ownerDraw += bal
+			} else {
+				modal += -bal
+			}
+		}
+	}
 	cashTotal := bank + cash
 	receivable := raw(ledger.AccountReceivable)
 	inventory := raw(ledger.AccountInventory)
 	inputVAT := raw(ledger.AccountVATIn)
-	totalCurrentAssets := cashTotal + receivable + inventory + inputVAT
-	totalAssets := totalCurrentAssets
-	totalLiabilities := credit(ledger.AccountPayable) + credit(ledger.AccountVATOut)
+	totalAssets := totalCurrentAssets + nonCurrentAssets
 
 	var revenue, cogs, opex int64
 	for _, acc := range snap.Accounts {
@@ -152,21 +183,20 @@ func computeCore(snap complianceSnapshot) coreFigures {
 			}
 		}
 	}
-	modal := credit(ledger.AccountEquity)
 	grossProfit := revenue - cogs
 	profitBeforeTax := grossProfit - opex
 	netProfit := profitBeforeTax
 	oci := int64(0)
 	totalComprehensive := netProfit + oci
-	retained := netProfit
+	retained := netProfit - ownerDraw
 	totalEquity := modal + retained
 
 	return coreFigures{
 		postedCount: len(posted), totalDebit: totalDebit, totalCredit: totalCredit,
 		balanced: totalDebit == totalCredit, bank: bank, cash: cash, cashTotal: cashTotal,
 		receivable: receivable, inventory: inventory, inputVAT: inputVAT,
-		totalCurrentAssets: totalCurrentAssets, totalAssets: totalAssets,
-		totalLiabilities: totalLiabilities, modal: modal, retained: retained, totalEquity: totalEquity,
+		totalCurrentAssets: totalCurrentAssets, nonCurrentAssets: nonCurrentAssets, totalAssets: totalAssets,
+		loans: loans, totalLiabilities: totalLiabilities, modal: modal, ownerDraw: ownerDraw, retained: retained, totalEquity: totalEquity,
 		revenue: revenue, cogs: cogs, grossProfit: grossProfit, opex: opex,
 		profitBeforeTax: profitBeforeTax, netProfit: netProfit, oci: oci,
 		totalComprehensive: totalComprehensive, idsByAccount: idsByAccount,
@@ -231,18 +261,22 @@ func scanCashFlows(snap complianceSnapshot) cashFlowScan {
 		touched := map[string]bool{}
 		for _, l := range j.Lines {
 			touched[l.AccountCode] = true
-			if l.AccountCode == ledger.AccountCash || l.AccountCode == ledger.AccountBank {
+			if ledger.IsCashOrBankCode(l.AccountCode) {
 				net += l.Debit - l.Credit
 			}
 		}
 		if net == 0 {
 			continue
 		}
-		var touchesEquity, touchesSupplier, touchesOpex, touchesRevenue bool
+		var touchesEquity, touchesLoan, touchesFixedAsset, touchesSupplier, touchesOpex, touchesRevenue bool
 		for code := range touched {
 			switch {
 			case strings.HasPrefix(code, "3-"):
 				touchesEquity = true
+			case code == ledger.AccountLoans || strings.HasPrefix(code, "2-3"):
+				touchesLoan = true
+			case strings.HasPrefix(code, "1-2"):
+				touchesFixedAsset = true
 			case strings.HasPrefix(code, "5-"):
 				touchesSupplier = true
 			case strings.HasPrefix(code, "6-"):
@@ -253,8 +287,10 @@ func scanCashFlows(snap complianceSnapshot) cashFlowScan {
 		}
 		if net > 0 {
 			switch {
-			case touchesEquity:
+			case touchesEquity || touchesLoan:
 				add("financing_in", net, j.ID)
+			case touchesFixedAsset:
+				add("investing_in", net, j.ID)
 			case touchesSupplier:
 				add("operating_suppliers", -net, j.ID)
 			case touchesOpex:
@@ -265,8 +301,10 @@ func scanCashFlows(snap complianceSnapshot) cashFlowScan {
 		} else {
 			out := -net
 			switch {
-			case touchesEquity:
+			case touchesEquity || touchesLoan:
 				add("financing_out", out, j.ID)
+			case touchesFixedAsset:
+				add("investing_out", out, j.ID)
 			case touchesSupplier:
 				add("operating_suppliers", out, j.ID)
 			case touchesOpex:
@@ -274,7 +312,8 @@ func scanCashFlows(snap complianceSnapshot) cashFlowScan {
 			case touchesRevenue:
 				add("operating_receipts", -out, j.ID)
 			default:
-				add("operating_other", out, j.ID)
+				// Outflows reduce operatingNet (= receipts - suppliers - opex + other).
+				add("operating_other", -out, j.ID)
 			}
 		}
 	}
@@ -545,40 +584,91 @@ func buildStatements(cs complianceState, snap complianceSnapshot, generatedAt st
 			Detail: fmt.Sprintf("%s = saldo laba pada laporan posisi keuangan", FormatIDR(core.netProfit))},
 	}
 
-	cashIds := idsFor(core, []string{ledger.AccountCash, ledger.AccountBank})
+	cashIds := idsWhere(core, func(a ledger.Account) bool { return ledger.IsCashOrBankCode(a.Code) })
 	arIds := idsFor(core, []string{ledger.AccountReceivable})
 	invIds := idsFor(core, []string{ledger.AccountInventory})
 	vatInIds := idsFor(core, []string{ledger.AccountVATIn})
+	nonCurrentIds := idsWhere(core, func(a ledger.Account) bool { return a.Type == ledger.TypeAsset && !strings.HasPrefix(a.Code, "1-1") })
 	apIds := idsFor(core, []string{ledger.AccountPayable})
 	vatOutIds := idsFor(core, []string{ledger.AccountVATOut})
-	modalIds := idsFor(core, []string{ledger.AccountEquity})
+	loanIds := idsWhere(core, func(a ledger.Account) bool {
+		return a.Type == ledger.TypeLiability && a.Code != ledger.AccountPayable && a.Code != ledger.AccountVATOut
+	})
+	modalIds := idsWhere(core, func(a ledger.Account) bool {
+		return a.Type == ledger.TypeEquity && a.Code != ledger.AccountOwnerDraw && !strings.HasPrefix(a.Code, "3-2")
+	})
+	drawIds := idsWhere(core, func(a ledger.Account) bool {
+		return a.Code == ledger.AccountOwnerDraw || strings.HasPrefix(a.Code, "3-2")
+	})
 	retainedIds := allPL
 
+	currentAssetLines := []StatementLine{
+		{Key: "cash", Label: "Kas dan setara kas", Amount: core.cashTotal, Level: 0, SourceJournalIDs: cashIds, NoteRef: "C-03"},
+		{Key: "receivable", Label: "Piutang usaha", Amount: core.receivable, Level: 0, SourceJournalIDs: arIds},
+		{Key: "inventory", Label: "Persediaan", Amount: core.inventory, Level: 0, SourceJournalIDs: invIds, NoteRef: "C-02"},
+		{Key: "input-vat", Label: "PPN Masukan", Amount: core.inputVAT, Level: 0, SourceJournalIDs: vatInIds},
+	}
+	for _, a := range accounts {
+		if a.Type != ledger.TypeAsset || !strings.HasPrefix(a.Code, "1-1") || ledger.IsCashOrBankCode(a.Code) {
+			continue
+		}
+		if a.Code == ledger.AccountReceivable || a.Code == ledger.AccountInventory || a.Code == ledger.AccountVATIn {
+			continue
+		}
+		bal := core.balances[a.Code]
+		if bal != 0 {
+			currentAssetLines = append(currentAssetLines, StatementLine{
+				Key: "asset-" + a.Code, Label: a.Name, Amount: bal, Level: 0, SourceJournalIDs: idsFor(core, []string{a.Code}),
+			})
+		}
+	}
+	currentAssetLines = append(currentAssetLines, sl("total-current-assets", "Total aset lancar", core.totalCurrentAssets, 0, "subtotal", "", "", nil))
+
+	nonCurrentLines := []StatementLine{}
+	if core.nonCurrentAssets != 0 || len(nonCurrentIds) > 0 {
+		nonCurrentLines = append(nonCurrentLines, StatementLine{
+			Key: "fixed-assets", Label: "Aset tetap (neto akumulasi penyusutan)", Amount: core.nonCurrentAssets, Level: 0, SourceJournalIDs: nonCurrentIds,
+		})
+	} else {
+		nonCurrentLines = append(nonCurrentLines, StatementLine{
+			Key: "fixed-assets", Label: "Aset tetap", Amount: 0, Level: 0, Memo: "Tidak ada aset tetap di buku besar",
+		})
+	}
+	nonCurrentLines = append(nonCurrentLines, sl("total-non-current-assets", "Total aset tidak lancar", core.nonCurrentAssets, 0, "subtotal", "", "", nil))
+
+	liabilityLines := []StatementLine{
+		{Key: "accounts-payable", Label: "Utang usaha", Amount: -(core.balances[ledger.AccountPayable]), Level: 0, SourceJournalIDs: apIds},
+		{Key: "output-vat", Label: "PPN Keluaran", Amount: -(core.balances[ledger.AccountVATOut]), Level: 0, SourceJournalIDs: vatOutIds, Memo: "Utang PPN"},
+	}
+	otherLiabilities := core.totalLiabilities - (-(core.balances[ledger.AccountPayable])) - (-(core.balances[ledger.AccountVATOut]))
+	if otherLiabilities != 0 || len(loanIds) > 0 {
+		liabilityLines = append(liabilityLines, StatementLine{
+			Key: "loans", Label: "Utang bank & pinjaman / lainnya", Amount: otherLiabilities, Level: 0, SourceJournalIDs: loanIds,
+		})
+	}
+	liabilityLines = append(liabilityLines, sl("total-liabilities", "Total liabilitas", core.totalLiabilities, 0, "subtotal", "", "", nil))
+
+	equityLines := []StatementLine{
+		{Key: "modal", Label: "Modal pemilik", Amount: core.modal, Level: 0, SourceJournalIDs: modalIds, NoteRef: "C-02"},
+	}
+	if core.ownerDraw != 0 || len(drawIds) > 0 {
+		equityLines = append(equityLines, StatementLine{
+			Key: "owner-draw", Label: "Prive / distribusi pemilik", Amount: -core.ownerDraw, Level: 0, SourceJournalIDs: drawIds,
+		})
+	}
+	equityLines = append(equityLines,
+		StatementLine{Key: "retained", Label: "Saldo laba", Amount: core.retained, Level: 0, SourceJournalIDs: retainedIds, Memo: "Laba periode berjalan yang belum ditutup ke modal"},
+		sl("total-equity", "Total ekuitas", core.totalEquity, 0, "subtotal", "", "", nil),
+	)
+
 	fpBlocks := []StatementBlock{
-		{Key: "current-assets", Label: "Aset lancar", Lines: []StatementLine{
-			{Key: "cash", Label: "Kas dan setara kas", Amount: core.cashTotal, Level: 0, SourceJournalIDs: cashIds, NoteRef: "C-03"},
-			{Key: "receivable", Label: "Piutang usaha", Amount: core.receivable, Level: 0, SourceJournalIDs: arIds},
-			{Key: "inventory", Label: "Persediaan", Amount: core.inventory, Level: 0, SourceJournalIDs: invIds, NoteRef: "C-02"},
-			{Key: "input-vat", Label: "PPN Masukan", Amount: core.inputVAT, Level: 0, SourceJournalIDs: vatInIds},
-			sl("total-current-assets", "Total aset lancar", core.totalCurrentAssets, 0, "subtotal", "", "", nil),
-		}},
-		{Key: "non-current-assets", Label: "Aset tidak lancar", Lines: []StatementLine{
-			{Key: "fixed-assets", Label: "Aset tetap", Amount: 0, Level: 0, Memo: "Tidak ada aset tetap di buku besar"},
-			sl("total-non-current-assets", "Total aset tidak lancar", 0, 0, "subtotal", "", "", nil),
-		}},
+		{Key: "current-assets", Label: "Aset lancar", Lines: currentAssetLines},
+		{Key: "non-current-assets", Label: "Aset tidak lancar", Lines: nonCurrentLines},
 		{Key: "total-assets", Label: "Jumlah aset", Lines: []StatementLine{
 			sl("total-assets", "Jumlah aset", core.totalAssets, 0, "total", "", "", nil),
 		}},
-		{Key: "liabilities", Label: "Liabilitas", Lines: []StatementLine{
-			{Key: "accounts-payable", Label: "Utang usaha", Amount: -(core.balances[ledger.AccountPayable]), Level: 0, SourceJournalIDs: apIds},
-			{Key: "output-vat", Label: "PPN Keluaran", Amount: -(core.balances[ledger.AccountVATOut]), Level: 0, SourceJournalIDs: vatOutIds, Memo: "Utang PPN"},
-			sl("total-liabilities", "Total liabilitas", core.totalLiabilities, 0, "subtotal", "", "", nil),
-		}},
-		{Key: "equity", Label: "Ekuitas", Lines: []StatementLine{
-			{Key: "modal", Label: "Modal pemilik", Amount: core.modal, Level: 0, SourceJournalIDs: modalIds, NoteRef: "C-02"},
-			{Key: "retained", Label: "Saldo laba", Amount: core.retained, Level: 0, SourceJournalIDs: retainedIds, Memo: "Laba periode berjalan yang belum ditutup ke modal"},
-			sl("total-equity", "Total ekuitas", core.totalEquity, 0, "subtotal", "", "", nil),
-		}},
+		{Key: "liabilities", Label: "Liabilitas", Lines: liabilityLines},
+		{Key: "equity", Label: "Ekuitas", Lines: equityLines},
 		{Key: "total-liabilities-equity", Label: "Jumlah liabilitas dan ekuitas", Lines: []StatementLine{
 			sl("total-liabilities-equity", "Jumlah liabilitas dan ekuitas", core.totalLiabilities+core.totalEquity, 0, "total", "", "", nil),
 		}},
@@ -616,7 +706,7 @@ func buildStatements(cs complianceState, snap complianceSnapshot, generatedAt st
 				sl("retained-opening", "Saldo awal", 0, 0, "", "", "", nil),
 				{Key: "retained-profit", Label: "Laba periode berjalan", Amount: core.netProfit, Level: 0, SourceJournalIDs: retainedIds, NoteRef: "C-04"},
 				sl("retained-oci", "Penghasilan komprehensif lain", core.oci, 0, "", "", "", nil),
-				sl("retained-dividends", "Dividen / prive", 0, 0, "", "", "", nil),
+				sl("retained-dividends", "Dividen / prive", -core.ownerDraw, 0, "", "", "", drawIds),
 				sl("retained-closing", "Saldo akhir saldo laba", core.retained, 0, "subtotal", "", "", nil),
 			}},
 			{Key: "total-equity", Label: "Total ekuitas", Lines: []StatementLine{
@@ -742,9 +832,9 @@ func buildTax(cs complianceState, snap complianceSnapshot) TaxReconciliation {
 			TaxDue: taxDue, TaxLabel: "PPh Badan terutang (draf)", EffectiveRate: effective,
 			Notes: []string{
 				"Tarif umum PPh Badan 22% dengan pengurangan 50% atas bagian penghasilan kena pajak sesuai Pasal 31E UU PPh untuk peredaran bruto sampai Rp4,8 miliar.",
-				"Belum ada koreksi fiskal beda tetap/temporer yang ditandai pada data demo; lengkapi sebelum laporan final.",
+				"Belum ada koreksi fiskal beda tetap/temporer yang ditandai; lengkapi sebelum laporan final.",
 				"PPh belum dibukukan sebagai beban pajak atau utang pajak di jurnal — perlu jurnal penyesuaian.",
-				"Data demo, bukan nasihat pajak: kelayakan fasilitas dan perhitungan harus dikonfirmasi konsultan pajak.",
+				"Bukan nasihat pajak: kelayakan fasilitas dan perhitungan harus dikonfirmasi konsultan pajak.",
 			},
 			JournalSources: journalSources,
 		}
@@ -770,7 +860,7 @@ func buildTax(cs complianceState, snap complianceSnapshot) TaxReconciliation {
 			"PPh final UMKM 0,5% dari peredaran bruto sesuai PP 23/2018; berlaku untuk wajib pajak dengan peredaran bruto setahun tidak melebihi Rp4,8 miliar dan memenuhi syarat lainnya.",
 			"PPh final belum dibukukan sebagai beban pajak di jurnal — perlu jurnal penyesuaian atau konfirmasi konsultan sebelum laporan final.",
 			"PPN dihitung terpisah dari PPh; lihat tab PPN di Buku besar.",
-			"Data demo, bukan nasihat pajak: kelayakan PP 23/2018 wajib dikonfirmasi.",
+			"Bukan nasihat pajak: kelayakan PP 23/2018 wajib dikonfirmasi.",
 		},
 		JournalSources: journalSources,
 	}
@@ -787,27 +877,41 @@ func buildMapping(framework string, accounts []ledger.Account) MappingResponse {
 			AccountCode: a.Code, AccountName: a.Name, AccountType: a.Type,
 			Statement: "Laba rugi", Line: a.Name, NoteRef: "—", Frameworks: newFrameworks(),
 		}
-		switch a.Code {
-		case ledger.AccountCash, ledger.AccountBank:
+		switch {
+		case ledger.IsCashOrBankCode(a.Code):
 			row.Statement, row.Line, row.NoteRef = "Posisi keuangan", "Kas dan setara kas", "C-03"
-		case ledger.AccountReceivable:
+		case a.Code == ledger.AccountReceivable:
 			row.Statement, row.Line, row.NoteRef = "Posisi keuangan", "Piutang usaha", "—"
-		case ledger.AccountInventory:
+		case a.Code == ledger.AccountInventory:
 			row.Statement, row.Line, row.NoteRef = "Posisi keuangan", "Persediaan", "C-02"
-		case ledger.AccountVATIn:
+		case a.Code == ledger.AccountVATIn:
 			row.Statement, row.Line, row.NoteRef, row.TaxTag = "Posisi keuangan", "PPN Masukan", "—", "PPN Masukan"
-		case ledger.AccountPayable:
+		case a.Code == ledger.AccountFixedAssets, a.Code == ledger.AccountAccumDepr:
+			row.Statement, row.Line, row.NoteRef = "Posisi keuangan", "Aset tetap", "C-02"
+		case a.Code == ledger.AccountPayable:
 			row.Statement, row.Line, row.NoteRef = "Posisi keuangan", "Utang usaha", "—"
-		case ledger.AccountVATOut:
+		case a.Code == ledger.AccountVATOut:
 			row.Statement, row.Line, row.NoteRef, row.TaxTag = "Posisi keuangan", "Utang PPN Keluaran", "—", "PPN Keluaran"
-		case ledger.AccountEquity:
+		case a.Code == ledger.AccountLoans:
+			row.Statement, row.Line, row.NoteRef = "Posisi keuangan", "Utang bank & pinjaman", "—"
+		case a.Code == ledger.AccountEquity:
 			row.Statement, row.Line, row.NoteRef = "Posisi keuangan · Perubahan ekuitas", "Modal pemilik", "C-02"
-		case ledger.AccountSales, ledger.AccountOtherIncome:
+		case a.Code == ledger.AccountOwnerDraw:
+			row.Statement, row.Line, row.NoteRef = "Posisi keuangan · Perubahan ekuitas", "Prive / distribusi pemilik", "—"
+		case a.Code == ledger.AccountSales, a.Code == ledger.AccountOtherIncome:
 			row.Statement, row.Line, row.NoteRef = "Laba rugi", "Pendapatan", "C-04"
-		case ledger.AccountCOGS:
+		case a.Code == ledger.AccountCOGS:
 			row.Statement, row.Line, row.NoteRef = "Laba rugi", "Beban pokok penjualan", "C-02"
-		case ledger.AccountBankFees:
+		case a.Code == ledger.AccountBankFees:
 			row.Statement, row.Line, row.NoteRef = "Laba rugi", "Beban operasional — Biaya Bank & Administrasi", "—"
+		case a.Type == ledger.TypeAsset:
+			row.Statement, row.Line, row.NoteRef = "Posisi keuangan", a.Name, "—"
+		case a.Type == ledger.TypeLiability:
+			row.Statement, row.Line, row.NoteRef = "Posisi keuangan", a.Name, "—"
+		case a.Type == ledger.TypeEquity:
+			row.Statement, row.Line, row.NoteRef = "Posisi keuangan · Perubahan ekuitas", a.Name, "—"
+		case a.Type == ledger.TypeRevenue:
+			row.Statement, row.Line, row.NoteRef = "Laba rugi", a.Name, "C-04"
 		}
 		rows = append(rows, row)
 	}
@@ -820,9 +924,11 @@ func buildMapping(framework string, accounts []ledger.Account) MappingResponse {
 // ---------------------------------------------------------------- transition
 
 type openingFigures struct {
-	cash     int64
-	modal    int64
-	retained int64
+	cash        int64
+	totalAssets int64
+	liabilities int64
+	modal       int64
+	retained    int64
 }
 
 func openingFiguresFor(cs complianceState, snap complianceSnapshot) openingFigures {
@@ -830,7 +936,7 @@ func openingFiguresFor(cs complianceState, snap complianceSnapshot) openingFigur
 	for _, a := range snap.Accounts {
 		accountsByCode[a.Code] = a
 	}
-	var cash, modal int64
+	var cash, assets, liabilities, modal, retained int64
 	for _, j := range compliancePosted(snap.Journals) {
 		if j.Date > cs.Profile.TransitionDate {
 			continue
@@ -840,15 +946,28 @@ func openingFiguresFor(cs complianceState, snap complianceSnapshot) openingFigur
 			if !ok {
 				continue
 			}
-			if acc.Code == ledger.AccountCash || acc.Code == ledger.AccountBank {
-				cash += l.Debit - l.Credit
-			}
-			if acc.Type == ledger.TypeEquity {
-				modal += l.Credit - l.Debit
+			switch acc.Type {
+			case ledger.TypeAsset:
+				if ledger.IsCashOrBankCode(acc.Code) {
+					cash += l.Debit - l.Credit
+				}
+				assets += l.Debit - l.Credit
+			case ledger.TypeLiability:
+				liabilities += l.Credit - l.Debit
+			case ledger.TypeEquity:
+				if acc.Code == ledger.AccountOwnerDraw || strings.HasPrefix(acc.Code, "3-2") {
+					retained -= l.Debit - l.Credit
+				} else {
+					modal += l.Credit - l.Debit
+				}
+			case ledger.TypeRevenue:
+				retained += l.Credit - l.Debit
+			case ledger.TypeExpense:
+				retained -= l.Debit - l.Credit
 			}
 		}
 	}
-	return openingFigures{cash: cash, modal: modal, retained: 0}
+	return openingFigures{cash: cash, totalAssets: assets, liabilities: liabilities, modal: modal, retained: retained}
 }
 
 func buildTransitionPlan(cs complianceState, snap complianceSnapshot) TransitionPlan {
@@ -877,13 +996,13 @@ func buildTransitionPlan(cs complianceState, snap complianceSnapshot) Transition
 		Steps: steps,
 		Reconciliation: []ReconciliationLine{
 			{Label: "Kas dan setara kas pada tanggal transisi", Amount: opening.cash},
-			{Label: "Total aset", Amount: opening.cash, Kind: "subtotal"},
-			{Label: "Liabilitas", Amount: 0},
+			{Label: "Total aset", Amount: opening.totalAssets, Kind: "subtotal"},
+			{Label: "Liabilitas", Amount: opening.liabilities},
 			{Label: "Modal pemilik", Amount: opening.modal},
 			{Label: "Saldo laba", Amount: opening.retained},
-			{Label: "Total liabilitas dan ekuitas", Amount: opening.modal + opening.retained, Kind: "total"},
+			{Label: "Total liabilitas dan ekuitas", Amount: opening.liabilities + opening.modal + opening.retained, Kind: "total"},
 		},
-		ReconciliationNote: fmt.Sprintf("Saldo dihitung dari jurnal posted sampai %s. Data demo ilustratif.", FormatDateID(cs.Profile.TransitionDate)),
+		ReconciliationNote: fmt.Sprintf("Saldo dihitung dari jurnal posted sampai %s.", FormatDateID(cs.Profile.TransitionDate)),
 		CompletionNote:     "Transisi selesai — langkah terdokumentasi; laporan siap ditinjau penyusun dan penanggung jawab.",
 	}
 }

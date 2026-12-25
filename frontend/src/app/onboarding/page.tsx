@@ -20,10 +20,25 @@ import { useToast } from "@/components/toast";
 import { notifyDataChanged, useApi } from "@/lib/hooks";
 import { formatIDR } from "@/lib/format";
 import { sendJSON } from "@/lib/api";
-import type { OnboardingSetupResult, Overview } from "@/lib/api";
+import type { OnboardingSetupResult, Overview, ReportingPurpose } from "@/lib/api";
 
 type Step = 1 | 2;
 type Framework = "SAK_EMKM" | "SAK_EP";
+type TaxRegime = "pp23_final" | "badan_31e";
+
+const YEAR_ENDS: Array<{ value: string; label: string }> = [
+  { value: "12-31", label: "31 Desember (standar kalender)" },
+  { value: "03-31", label: "31 Maret" },
+  { value: "06-30", label: "30 Juni" },
+  { value: "09-30", label: "30 September" },
+];
+
+const PURPOSES: Array<{ value: ReportingPurpose; label: string }> = [
+  { value: "internal", label: "Internal / manajemen" },
+  { value: "bank", label: "Pembiayaan bank" },
+  { value: "investor", label: "Investor / mitra" },
+  { value: "tax", label: "Pelaporan pajak" },
+];
 
 interface AccountDraft {
   id: string;
@@ -68,13 +83,20 @@ export default function OnboardingPage() {
   const [step, setStep] = useState<Step>(1);
   const [companyName, setCompanyName] = useState("");
   const [framework, setFramework] = useState<Framework>("SAK_EMKM");
+  const [yearEnd, setYearEnd] = useState("12-31");
+  const [purpose, setPurpose] = useState<ReportingPurpose>("internal");
+  const [preparer, setPreparer] = useState("Pemilik");
+  const [approver, setApprover] = useState("Pemilik");
+  const [taxRegime, setTaxRegime] = useState<TaxRegime>("pp23_final");
+  const [pkp, setPkp] = useState(false);
+  const [reviewAllDrafts, setReviewAllDrafts] = useState(true);
   const [startDate, setStartDate] = useState("");
   useEffect(() => {
     const id = window.setTimeout(() => setStartDate((cur) => cur || defaultToday()), 0);
     return () => window.clearTimeout(id);
   }, []);
   const [accounts, setAccounts] = useState<AccountDraft[]>([
-    { id: "acc-bank-1", name: "Bank BCA", kind: "bank", last4: "", balanceInput: "" },
+    { id: "acc-bank-1", name: "Rekening Bank Utama", kind: "bank", last4: "", balanceInput: "" },
     { id: "acc-cash-1", name: "Kas Tunai", kind: "cash", last4: "", balanceInput: "" },
   ]);
   const [formError, setFormError] = useState<string | null>(null);
@@ -201,6 +223,14 @@ export default function OnboardingPage() {
         company_name: companyName.trim(),
         framework,
         start_date: startDate,
+        year_end: yearEnd,
+        purpose,
+        preparer: preparer.trim() || "Pemilik",
+        approver: approver.trim() || preparer.trim() || "Pemilik",
+        tax_regime: taxRegime,
+        pkp,
+        approval_limit: reviewAllDrafts ? 0 : 1_000_000,
+        auto_post_confidence: 0.9,
         accounts: payloadAccounts,
       });
       setSubmitted(true);
@@ -360,23 +390,117 @@ export default function OnboardingPage() {
               />
             </div>
 
-            <div>
-              <label htmlFor="onb-start-date" className="block text-[12.5px] font-semibold text-ink">
-                Tanggal mulai pembukuan
-              </label>
-              <Input
-                id="onb-start-date"
-                type="date"
-                value={startDate}
-                onChange={(e) => {
-                  setStartDate(e.target.value);
-                  setFormError(null);
-                }}
-                className="mt-1.5 sm:max-w-[240px]"
-              />
-              <p className="mt-1 text-[11.5px] text-muted">
-                Jurnal pembuka saldo awal akan dicatat pada tanggal ini.
-              </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="onb-start-date" className="block text-[12.5px] font-semibold text-ink">
+                  Tanggal mulai pembukuan
+                </label>
+                <Input
+                  id="onb-start-date"
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => {
+                    setStartDate(e.target.value);
+                    setFormError(null);
+                  }}
+                  className="mt-1.5"
+                />
+                <p className="mt-1 text-[11.5px] text-muted">
+                  Periode aktif pertama dan jurnal pembuka dimulai pada tanggal ini.
+                </p>
+              </div>
+              <div>
+                <label htmlFor="onb-year-end" className="block text-[12.5px] font-semibold text-ink">
+                  Akhir tahun buku
+                </label>
+                <select
+                  id="onb-year-end"
+                  value={yearEnd}
+                  onChange={(e) => setYearEnd(e.target.value)}
+                  className="mt-1.5 flex h-10 w-full rounded-lg border border-line-strong bg-card px-3 text-[13px] text-ink focus-visible:border-forest/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/20"
+                >
+                  {YEAR_ENDS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[11.5px] text-muted">
+                  Bisa diubah kapan saja di Pengaturan sebelum periode ditutup.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <label htmlFor="onb-purpose" className="block text-[12.5px] font-semibold text-ink">
+                  Tujuan pelaporan
+                </label>
+                <select
+                  id="onb-purpose"
+                  value={purpose}
+                  onChange={(e) => setPurpose(e.target.value as ReportingPurpose)}
+                  className="mt-1.5 flex h-10 w-full rounded-lg border border-line-strong bg-card px-3 text-[13px] text-ink focus-visible:border-forest/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/20"
+                >
+                  {PURPOSES.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="onb-preparer" className="block text-[12.5px] font-semibold text-ink">
+                  Penyusun laporan
+                </label>
+                <Input
+                  id="onb-preparer"
+                  value={preparer}
+                  onChange={(e) => setPreparer(e.target.value)}
+                  placeholder="Nama penyusun"
+                  className="mt-1.5"
+                />
+              </div>
+              <div>
+                <label htmlFor="onb-approver" className="block text-[12.5px] font-semibold text-ink">
+                  Penanggung jawab
+                </label>
+                <Input
+                  id="onb-approver"
+                  value={approver}
+                  onChange={(e) => setApprover(e.target.value)}
+                  placeholder="Nama penanggung jawab"
+                  className="mt-1.5"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="onb-tax-regime" className="block text-[12.5px] font-semibold text-ink">
+                  Regime pajak penghasilan
+                </label>
+                <select
+                  id="onb-tax-regime"
+                  value={taxRegime}
+                  onChange={(e) => setTaxRegime(e.target.value as TaxRegime)}
+                  className="mt-1.5 flex h-10 w-full rounded-lg border border-line-strong bg-card px-3 text-[13px] text-ink focus-visible:border-forest/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/20"
+                >
+                  <option value="pp23_final">PPh final UMKM 0,5% (PP 23/2018)</option>
+                  <option value="badan_31e">PPh Badan tarif umum + Pasal 31E</option>
+                </select>
+              </div>
+              <div className="flex items-end pb-1">
+                <label htmlFor="onb-pkp" className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-paper/60 px-3.5 py-2.5 text-[12px] text-ink">
+                  <input
+                    id="onb-pkp"
+                    type="checkbox"
+                    checked={pkp}
+                    onChange={(e) => setPkp(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-forest"
+                  />
+                  <span>
+                    <span className="block font-semibold">Pengusaha Kena Pajak (PKP)</span>
+                    <span className="text-[11px] text-muted">Centang jika usaha memungut dan melaporkan PPN.</span>
+                  </span>
+                </label>
+              </div>
             </div>
 
             <div>
@@ -451,7 +575,13 @@ export default function OnboardingPage() {
             </div>
 
             <div className="mt-4 space-y-3">
-              {accounts.map((acc) => (
+              {accounts.map((acc, idx) => {
+                const priorSame = accounts.slice(0, idx).filter((x) => x.kind === acc.kind).length;
+                const previewCode =
+                  acc.kind === "cash"
+                    ? `1-10${String(priorSame).padStart(2, "0")}`
+                    : `1-11${String(priorSame).padStart(2, "0")}`;
+                return (
                 <div
                   key={acc.id}
                   className="rounded-xl border border-line bg-paper/45 p-3.5"
@@ -485,7 +615,7 @@ export default function OnboardingPage() {
                         Kas tunai
                       </button>
                       <span className="font-mono text-[10px] text-muted">
-                        {acc.kind === "cash" ? "1-1000" : "1-1100"}
+                        {previewCode}
                       </span>
                     </div>
                     {accounts.length > 1 ? (
@@ -507,7 +637,7 @@ export default function OnboardingPage() {
                         id={`${acc.id}-name`}
                         value={acc.name}
                         onChange={(e) => updateAccount(acc.id, { name: e.target.value })}
-                        placeholder={acc.kind === "bank" ? "Bank BCA" : "Kas Tunai"}
+                        placeholder={acc.kind === "bank" ? "Bank Mandiri" : "Kas Tunai"}
                         className="mt-1"
                       />
                     </div>
@@ -518,7 +648,7 @@ export default function OnboardingPage() {
                         value={acc.last4}
                         onChange={(e) => updateAccount(acc.id, { last4: e.target.value.replace(/\D/g, "").slice(0, 4) })}
                         disabled={acc.kind === "cash"}
-                        placeholder={acc.kind === "bank" ? "4821" : "—"}
+                        placeholder={acc.kind === "bank" ? "1234" : "—"}
                         inputMode="numeric"
                         maxLength={4}
                         className="mt-1 font-mono"
@@ -537,7 +667,30 @@ export default function OnboardingPage() {
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
+            </div>
+
+            <div className="mt-4 rounded-xl border border-line bg-paper/60 p-3.5">
+              <label htmlFor="onb-review-all" className="flex cursor-pointer items-start gap-2.5 text-[12px] text-ink">
+                <input
+                  id="onb-review-all"
+                  type="checkbox"
+                  checked={reviewAllDrafts}
+                  onChange={(e) => setReviewAllDrafts(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-forest"
+                />
+                <span>
+                  <span className="block font-semibold">Tinjau semua draf agen sebelum posting (disarankan)</span>
+                  <span className="text-[11px] text-muted">
+                    Mengatur batas auto-post ke Rp0 agar tidak ada transaksi pertama yang langsung masuk buku besar tanpa persetujuan Anda. Jika dimatikan: otomatis posting untuk nominal ≤ Rp1.000.000 dan keyakinan ≥ 90%.
+                  </span>
+                </span>
+              </label>
+              <p className="mt-2.5 border-t border-line pt-2 text-[11px] text-muted">
+                Memiliki saldo awal piutang, persediaan, utang usaha, pinjaman, atau aset tetap? Catat lewat tombol{" "}
+                <span className="font-medium text-ink">Jurnal manual</span> di halaman Buku besar setelah setup selesai.
+              </p>
             </div>
 
             <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
@@ -564,18 +717,20 @@ export default function OnboardingPage() {
               </p>
 
               <div className="mt-4 space-y-2 border-t border-white/15 pt-3 text-[11.5px]">
-                {cashTotal > 0 ? (
-                  <div className="flex items-center justify-between">
-                    <span className="text-white/80">Dr 1-1000 Kas</span>
-                    <span className="tnum font-mono text-white">{formatIDR(cashTotal)}</span>
-                  </div>
-                ) : null}
-                {bankTotal > 0 ? (
-                  <div className="flex items-center justify-between">
-                    <span className="text-white/80">Dr 1-1100 Bank</span>
-                    <span className="tnum font-mono text-white">{formatIDR(bankTotal)}</span>
-                  </div>
-                ) : null}
+                {parsedAccounts.map((acc, idx) => {
+                  if (!acc.parsedBalance || acc.parsedBalance <= 0) return null;
+                  const priorSame = parsedAccounts.slice(0, idx).filter((x) => x.kind === acc.kind).length;
+                  const code =
+                    acc.kind === "cash"
+                      ? `1-10${String(priorSame).padStart(2, "0")}`
+                      : `1-11${String(priorSame).padStart(2, "0")}`;
+                  return (
+                    <div key={acc.id} className="flex items-center justify-between gap-2">
+                      <span className="truncate text-white/80">Dr {code} {acc.name || (acc.kind === "cash" ? "Kas" : "Bank")}</span>
+                      <span className="tnum shrink-0 font-mono text-white">{formatIDR(acc.parsedBalance)}</span>
+                    </div>
+                  );
+                })}
                 <div className="flex items-center justify-between border-t border-white/10 pt-2">
                   <span className="text-white/80">Cr 3-1000 Modal Pemilik</span>
                   <span className="tnum font-mono text-lime">{formatIDR(grandTotal)}</span>

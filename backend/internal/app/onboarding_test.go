@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-
-	"kenshi/internal/ledger"
 )
 
 func TestSetupOnboardingHappyPathAndConflict(t *testing.T) {
@@ -45,7 +43,7 @@ func TestSetupOnboardingHappyPathAndConflict(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetJournal: %v", err)
 	}
-	if err := ledger.ValidateLines(j.Lines); err != nil {
+	if err := validateLinesDB(ctx, a.db, j.Lines); err != nil {
 		t.Fatalf("opening journal unbalanced: %v", err)
 	}
 

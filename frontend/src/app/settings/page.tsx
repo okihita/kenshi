@@ -7,6 +7,7 @@ import {
   Button,
   Card,
   ErrorBox,
+  Input,
   Kicker,
   Modal,
   PageHeader,
@@ -15,12 +16,13 @@ import {
 } from "@/components/ui";
 import ApprovalRulesForm from "@/components/ApprovalRulesForm";
 import ComplianceProfileForm from "@/components/ComplianceProfileForm";
+import { AddAccountInline, CashAccountsCard } from "@/components/SettingsMasterData";
 import SlideCommit from "@/components/reactbits/SlideCommit";
 import { useToast } from "@/components/toast";
-import { useApi } from "@/lib/hooks";
+import { notifyDataChanged, useApi } from "@/lib/hooks";
 import { formatDateTime } from "@/lib/format";
 import { accountTypeLabel } from "@/lib/labels";
-import { isMockData, resetDemoData } from "@/lib/api";
+import { isMockData, resetDemoData, sendJSON } from "@/lib/api";
 import type { Account, Company, ComplianceOverview, Overview } from "@/lib/api";
 
 const ACCOUNT_TYPES = ["asset", "liability", "equity", "revenue", "expense"];
@@ -33,12 +35,44 @@ export default function SettingsPage() {
   const complianceApi = useApi<ComplianceOverview>("/api/compliance/overview");
 
   const [resetOpen, setResetOpen] = useState(false);
+  const [companyNameDraft, setCompanyNameDraft] = useState<string | null>(null);
+  const [pkpDraft, setPkpDraft] = useState<boolean | null>(null);
+  const [savingIdentity, setSavingIdentity] = useState(false);
   const mock = isMockData();
 
   const company = companyApi.data;
   const accounts = accountsApi.data?.accounts ?? [];
   const overview = overviewApi.data;
   const pendingCount = overview?.pending_count ?? 0;
+  const activeName = companyNameDraft ?? company?.name ?? "";
+  const activePKP = pkpDraft ?? Boolean(company?.pkp);
+  const identityDirty =
+    company !== null &&
+    company !== undefined &&
+    (activeName.trim() !== company.name || activePKP !== Boolean(company.pkp));
+
+  const saveIdentity = async () => {
+    if (!company || !identityDirty || savingIdentity || !activeName.trim()) return;
+    setSavingIdentity(true);
+    try {
+      await sendJSON<Company>("/api/company", "PATCH", {
+        name: activeName.trim(),
+        pkp: activePKP,
+      });
+      setCompanyNameDraft(null);
+      setPkpDraft(null);
+      notifyDataChanged();
+      toast.push({ tone: "success", title: "Profil usaha diperbarui", description: activeName.trim() });
+    } catch (e) {
+      toast.push({
+        tone: "error",
+        title: "Gagal menyimpan profil usaha",
+        description: e instanceof Error ? e.message : "Terjadi kesalahan.",
+      });
+    } finally {
+      setSavingIdentity(false);
+    }
+  };
 
   const resetDemo = () => {
     resetDemoData();
@@ -98,20 +132,34 @@ export default function SettingsPage() {
             </SectionTitle>
             <p className="mt-1 text-[12px] text-muted">Identitas yang dipakai di seluruh laporan dan kuitansi.</p>
 
-            <div className="mt-4 flex items-center gap-3.5 rounded-lg border border-line bg-paper/50 px-4 py-3.5">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-forest text-[19px] font-semibold text-lime">
-                {(company?.name?.trim() || "K").charAt(0).toUpperCase()}
-              </span>
-              <div className="min-w-0">
-                <p className="truncate text-[15px] font-semibold text-ink">{company?.name ?? "—"}</p>
-                <p className="mt-0.5 text-[12px] text-muted">
-                  {company?.name === "CV Kopi Lereng Merbabu"
-                    ? "Kedai kopi · Braga, Bandung"
-                    : company?.cash_accounts?.length
-                      ? `${company.cash_accounts.length} akun kas/bank terdaftar`
-                      : "Profil usaha aktif"}
-                </p>
+            <div className="mt-4 space-y-2.5">
+              <div>
+                <label htmlFor="settings-company-name" className="block text-[11px] font-medium text-muted">
+                  Nama usaha
+                </label>
+                <Input
+                  id="settings-company-name"
+                  value={activeName}
+                  disabled={mock}
+                  onChange={(e) => setCompanyNameDraft(e.target.value)}
+                  className="mt-1 h-9 text-[12.5px]"
+                />
               </div>
+              <label className="flex cursor-pointer items-center gap-2 text-[12px] text-ink-soft">
+                <input
+                  type="checkbox"
+                  checked={activePKP}
+                  disabled={mock}
+                  onChange={(e) => setPkpDraft(e.target.checked)}
+                  className="h-4 w-4 accent-forest"
+                />
+                Pengusaha Kena Pajak (PKP / memungut PPN)
+              </label>
+              {!mock && identityDirty ? (
+                <Button size="sm" icon="check" loading={savingIdentity} disabled={!activeName.trim()} onClick={() => void saveIdentity()}>
+                  Simpan profil
+                </Button>
+              ) : null}
             </div>
 
             <dl className="mt-4 flex flex-1 flex-col divide-y divide-line text-[12.5px]">
@@ -192,8 +240,10 @@ export default function SettingsPage() {
             </div>
           </Card>
 
+          <CashAccountsCard accounts={company?.cash_accounts ?? []} disabled={mock} />
+
           {/* Chart of accounts — full width bottom (mobile order 4) */}
-          <Card className="order-4 min-w-0 p-5 sm:p-6 @min-[860px]:order-5 @min-[860px]:col-span-2">
+          <Card className="order-5 min-w-0 p-5 sm:p-6 @min-[860px]:order-6 @min-[860px]:col-span-2">
             <SectionTitle
               aside={
                 <span className="flex items-center gap-2">
@@ -236,10 +286,11 @@ export default function SettingsPage() {
                 })}
               </div>
             )}
+            <AddAccountInline disabled={mock} />
           </Card>
 
           {/* Demo data — right rail bottom (mobile last) */}
-          <Card className="order-5 flex min-w-0 flex-1 flex-col p-5 sm:p-6 @min-[860px]:order-4">
+          <Card className="order-6 flex min-w-0 flex-1 flex-col p-5 sm:p-6 @min-[860px]:order-4">
             <div className="flex items-center gap-2">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-paper text-forest">
                 <Icon name="layers" className="h-4 w-4" />

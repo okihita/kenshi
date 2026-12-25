@@ -104,6 +104,11 @@ func TestClassificationEval(t *testing.T) {
 		{"in", "TRANSFER MASUK DARI PT KOPI KANTOR", "4-1000"},
 		{"in", "PENJUALAN TUNAI HARIAN", "4-1000"},
 		{"in", "BUNGA JASA GIRO", "4-9000"},
+		{"in", "REFUND SHOPEE ORDER 8821", "4-9000"},
+		{"in", "CASHBACK TOKOPEDIA", "4-9000"},
+		{"out", "AWS CLOUD HOSTING DES", "6-9100"},
+		{"out", "IURAN KAWASAN INDUSTRI", "6-9000"},
+		{"out", "JASA NOTARIS AKTA", "6-9200"},
 	}
 	correct := 0
 	for _, s := range samples {

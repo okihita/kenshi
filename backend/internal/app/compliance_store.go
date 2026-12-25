@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"kenshi/internal/ledger"
 )
@@ -16,7 +17,7 @@ func loadComplianceState(ctx context.Context, q execer) (complianceState, error)
 	var data string
 	err := q.QueryRowContext(ctx, `SELECT data FROM compliance_state WHERE id = 1`).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
-		return defaultComplianceState(), nil
+		return blankComplianceState(time.Now().UTC()), nil
 	}
 	if err != nil {
 		return complianceState{}, fmt.Errorf("baca compliance state: %w", err)
@@ -26,12 +27,40 @@ func loadComplianceState(ctx context.Context, q execer) (complianceState, error)
 		return complianceState{}, fmt.Errorf("parse compliance state: %w", err)
 	}
 	if cs.Profile.Framework == "" {
-		cs.Profile.Framework = "SAK_EP"
+		cs.Profile.Framework = "SAK_EMKM"
 	}
 	if len(cs.Policies) == 0 || len(cs.Disclosures) == 0 || len(cs.TransitionSteps) == 0 {
 		return complianceState{}, fmt.Errorf("%w: state kepatuhan tidak lengkap", ErrInvalid)
 	}
 	return cs, nil
+}
+
+// ensureActivePeriodOpenTx verifies the active accounting period is not closed
+// before allowing operations that do not carry a single transaction date.
+func ensureActivePeriodOpenTx(ctx context.Context, q execer) error {
+	cs, err := loadComplianceState(ctx, q)
+	if err != nil {
+		return err
+	}
+	return ensurePeriodOpen(cs)
+}
+
+// ensureDateOpenTx verifies neither the active period (if closed) nor any
+// archived closed period covers the given YYYY-MM-DD transaction date.
+func ensureDateOpenTx(ctx context.Context, q execer, date string) error {
+	cs, err := loadComplianceState(ctx, q)
+	if err != nil {
+		return err
+	}
+	if err := ensurePeriodOpen(cs); err != nil {
+		return err
+	}
+	for _, p := range cs.ClosedPeriods {
+		if date >= p.Start && date <= p.End {
+			return fmt.Errorf("%w: tanggal %s masuk dalam periode tertutup %s", ErrConflict, date, p.Label)
+		}
+	}
+	return nil
 }
 
 func saveComplianceState(ctx context.Context, q execer, cs complianceState, at string) error {
@@ -72,6 +101,11 @@ func loadComplianceSnapshot(ctx context.Context, q execer, cs complianceState) (
 	}
 	accRows.Close()
 
+	cashAccs, err := queryCashAccounts(ctx, q)
+	if err != nil {
+		return complianceSnapshot{}, err
+	}
+
 	jRows, err := q.QueryContext(ctx, `SELECT `+journalCols+` FROM journals ORDER BY seq DESC`)
 	if err != nil {
 		return complianceSnapshot{}, err
@@ -98,7 +132,7 @@ func loadComplianceSnapshot(ctx context.Context, q execer, cs complianceState) (
 			return complianceSnapshot{}, err
 		}
 	}
-	return complianceSnapshot{Journals: journals, Accounts: accounts, CompanyName: company.Name}, nil
+	return complianceSnapshot{Journals: journals, Accounts: accounts, CashAccounts: cashAccs, CompanyName: company.Name}, nil
 }
 
 // mutateCompliance serialises one decision change: load → mutate → persist →

@@ -518,10 +518,25 @@ func (a *App) answerCash(ctx context.Context, res *AskResult, note string) {
 		res.Answer = "Gagal membaca saldo buku besar."
 		return
 	}
-	bank := balances[ledger.AccountBank]
-	cash := balances[ledger.AccountCash]
-	res.Answer = fmt.Sprintf("Saldo kas (1-1000): %s. Saldo Bank BCA (1-1100): %s. Total kas & bank: %s.",
-		FormatIDR(cash), FormatIDR(bank), FormatIDR(cash+bank)) + note
+	accs, err := a.Accounts(ctx)
+	if err != nil {
+		res.Answer = "Gagal membaca daftar akun kas & bank."
+		return
+	}
+	var cashTotal, bankTotal int64
+	var parts []string
+	for _, acc := range accs {
+		if ledger.IsCashCode(acc.Code) {
+			bal := balances[acc.Code]
+			cashTotal += bal
+			parts = append(parts, fmt.Sprintf("Saldo %s (%s): %s.", strings.ToLower(acc.Name), acc.Code, FormatIDR(bal)))
+		} else if ledger.IsBankCode(acc.Code) {
+			bal := balances[acc.Code]
+			bankTotal += bal
+			parts = append(parts, fmt.Sprintf("Saldo %s (%s): %s.", acc.Name, acc.Code, FormatIDR(bal)))
+		}
+	}
+	res.Answer = strings.Join(parts, " ") + fmt.Sprintf(" Total kas & bank: %s.", FormatIDR(cashTotal+bankTotal)) + note
 }
 
 func (a *App) answerTax(ctx context.Context, res *AskResult, months []MonthPL, note string) {
@@ -562,10 +577,16 @@ func (a *App) answerSummary(ctx context.Context, res *AskResult, months []MonthP
 	}
 	latest := months[len(months)-1]
 	balances, _ := a.ledgerBalances(ctx, a.db)
+	var totalLiquid int64
+	for code, bal := range balances {
+		if ledger.IsCashOrBankCode(code) {
+			totalLiquid += bal
+		}
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "Ringkasan %s: penjualan %s; laba kotor %s (margin kotor %s); laba bersih %s. Saldo kas & bank %s.",
 		latest.Label, FormatIDR(latest.Revenue), FormatIDR(latest.GrossProfit), FormatPct(latest.GrossMargin),
-		FormatIDR(latest.NetProfit), FormatIDR(balances[ledger.AccountBank]+balances[ledger.AccountCash]))
+		FormatIDR(latest.NetProfit), FormatIDR(totalLiquid))
 	if len(months) > 1 {
 		prev := months[len(months)-2]
 		delta := latest.Revenue - prev.Revenue
@@ -580,5 +601,5 @@ func (a *App) answerSummary(ctx context.Context, res *AskResult, months []MonthP
 			res.Sources = srcs
 		}
 	}
-	res.Answer = b.String() + note + ` Anda bisa bertanya misalnya: "Kenapa margin turun?", "Ke mana uang pergi bulan ini?", atau "Berapa laba bersih November?"`
+	res.Answer = b.String() + note + fmt.Sprintf(` Anda bisa bertanya misalnya: "Kenapa margin turun?", "Ke mana uang pergi bulan ini?", atau "Berapa laba bersih %s?"`, latest.Label)
 }

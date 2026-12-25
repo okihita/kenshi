@@ -68,6 +68,7 @@ import {
   parseStoredBoxHistoryWidth,
   type BoxLayout,
 } from "@/lib/box-view";
+import { isMockData } from "@/lib/api";
 import type { Document, Overview, RunResult, SourceItem } from "@/lib/api";
 
 const NO_DOCUMENTS: Document[] = [];
@@ -546,6 +547,7 @@ export default function BoxPage() {
       pending={pending}
       approvalLimit={overview?.company?.approval_limit}
       autoPostConfidence={overview?.company?.auto_post_confidence}
+      isDemoWorkspace={isMockData() || overview?.company?.name === "CV Kopi Lereng Merbabu"}
       runResult={runResult}
       onIngested={handleIngested}
       onRunComplete={handleRunComplete}

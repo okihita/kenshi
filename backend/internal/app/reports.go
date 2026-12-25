@@ -249,9 +249,18 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 	}
 	ov.NeedsOnboarding = !company.OnboardingCompleted && ov.Documents == 0 && ov.Journals == 0
 
+	var bankTotal, cashTotal int64
+	for code, bal := range balances {
+		if ledger.IsBankCode(code) {
+			bankTotal += bal
+		}
+		if ledger.IsCashCode(code) {
+			cashTotal += bal
+		}
+	}
 	m := Metrics{
-		BankBalance: balances[ledger.AccountBank],
-		CashBalance: balances[ledger.AccountCash],
+		BankBalance: bankTotal,
+		CashBalance: cashTotal,
 	}
 	if len(months) > 0 {
 		latest := months[len(months)-1]

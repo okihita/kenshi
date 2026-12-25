@@ -221,7 +221,7 @@ type journalPlan struct {
 // the ledger when auto-posting applies, marks the source item processed and
 // writes the audit trail — all inside the caller's transaction.
 func createJournalTx(ctx context.Context, tx *sql.Tx, now string, p journalPlan) (string, error) {
-	if err := ledger.ValidateLines(p.Draft.Lines); err != nil {
+	if err := validateLinesDB(ctx, tx, p.Draft.Lines); err != nil {
 		return "", err
 	}
 	seq, err := nextSeq(ctx, tx)
@@ -309,15 +309,21 @@ func (a *App) ApproveJournal(ctx context.Context, id string) (Journal, error) {
 		return Journal{}, err
 	}
 	defer rollback(tx)
+	if err := ensureActivePeriodOpenTx(ctx, tx); err != nil {
+		return Journal{}, err
+	}
 
 	j, err := loadJournal(ctx, tx, id)
 	if err != nil {
 		return Journal{}, err
 	}
+	if err := ensureDateOpenTx(ctx, tx, j.Date); err != nil {
+		return Journal{}, err
+	}
 	if j.Status != "draft" {
 		return Journal{}, fmt.Errorf("%w: jurnal %s berstatus %s, hanya draft yang bisa disetujui", ErrConflict, id, j.Status)
 	}
-	if err := ledger.ValidateLines(j.Lines); err != nil {
+	if err := validateLinesDB(ctx, tx, j.Lines); err != nil {
 		return Journal{}, err
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE journals SET status = 'posted', posted_at = $1, auto_posted = 0 WHERE id = $2 AND status = 'draft'`, now, id)
@@ -356,9 +362,15 @@ func (a *App) RejectJournal(ctx context.Context, id, reason string) (Journal, er
 		return Journal{}, err
 	}
 	defer rollback(tx)
+	if err := ensureActivePeriodOpenTx(ctx, tx); err != nil {
+		return Journal{}, err
+	}
 
 	j, err := loadJournal(ctx, tx, id)
 	if err != nil {
+		return Journal{}, err
+	}
+	if err := ensureDateOpenTx(ctx, tx, j.Date); err != nil {
 		return Journal{}, err
 	}
 	if j.Status != "draft" {
@@ -392,9 +404,15 @@ func (a *App) ReverseJournal(ctx context.Context, id string) (Journal, error) {
 		return Journal{}, err
 	}
 	defer rollback(tx)
+	if err := ensureActivePeriodOpenTx(ctx, tx); err != nil {
+		return Journal{}, err
+	}
 
 	j, err := loadJournal(ctx, tx, id)
 	if err != nil {
+		return Journal{}, err
+	}
+	if err := ensureDateOpenTx(ctx, tx, j.Date); err != nil {
 		return Journal{}, err
 	}
 	switch {
@@ -416,7 +434,7 @@ func (a *App) ReverseJournal(ctx context.Context, id string) (Journal, error) {
 		return Journal{}, ErrUndoExpired
 	}
 	lines := ledger.Reverse(j.Lines)
-	if err := ledger.ValidateLines(lines); err != nil {
+	if err := validateLinesDB(ctx, tx, lines); err != nil {
 		return Journal{}, err
 	}
 	seq, err := nextSeq(ctx, tx)

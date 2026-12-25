@@ -14,6 +14,7 @@ type CashAccount struct {
 	AccountCode    string `json:"account_code"`
 	Last4          string `json:"last4,omitempty"`
 	OpeningBalance int64  `json:"opening_balance"`
+	Active         bool   `json:"active"`
 	CreatedAt      string `json:"created_at,omitempty"`
 }
 
@@ -23,9 +24,41 @@ type Company struct {
 	Currency            string        `json:"currency"`
 	ApprovalLimit       int64         `json:"approval_limit"`
 	AutoPostConfidence  float64       `json:"auto_post_confidence"`
+	PKP                 bool          `json:"pkp"`
 	CreatedAt           string        `json:"created_at,omitempty"`
 	OnboardingCompleted bool          `json:"onboarding_completed,omitempty"`
 	CashAccounts        []CashAccount `json:"cash_accounts,omitempty"`
+}
+
+// CompanyPatch updates editable company settings.
+type CompanyPatch struct {
+	Name               *string  `json:"name"`
+	PKP                *bool    `json:"pkp"`
+	ApprovalLimit      *int64   `json:"approval_limit"`
+	AutoPostConfidence *float64 `json:"auto_post_confidence"`
+}
+
+// CashAccountPatch updates an existing cash or bank account.
+type CashAccountPatch struct {
+	Name   *string `json:"name"`
+	Last4  *string `json:"last4"`
+	Active *bool   `json:"active"`
+}
+
+// CreateAccountRequest adds a custom chart-of-accounts entry.
+type CreateAccountRequest struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// ManualJournalRequest creates a balanced double-entry journal directly (for opening
+// AR/AP/inventory/loans/fixed assets or adjusting entries).
+type ManualJournalRequest struct {
+	Date        string        `json:"date"`
+	Description string        `json:"description"`
+	Lines       []ledger.Line `json:"lines"`
+	Post        *bool         `json:"post"` // defaults to true
 }
 
 // Document is a file that entered the AI Box.

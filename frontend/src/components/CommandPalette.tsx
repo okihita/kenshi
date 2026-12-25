@@ -24,9 +24,9 @@ interface Command {
 }
 
 const QUICK_QUESTIONS: Array<{ label: string; q: string; icon: IconName }> = [
-  { label: "Kenapa margin November turun?", q: "Kenapa margin November turun?", icon: "trending-down" },
+  { label: "Kenapa margin bulan terakhir berubah?", q: "Kenapa margin bulan terakhir berubah?", icon: "trending-down" },
   { label: "Ke mana uang pergi bulan ini?", q: "Ke mana uang pergi bulan ini?", icon: "wallet" },
-  { label: "Berapa laba bersih November?", q: "Berapa laba bersih November?", icon: "trending-up" },
+  { label: "Berapa laba bersih bulan ini?", q: "Berapa laba bersih bulan ini?", icon: "trending-up" },
   { label: "Berapa saldo kas dan bank?", q: "Berapa saldo kas dan bank?", icon: "bank" },
   { label: "Berapa pajak bulan ini?", q: "Berapa pajak bulan ini?", icon: "receipt" },
 ];

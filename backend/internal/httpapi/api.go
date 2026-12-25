@@ -90,7 +90,11 @@ func New(a *app.App) http.Handler {
 	mux.HandleFunc("GET /api/overview", h.overview)
 	mux.HandleFunc("GET /api/company", h.company)
 	mux.HandleFunc("PATCH /api/company", h.updateCompany)
+	mux.HandleFunc("GET /api/cash-accounts", h.cashAccounts)
+	mux.HandleFunc("POST /api/cash-accounts", h.createCashAccount)
+	mux.HandleFunc("PATCH /api/cash-accounts/{id}", h.updateCashAccount)
 	mux.HandleFunc("GET /api/accounts", h.accounts)
+	mux.HandleFunc("POST /api/accounts", h.createAccount)
 
 	mux.HandleFunc("POST /api/documents", h.ingest)
 	mux.HandleFunc("GET /api/documents", h.documents)
@@ -100,6 +104,7 @@ func New(a *app.App) http.Handler {
 	mux.HandleFunc("POST /api/agent/run", h.runAgent)
 
 	mux.HandleFunc("GET /api/journals", h.journals)
+	mux.HandleFunc("POST /api/journals", h.createManualJournal)
 	mux.HandleFunc("GET /api/journals/{id}", h.journal)
 	mux.HandleFunc("POST /api/journals/{id}/approve", h.approve)
 	mux.HandleFunc("POST /api/journals/{id}/reject", h.reject)
@@ -126,6 +131,8 @@ func New(a *app.App) http.Handler {
 	mux.HandleFunc("POST /api/compliance/disclosures/{id}/confirm", h.complianceDisclosureConfirm)
 	mux.HandleFunc("POST /api/compliance/disclosures/{id}/not-applicable", h.complianceDisclosureNotApplicable)
 	mux.HandleFunc("POST /api/compliance/period/close", h.compliancePeriodClose)
+	mux.HandleFunc("POST /api/compliance/period/rollover", h.compliancePeriodRollover)
+	mux.HandleFunc("POST /api/compliance/period/reopen", h.compliancePeriodReopen)
 	mux.HandleFunc("POST /api/compliance/transition/step", h.complianceTransitionStep)
 	mux.HandleFunc("POST /api/compliance/ask", h.complianceAsk)
 
@@ -339,32 +346,59 @@ func (h *api) company(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *api) updateCompany(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		ApprovalLimit      *int64   `json:"approval_limit"`
-		AutoPostConfidence *float64 `json:"auto_post_confidence"`
-	}
+	var body app.CompanyPatch
 	if err := decodeJSON(r, &body); err != nil {
 		badRequest(w, err)
 		return
 	}
-	cur, err := h.app.GetCompany(r.Context())
-	if err != nil {
-		h.fail(w, err)
-		return
-	}
-	limit, conf := cur.ApprovalLimit, cur.AutoPostConfidence
-	if body.ApprovalLimit != nil {
-		limit = *body.ApprovalLimit
-	}
-	if body.AutoPostConfidence != nil {
-		conf = *body.AutoPostConfidence
-	}
-	c, err := h.app.UpdateSettings(r.Context(), limit, conf)
+	c, err := h.app.UpdateCompany(r.Context(), body)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, c)
+}
+
+func (h *api) cashAccounts(w http.ResponseWriter, r *http.Request) {
+	accs, err := h.app.ListCashAccounts(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"accounts": accs})
+}
+
+func (h *api) createCashAccount(w http.ResponseWriter, r *http.Request) {
+	var body app.OnboardingAccountInput
+	if err := decodeJSON(r, &body); err != nil {
+		badRequest(w, err)
+		return
+	}
+	acc, err := h.app.CreateCashAccount(r.Context(), body)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, acc)
+}
+
+func (h *api) updateCashAccount(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		badRequest(w, fmt.Errorf("id akun kas/bank tidak valid"))
+		return
+	}
+	var body app.CashAccountPatch
+	if err := decodeJSON(r, &body); err != nil {
+		badRequest(w, err)
+		return
+	}
+	acc, err := h.app.UpdateCashAccount(r.Context(), id, body)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, acc)
 }
 
 func (h *api) accounts(w http.ResponseWriter, r *http.Request) {
@@ -374,6 +408,34 @@ func (h *api) accounts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"accounts": accs})
+}
+
+func (h *api) createAccount(w http.ResponseWriter, r *http.Request) {
+	var body app.CreateAccountRequest
+	if err := decodeJSON(r, &body); err != nil {
+		badRequest(w, err)
+		return
+	}
+	acc, err := h.app.CreateAccount(r.Context(), body)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, acc)
+}
+
+func (h *api) createManualJournal(w http.ResponseWriter, r *http.Request) {
+	var body app.ManualJournalRequest
+	if err := decodeJSON(r, &body); err != nil {
+		badRequest(w, err)
+		return
+	}
+	j, err := h.app.CreateManualJournal(r.Context(), body)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, j)
 }
 
 const maxUploadBytes = 8 << 20
