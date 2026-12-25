@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { Button, Card, Kicker, SectionTitle, cx } from "@/components/ui";
 import CountStat from "@/components/reactbits/CountStat";
@@ -14,6 +14,7 @@ import {
   isSupportedDocumentFilename,
 } from "@/lib/document-intake";
 import { summarizeUpload, type UploadSummary } from "@/lib/upload-summary";
+import { consumePendingDroppedFile } from "@/lib/pending-drop";
 import { sendJSON, uploadDocumentArtifact } from "@/lib/api";
 import type { IngestResult, RunResult } from "@/lib/api";
 
@@ -174,6 +175,16 @@ export function BoxWorkbench({
     }
     void ingestFile(file);
   };
+
+  // Pick up a file dragged directly onto the homepage and ingest it immediately.
+  const onPickFileRef = useRef(onPickFile);
+  useEffect(() => {
+    onPickFileRef.current = onPickFile;
+  });
+  useEffect(() => {
+    const staged = consumePendingDroppedFile();
+    if (staged) onPickFileRef.current(staged);
+  }, []);
 
   const handleRun = async () => {
     if (running || unprocessed === 0) return;
