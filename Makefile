@@ -80,6 +80,7 @@ dev-demo:
 	@mkdir -p $(DEMO_ARTIFACT_DIR)
 	@bash -c 'set -euo pipefail; \
 		set -a; source backend/.env.local; set +a; \
+		if [ -f frontend/.env.local ]; then while IFS="=" read -r k v; do case "$$k" in KENSHI_LLM_BASE_URL|KENSHI_LLM_MODEL|KENSHI_LLM_API_KEY) export "$$k=$${v}";; esac; done < frontend/.env.local; fi; \
 		export PORT=$(API_PORT); \
 		export KENSHI_ARTIFACT_DIR="$${KENSHI_ARTIFACT_DIR:-$(DEMO_ARTIFACT_DIR)}"; \
 		(cd backend && $(GO) run ./cmd/server) & API_PID=$$!; \
@@ -91,6 +92,7 @@ dev-demo:
 dev-blank: blank-db-up
 	@mkdir -p $(BLANK_ARTIFACT_DIR)
 	@bash -c 'set -euo pipefail; \
+		if [ -f frontend/.env.local ]; then while IFS="=" read -r k v; do case "$$k" in KENSHI_LLM_BASE_URL|KENSHI_LLM_MODEL|KENSHI_LLM_API_KEY) export "$$k=$${v}";; esac; done < frontend/.env.local; fi; \
 		export PORT=$(API_PORT); \
 		export KENSHI_DATABASE_URL="$(BLANK_DB_DSN)"; \
 		export KENSHI_GCS_BUCKET=""; \
