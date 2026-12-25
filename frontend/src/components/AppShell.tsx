@@ -157,11 +157,15 @@ function Shell({ children }: { children: ReactNode }) {
             <div className="flex items-start gap-2 px-2.5 pb-1">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-semibold text-white">
-                  {company?.name ?? "CV Kopi Lereng Merbabu"}
+                  {company?.name ?? "Kenshi"}
                 </p>
                 <p className="mt-1 flex items-center gap-1.5 text-[11px] text-white/60">
                   <span className="h-1.5 w-1.5 rounded-full bg-lime" />
-                  {isMockData() ? "Mode demo · data fiktif" : "Mode API · data fiktif"}
+                  {isMockData()
+                    ? "Mode demo · data fiktif"
+                    : company?.name === "CV Kopi Lereng Merbabu"
+                      ? "Mode API · data fiktif"
+                      : "Mode API"}
                 </p>
               </div>
               <button
@@ -373,11 +377,13 @@ function Shell({ children }: { children: ReactNode }) {
       <div className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-card px-4 md:hidden">
         <Link href="/" className="flex min-w-0 flex-1 items-center gap-2">
           <span className="truncate text-[14px] font-semibold tracking-[-0.01em] text-ink">
-            {company?.name ?? "CV Kopi Lereng Merbabu"}
+            {company?.name ?? "Kenshi"}
           </span>
-          <span className="shrink-0 rounded-[4px] border border-line bg-paper px-1.5 py-px font-mono text-[9px] font-medium uppercase tracking-wide text-muted">
-            Demo
-          </span>
+          {isMockData() || company?.name === "CV Kopi Lereng Merbabu" ? (
+            <span className="shrink-0 rounded-[4px] border border-line bg-paper px-1.5 py-px font-mono text-[9px] font-medium uppercase tracking-wide text-muted">
+              Demo
+            </span>
+          ) : null}
         </Link>
         <div className="flex items-center gap-1.5">
           {pathname === "/ask" ? null : (

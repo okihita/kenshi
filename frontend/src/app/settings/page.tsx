@@ -100,11 +100,17 @@ export default function SettingsPage() {
 
             <div className="mt-4 flex items-center gap-3.5 rounded-lg border border-line bg-paper/50 px-4 py-3.5">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-forest text-[19px] font-semibold text-lime">
-                K
+                {(company?.name?.trim() || "K").charAt(0).toUpperCase()}
               </span>
               <div className="min-w-0">
-                <p className="truncate text-[15px] font-semibold text-ink">{company?.name ?? "CV Kopi Lereng Merbabu"}</p>
-                <p className="mt-0.5 text-[12px] text-muted">Kedai kopi · Braga, Bandung</p>
+                <p className="truncate text-[15px] font-semibold text-ink">{company?.name ?? "—"}</p>
+                <p className="mt-0.5 text-[12px] text-muted">
+                  {company?.name === "CV Kopi Lereng Merbabu"
+                    ? "Kedai kopi · Braga, Bandung"
+                    : company?.cash_accounts?.length
+                      ? `${company.cash_accounts.length} akun kas/bank terdaftar`
+                      : "Profil usaha aktif"}
+                </p>
               </div>
             </div>
 
@@ -271,9 +277,13 @@ export default function SettingsPage() {
               </p>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              <Badge tone="neutral" icon="shield">CV Kopi Lereng Merbabu · fiktif</Badge>
+              <Badge tone="neutral" icon="shield">
+                {company?.name === "CV Kopi Lereng Merbabu" || mock
+                  ? `${company?.name ?? "Demo"} · fiktif`
+                  : company?.name ?? "Workspace"}
+              </Badge>
               <Badge tone="neutral" icon="clock">
-                {mock ? "6 bulan · Jun–Nov 2026" : `${complianceApi.data?.period.label ?? "OKT–NOV 2026"} · PostgreSQL`}
+                {mock ? "6 bulan · Jun–Nov 2026" : `${complianceApi.data?.period.label ?? "Belum ada periode"} · PostgreSQL`}
               </Badge>
               <Badge tone="neutral" icon="lock">{mock ? "Data lokal" : "Data server"}</Badge>
             </div>
@@ -333,7 +343,7 @@ export default function SettingsPage() {
           <Icon name="alert" className="mt-0.5 h-4 w-4" />
           <p>
             Semua perubahan lokal — dokumen yang Anda unggah, jurnal yang disetujui, pengaturan batas — akan diganti data
-            demo awal: 6 bulan pembukuan CV Kopi Lereng Merbabu (25 dokumen, 83 jurnal, 3 draf menunggu).
+            demo awal (dokumen, jurnal, dan draf bawaan mode browser).
           </p>
         </div>
         <p className="mt-3 text-[11px] leading-relaxed text-muted">

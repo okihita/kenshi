@@ -159,7 +159,7 @@ func (a *App) SetupOnboarding(ctx context.Context, req OnboardingSetupRequest) (
 		return OnboardingSetupResult{}, fmt.Errorf("simpan profil perusahaan: %w", err)
 	}
 
-	// Update compliance framework cleanly inside the same transaction.
+	// Update compliance framework, period, and transition evidence cleanly inside the same transaction.
 	cs, err := loadComplianceState(ctx, tx)
 	if err != nil {
 		return OnboardingSetupResult{}, fmt.Errorf("inisialisasi kepatuhan: %w", err)
@@ -168,6 +168,37 @@ func (a *App) SetupOnboarding(ctx context.Context, req OnboardingSetupRequest) (
 	cs.Profile.TransitionDate = startDate
 	cs.Profile.UpdatedAt = now
 	cs.Profile.UpdatedBy = "user"
+	if parsedStart, perr := time.Parse("2006-01-02", startDate); perr == nil {
+		monthKey := parsedStart.Format("2006-01")
+		endOfMonth := time.Date(parsedStart.Year(), parsedStart.Month()+1, 0, 0, 0, 0, 0, time.UTC)
+		cs.Period.Key = monthKey
+		cs.Period.Label = MonthLabel(monthKey)
+		cs.Period.Start = startDate
+		cs.Period.End = endOfMonth.Format("2006-01-02")
+	}
+	for i := range cs.TransitionSteps {
+		st := &cs.TransitionSteps[i]
+		switch st.ID {
+		case "profil-standar":
+			st.Status = "done"
+			st.Evidence = fmt.Sprintf("%s · penyusun & penanggung jawab: Pemilik", frameworkLabels[fw])
+			st.UpdatedAt = now
+		case "tanggal-transisi":
+			st.Status = "done"
+			st.Evidence = "Tanggal transisi " + FormatDateID(startDate)
+			st.UpdatedAt = now
+		case "posisi-keuangan-awal":
+			if totalOpening > 0 {
+				st.Status = "done"
+				st.Evidence = fmt.Sprintf("Aset %s = Modal pemilik %s · liabilitas %s",
+					FormatIDR(totalOpening), FormatIDR(totalOpening), FormatIDR(0))
+			} else {
+				st.Status = "todo"
+				st.Evidence = "Saldo awal Rp0 — belum ada jurnal pembuka."
+			}
+			st.UpdatedAt = now
+		}
+	}
 	if err := saveComplianceState(ctx, tx, cs, now); err != nil {
 		return OnboardingSetupResult{}, fmt.Errorf("simpan kerangka kepatuhan: %w", err)
 	}
