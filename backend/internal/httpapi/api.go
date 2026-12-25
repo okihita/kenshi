@@ -117,6 +117,7 @@ func New(a *app.App) http.Handler {
 	mux.HandleFunc("GET /api/reports/trial-balance", h.trialBalance)
 	mux.HandleFunc("GET /api/reports/income-statement", h.incomeStatement)
 	mux.HandleFunc("GET /api/reports/tax", h.taxReport)
+	mux.HandleFunc("GET /api/reports/export.pdf", h.exportReportPDF)
 	mux.HandleFunc("GET /api/audit", h.audit)
 	mux.HandleFunc("POST /api/ask", h.ask)
 	mux.HandleFunc("POST /api/demo/seed", h.seed)

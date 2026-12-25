@@ -20,6 +20,8 @@ import {
   cx,
 } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
+import { useToast } from "@/components/toast";
+import { isMockData } from "@/lib/api";
 import { formatIDR, formatPct } from "@/lib/format";
 import type {
   ComplianceOverview,
@@ -46,6 +48,8 @@ function sourceCountLabel(n: number): string {
 
 export default function LaporanPage() {
   const router = useRouter();
+  const toast = useToast();
+  const [exporting, setExporting] = useState(false);
   const statementsApi = useApi<FinancialStatements>("/api/compliance/statements");
   const overviewApi = useApi<ComplianceOverview>("/api/compliance/overview");
   const taxApi = useApi<TaxReconciliation>("/api/compliance/tax");
@@ -93,6 +97,50 @@ export default function LaporanPage() {
 
   const pendingNotes = overview?.status.disclosures_pending ?? 0;
 
+  const exportReport = async (format: "pdf" | "typ") => {
+    if (exporting) return;
+    if (isMockData()) {
+      toast.push({
+        tone: "info",
+        title: "Ekspor PDF butuh Go API",
+        description: "Jalankan mode API (make dev-blank / dev-demo) untuk kompilasi PDF Typst.",
+      });
+      return;
+    }
+    setExporting(true);
+    try {
+      const url = format === "typ" ? "/api/reports/export.pdf?format=typ" : "/api/reports/export.pdf";
+      const res = await fetch(url);
+      if (!res.ok) {
+        const msg = await res.text();
+        throw new Error(msg || `HTTP ${res.status}`);
+      }
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objUrl;
+      const periodSlug = (data?.period.key ?? "terbaru").replace(/[^a-zA-Z0-9_-]+/g, "-");
+      a.download = `laporan-keuangan-${periodSlug}.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(objUrl);
+      toast.push({
+        tone: "success",
+        title: format === "typ" ? "Sumber Typst diunduh" : "PDF laporan keuangan diunduh",
+        description: `laporan-keuangan-${periodSlug}.${format}`,
+      });
+    } catch (e) {
+      toast.push({
+        tone: "error",
+        title: "Gagal mengekspor laporan",
+        description: e instanceof Error ? e.message : "Terjadi kesalahan.",
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -103,9 +151,26 @@ export default function LaporanPage() {
             : "Disusun berdasarkan standar akuntansi dari jurnal yang sudah diposting. Belum diaudit."
         }
         actions={
-          <Button variant="secondary" icon="chat" onClick={() => setAskOpen(true)}>
-            Tanya laporan ini
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" icon="chat" onClick={() => setAskOpen(true)}>
+              Tanya laporan ini
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => void exportReport("typ")}
+              disabled={exporting}
+            >
+              .typ
+            </Button>
+            <Button
+              variant="primary"
+              icon="download"
+              loading={exporting}
+              onClick={() => void exportReport("pdf")}
+            >
+              Ekspor PDF
+            </Button>
+          </div>
         }
       />
 

@@ -6,9 +6,15 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
+	"strings"
+	"time"
 
 	"kenshi/internal/app"
+	"kenshi/internal/reportpdf"
 )
+
+var safeFilenameRE = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
 
 // decodeOptionalJSON decodes a JSON body when present; an empty body is valid
 // for POST actions that carry no payload (draft, close period).
@@ -237,4 +243,52 @@ func (h *api) complianceAsk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *api) exportReportPDF(w http.ResponseWriter, r *http.Request) {
+	if ok, retryAfter := h.uploadLimiter.allow(clientIP(r), 10, time.Minute); !ok {
+		w.Header().Set("Retry-After", fmt.Sprintf("%d", retryAfter))
+		writeError(w, http.StatusTooManyRequests, "terlalu banyak permintaan ekspor, coba sebentar lagi")
+		return
+	}
+	payload, periodKey, err := h.app.ExportReportPayload(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	safePeriod := safeFilenameRE.ReplaceAllString(strings.TrimSpace(periodKey), "-")
+	if safePeriod == "" {
+		safePeriod = "terbaru"
+	}
+
+	if r.URL.Query().Get("format") == "typ" {
+		src, err := reportpdf.RenderTypstSource(payload)
+		if err != nil {
+			h.fail(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="laporan-keuangan-%s.typ"`, safePeriod))
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(src))
+		return
+	}
+
+	pdfBytes, err := reportpdf.RenderPDF(r.Context(), payload)
+	if errors.Is(err, reportpdf.ErrUnavailable) {
+		writeError(w, http.StatusServiceUnavailable, "Ekspor PDF belum tersedia di server ini (binary typst tidak terpasang).")
+		return
+	}
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="laporan-keuangan-%s.pdf"`, safePeriod))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(pdfBytes)
 }
