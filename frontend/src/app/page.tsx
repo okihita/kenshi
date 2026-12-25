@@ -354,10 +354,10 @@ export default function DashboardPage() {
             </div>
             <div className="flex items-center gap-4 text-[11.5px] text-muted">
               <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-[2px] bg-forest" /> Penjualan
+                <span className="h-2 w-2 rounded-[2px] bg-mint-ink" /> Penjualan
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-[2px] bg-[#c9b48c]" /> HPP + operasional
+                <span className="h-2 w-2 rounded-[2px] bg-clay" /> HPP + operasional
               </span>
             </div>
           </div>
