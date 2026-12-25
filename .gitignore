@@ -16,7 +16,7 @@ backend/bin/
 *.exe
 *.test
 
-# SQLite (demo database — recreate with `make seed`)
+# Local databases / SQLite leftovers
 *.db
 *.db-shm
 *.db-wal

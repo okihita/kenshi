@@ -192,7 +192,7 @@ func (a *App) insertOpeningBalance(ctx context.Context, date string, amount int6
 	}
 	id := journalID(seq)
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO journals (id, seq, date, description, status, confidence, reasoning, auto_posted, source_item_id, created_at, posted_at) VALUES (?, ?, ?, ?, 'posted', 1.0, ?, 0, NULL, ?, ?)`,
+		`INSERT INTO journals (id, seq, date, description, status, confidence, reasoning, auto_posted, source_item_id, created_at, posted_at) VALUES ($1, $2, $3, $4, 'posted', 1.0, $5, 0, NULL, $6, $7)`,
 		id, seq, date, desc, "Jurnal pembuka dari data demo.", now, now); err != nil {
 		return err
 	}
@@ -227,7 +227,7 @@ func (a *App) SeedDemo(ctx context.Context) (SeedSummary, error) {
 	if err := a.resetComplianceState(ctx, a.db, a.nowISO()); err != nil {
 		return SeedSummary{}, fmt.Errorf("seed compliance: %w", err)
 	}
-	if _, err := a.db.ExecContext(ctx, `UPDATE company SET name = ? WHERE id = 1`, SeedCompanyName); err != nil {
+	if _, err := a.db.ExecContext(ctx, `UPDATE company SET name = $1 WHERE id = 1`, SeedCompanyName); err != nil {
 		return SeedSummary{}, err
 	}
 	if _, err := a.UpdateSettings(ctx, 1_000_000, 0.90); err != nil {

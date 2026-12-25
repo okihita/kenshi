@@ -61,7 +61,7 @@ func (a *App) pendingInfo(ctx context.Context, q execer) (int, int64, error) {
 	var count int
 	var total int64
 	err := q.QueryRowContext(ctx, `
-		SELECT COUNT(DISTINCT j.id), COALESCE(SUM(ll.debit), 0)
+		SELECT COUNT(DISTINCT j.id), COALESCE(SUM(ll.debit), 0)::bigint
 		FROM journals j
 		JOIN journal_lines ll ON ll.journal_id = j.id
 		WHERE j.status = 'draft'`).Scan(&count, &total)
@@ -70,13 +70,13 @@ func (a *App) pendingInfo(ctx context.Context, q execer) (int, int64, error) {
 
 func (a *App) categoryTotals(ctx context.Context, q execer, month string) ([]categoryTotal, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT a.code, a.name, COALESCE(SUM(ll.debit - ll.credit), 0) AS total
+		SELECT a.code, a.name, COALESCE(SUM(ll.debit - ll.credit), 0)::bigint AS total
 		FROM ledger_lines ll
 		JOIN accounts a ON a.code = ll.account_code
 		JOIN journals j ON j.id = ll.journal_id
-		WHERE a.type = ? AND substr(j.date, 1, 7) = ?
+		WHERE a.type = $1 AND substr(j.date, 1, 7) = $2
 		GROUP BY a.code, a.name
-		HAVING total > 0
+		HAVING SUM(ll.debit - ll.credit) > 0
 		ORDER BY total DESC`, ledger.TypeExpense, month)
 	if err != nil {
 		return nil, err
@@ -96,14 +96,14 @@ func (a *App) categoryTotals(ctx context.Context, q execer, month string) ([]cat
 // accountMonthJournals returns the journals contributing to an account in a month.
 func (a *App) accountMonthJournals(ctx context.Context, q execer, month, accountCode string, limit int) ([]AnswerSource, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT j.id, j.description, COALESCE(SUM(ll.debit - ll.credit), 0) AS amt
+		SELECT j.id, j.description, COALESCE(SUM(ll.debit - ll.credit), 0)::bigint AS amt
 		FROM ledger_lines ll
 		JOIN journals j ON j.id = ll.journal_id
-		WHERE ll.account_code = ? AND substr(j.date, 1, 7) = ?
+		WHERE ll.account_code = $1 AND substr(j.date, 1, 7) = $2
 		GROUP BY j.id, j.description
-		HAVING amt > 0
+		HAVING SUM(ll.debit - ll.credit) > 0
 		ORDER BY amt DESC
-		LIMIT ?`, accountCode, month, limit)
+		LIMIT $3`, accountCode, month, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -121,15 +121,15 @@ func (a *App) accountMonthJournals(ctx context.Context, q execer, month, account
 
 func (a *App) revenueMonthJournals(ctx context.Context, q execer, month string, limit int) ([]AnswerSource, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT j.id, j.description, COALESCE(SUM(ll.credit - ll.debit), 0) AS amt
+		SELECT j.id, j.description, COALESCE(SUM(ll.credit - ll.debit), 0)::bigint AS amt
 		FROM ledger_lines ll
 		JOIN accounts a ON a.code = ll.account_code
 		JOIN journals j ON j.id = ll.journal_id
-		WHERE a.type = ? AND substr(j.date, 1, 7) = ?
+		WHERE a.type = $1 AND substr(j.date, 1, 7) = $2
 		GROUP BY j.id, j.description
-		HAVING amt > 0
+		HAVING SUM(ll.credit - ll.debit) > 0
 		ORDER BY amt DESC
-		LIMIT ?`, ledger.TypeRevenue, month, limit)
+		LIMIT $3`, ledger.TypeRevenue, month, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -149,21 +149,23 @@ func (a *App) journalsOnAccounts(ctx context.Context, q execer, accounts []strin
 	if len(accounts) == 0 {
 		return []AnswerSource{}, nil
 	}
-	placeholders := strings.TrimSuffix(strings.Repeat("?, ", len(accounts)), ", ")
+	placeholders := make([]string, len(accounts))
 	args := make([]any, 0, len(accounts)+1)
-	for _, code := range accounts {
+	for i, code := range accounts {
+		placeholders[i] = fmt.Sprintf("$%d", i+1)
 		args = append(args, code)
 	}
 	args = append(args, limit)
-	rows, err := q.QueryContext(ctx, `
-		SELECT j.id, j.description, COALESCE(SUM(ll.debit - ll.credit), 0) AS bal
+	query := `
+		SELECT j.id, j.description, COALESCE(SUM(ll.debit - ll.credit), 0)::bigint AS bal
 		FROM ledger_lines ll
 		JOIN journals j ON j.id = ll.journal_id
-		WHERE ll.account_code IN (`+placeholders+`)
+		WHERE ll.account_code IN (` + strings.Join(placeholders, ", ") + `)
 		GROUP BY j.id, j.description
-		HAVING bal <> 0
+		HAVING SUM(ll.debit - ll.credit) <> 0
 		ORDER BY j.date DESC
-		LIMIT ?`, args...)
+		LIMIT $` + fmt.Sprint(len(accounts)+1)
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

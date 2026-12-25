@@ -1,18 +1,19 @@
 package store
 
 import (
-	"path/filepath"
 	"testing"
+
+	"kenshi/internal/testdb"
 )
 
 func TestOpenCreatesSchemaAndIsIdempotent(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "test.db")
-	db, err := Open(path)
+	dsn := testdb.DSN(t)
+	db, err := Open(dsn)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	var n int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='journals'`).Scan(&n); err != nil {
+	if err := db.QueryRow(`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'journals'`).Scan(&n); err != nil {
 		t.Fatalf("query: %v", err)
 	}
 	if n != 1 {
@@ -20,8 +21,8 @@ func TestOpenCreatesSchemaAndIsIdempotent(t *testing.T) {
 	}
 	db.Close()
 
-	// Opening the same file again must not fail (CREATE TABLE IF NOT EXISTS).
-	db2, err := Open(path)
+	// Opening the same database again must not fail (CREATE TABLE IF NOT EXISTS).
+	db2, err := Open(dsn)
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
