@@ -576,9 +576,15 @@ export default function OnboardingPage() {
                       </label>
                     </div>
                   </div>
-                  <p className="rounded-lg border border-line bg-card px-3 py-2 text-[11px] leading-relaxed text-muted">
-                    <span className="font-semibold text-ink">Belum yakin?</span> Pakai default (Non-PKP &amp; PPh final 0,5%) jika omzet ≤ Rp4,8 M/tahun dan belum memiliki SK PKP DJP. PPh final (PP 23/2018 / PP 55/2022) dihitung dari omzet (batas waktu OP 7 th, CV 4 th, PT 3 th); pilih Pasal 31E jika omzet &gt; Rp4,8 M, fasilitas habis, atau usaha sedang rugi. Keduanya tidak memposting pajak otomatis dan bisa diubah kapan saja di Pengaturan.
-                  </p>
+                  <div className="rounded-lg border border-line bg-card px-3.5 py-2.5 text-[11.5px] leading-snug text-muted">
+                    <p className="font-semibold text-ink">Belum yakin? Pakai default.</p>
+                    <ul className="mt-1 space-y-0.5">
+                      <li><span className="font-medium text-ink-soft">Non-PKP:</span> omzet ≤ Rp4,8 M/th atau belum punya SK PKP.</li>
+                      <li><span className="font-medium text-ink-soft">PPh Final 0,5%:</span> omzet ≤ Rp4,8 M/th (OP 7 th · CV 4 th · PT 3 th).</li>
+                      <li><span className="font-medium text-ink-soft">Pasal 31E:</span> omzet &gt; Rp4,8 M, fasilitas habis, atau sedang rugi.</li>
+                    </ul>
+                    <p className="mt-1 text-[10.5px]">Aman diubah nanti di Pengaturan; tidak memposting pajak otomatis.</p>
+                  </div>
                 </div>
               ) : null}
             </div>
