@@ -363,7 +363,7 @@ cd frontend && npm run lint && npm run build
 # or: make check    (and: make test)
 ```
 
-The Go suite currently holds **69 test functions** across four packages (unit tests for the domain and agent, service-level
+The Go suite currently holds **69 test functions** across five packages (unit tests for the domain and agent, service-level
 tests against real SQLite temp files, and end-to-end `httptest` API tests). The LLM client is tested with an
 `httptest` fake; the classification eval runs inside `go test` and logs its accuracy.
 
