@@ -524,6 +524,7 @@ function DraftCard({
 }) {
   const toast = useToast();
   const isManual = journal.entry_mode === "manual";
+  const sources = journal.sources ?? [];
   const missingDocs = journal.missing_docs ?? [];
   const requiredDocs = journal.required_docs ?? [];
   const attachedTypes = new Set(journal.attached_doc_types ?? []);
@@ -700,10 +701,10 @@ function DraftCard({
           <div className="mt-4">
             <div className="mb-2 flex items-center justify-between">
               <p className="text-[11.5px] font-semibold text-ink">Sumber angka</p>
-              <span className="text-[11.5px] text-muted">{journal.sources.length} dokumen</span>
+              <span className="text-[11.5px] text-muted">{sources.length} dokumen</span>
             </div>
             <JournalSources
-              sources={journal.sources}
+              sources={sources}
               journal={journal}
               onApprove={() => onApprove()}
               onReject={() => onReject()}
@@ -770,7 +771,7 @@ function DraftCard({
           <p className="mt-3 text-[11.5px] leading-relaxed text-muted">{why}</p>
 
           <div className="mt-auto space-y-2 pt-5">
-            {journal.sources.length > 0 ? (
+            {sources.length > 0 ? (
               <Button
                 variant="secondary"
                 className="w-full justify-center"
@@ -815,8 +816,8 @@ function DraftCard({
         </aside>
       </div>
       <ArtifactViewerModal
-        open={compareOpen && journal.sources.length > 0}
-        source={journal.sources[0] ?? null}
+        open={compareOpen && sources.length > 0}
+        source={sources[0] ?? null}
         journal={journal}
         onClose={() => setCompareOpen(false)}
         onApprove={() => onApprove(false)}
