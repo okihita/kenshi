@@ -28,6 +28,8 @@ test("system-design limits stay honest about LLM, RAG and Go parity", () => {
   assert.match(text, /Bukan LangGraph, tool calling, atau RAG/);
   assert.match(text, /back-end Go|Backend Go|Go \+ SQLite/i);
   assert.match(text, /compliance\/\*/);
+  assert.match(text, /Docker Compose/);
   assert.match(text, /KENSHI_LLM_API_KEY/);
+  assert.match(text, /\/llm\/ocr/);
   assert.equal(SYSTEM_LIMITS.length, 4);
 });

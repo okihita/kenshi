@@ -38,8 +38,8 @@ export const SYSTEM_ARCHITECTURE_MERMAID = `flowchart LR
   UI["UI Browser<br/>Next 16 · React 19 · shadcn"]:::client
   AD["Adaptor API<br/>lib/api.ts + hooks"]:::neutral
   MOCK["Mock browser<br/>localStorage · seed v4"]:::mock
-  GO["Go API + SQLite<br/>26 rute inti · 61 tes"]:::go
-  LLM["Route /llm/chat<br/>server-only · frasa"]:::llm
+  GO["Go API + SQLite<br/>36 rute · Docker"]:::go
+  LLM["Route /llm/chat · /llm/ocr<br/>server-only · frasa & OCR"]:::llm
   CC["Command Code<br/>deepseek-v4.1-flash-fast"]:::external
 
   UI --> AD
@@ -60,7 +60,7 @@ export const ACCOUNTING_WORKFLOW_DESCRIPTION =
   "Alur akuntansi dari kiri ke kanan: dokumen masuk ke AI Box, agen mem-parse, mengklasifikasi, mencocokkan, dan menyusun draf jurnal seimbang. Gerbang memposting otomatis bila nominal di bawah batas dan keyakinan di atas ambang; selain itu menunggu Persetujuan. Jurnal posted masuk buku besar append-only, lalu menjadi laporan, PPN, SAK EP, Tanya buku, dan Jejak audit. Pembatalan dalam 24 jam memakai jurnal balik di tanggal asli.";
 
 export const SYSTEM_ARCHITECTURE_DESCRIPTION =
-  "Arsitektur dari kiri ke kanan: UI browser berbicara lewat adaptor API bertipe ke backend mock di browser (default) atau Go API dengan SQLite (NEXT_PUBLIC_USE_API=1). UI juga dapat memanggil route server /llm/chat untuk merapikan jawaban resmi; route itu memegang kunci Command Code di server dan tidak pernah mengirim kunci ke browser.";
+  "Arsitektur dari kiri ke kanan: UI browser berbicara lewat adaptor API bertipe ke backend mock di browser (default) atau Go API dengan SQLite (NEXT_PUBLIC_USE_API=1, termasuk seluruh endpoint /api/compliance/*). Docker Compose menjalankan web Next.js mode API + api Go + volume SQLite. UI juga dapat memanggil route server /llm/chat dan /llm/ocr untuk merapikan jawaban resmi dan membaca gambar/PDF pindai; route itu memegang kunci Command Code di server dan tidak pernah mengirim kunci ke browser.";
 
 /** Visible page copy for the limits section. */
 export const SYSTEM_LIMITS: Array<{ icon: IconName; title: string; body: string }> = [
@@ -78,14 +78,14 @@ export const SYSTEM_LIMITS: Array<{ icon: IconName; title: string; body: string 
   },
   {
     icon: "layers",
-    title: "Mock dulu, Go opsional",
+    title: "Mock dulu, Go lengkap",
     body:
-      "Mode default berjalan di browser dengan localStorage. Backend Go + SQLite sudah tersedia untuk inti akuntansi lewat NEXT_PUBLIC_USE_API=1, tetapi endpoint /api/compliance/* masih mock-only.",
+      "Mode default berjalan di browser dengan localStorage. API Go + SQLite kini mencakup seluruh kontrak — termasuk /api/compliance/* — dan berjalan di Docker Compose (compose.yaml) bersama web Next.js mode API + volume /data. Data demo fiktif untuk satu perusahaan; belum ada login atau multi-tenant.",
   },
   {
     icon: "lock",
     title: "Kunci tetap di server",
     body:
-      "KENSHI_LLM_API_KEY hanya dibaca route server /llm/chat dan tidak pernah memakai prefiks NEXT_PUBLIC_. Permintaan tulis atau di luar cakupan ditolak deterministik tanpa pernah mencapai LLM.",
+      "KENSHI_LLM_API_KEY hanya dibaca route server /llm/chat dan /llm/ocr, tidak pernah memakai prefiks NEXT_PUBLIC_. Permintaan tulis atau di luar cakupan ditolak deterministik tanpa pernah mencapai LLM; gambar OCR tidak disimpan.",
   },
 ];
