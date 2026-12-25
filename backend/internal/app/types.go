@@ -200,6 +200,17 @@ type MonthPL struct {
 	NetMargin   float64 `json:"net_margin"`
 }
 
+// DayPL is one calendar day's income statement roll-up from posted ledger
+// lines (reversals net out automatically).
+type DayPL struct {
+	Date      string `json:"date"` // YYYY-MM-DD
+	Day       int    `json:"day"`  // 1..31
+	Revenue   int64  `json:"revenue"`
+	COGS      int64  `json:"cogs"`
+	Opex      int64  `json:"opex"`
+	NetProfit int64  `json:"net_profit"`
+}
+
 // TrialBalanceRow is one account's movement across the posted ledger.
 type TrialBalanceRow struct {
 	Code    string `json:"code"`
@@ -284,6 +295,8 @@ type Overview struct {
 	Company          Company      `json:"company"`
 	Metrics          Metrics      `json:"metrics"`
 	Months           []MonthPL    `json:"months"`
+	DailyMonth       string       `json:"daily_month"`
+	DailyPL          []DayPL      `json:"daily_pl"`
 	Pending          []Journal    `json:"pending"`
 	RecentAudit      []AuditEvent `json:"recent_audit"`
 	Documents        int          `json:"documents"`

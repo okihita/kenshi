@@ -180,6 +180,15 @@ export interface MonthPL {
   net_margin: number;
 }
 
+export interface DayPL {
+  date: string;
+  day: number;
+  revenue: number;
+  cogs: number;
+  opex: number;
+  net_profit: number;
+}
+
 export interface TrialBalanceRow {
   code: string;
   name: string;
@@ -263,6 +272,8 @@ export interface Overview {
   company: Company;
   metrics: Metrics;
   months: MonthPL[];
+  daily_month?: string;
+  daily_pl?: DayPL[];
   pending: Journal[];
   recent_audit: AuditEvent[];
   documents: number;
