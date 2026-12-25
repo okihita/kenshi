@@ -36,6 +36,8 @@ import type { ComplianceOverview, Overview } from "@/lib/api";
 const CARD_LINK_CLS =
   "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-line bg-card px-2.5 text-[11.5px] font-medium text-ink-soft shadow-[0_1px_1px_rgba(13,33,55,0.03)] transition-colors hover:border-line-strong hover:bg-paper hover:text-ink active:translate-y-px";
 
+const CHART_VIEW_STORAGE_KEY = "kenshi.dashboard.chartView";
+
 export default function DashboardPage() {
   const router = useRouter();
   const { data, error, loading, reload } = useApi<Overview>("/api/overview");
@@ -44,7 +46,26 @@ export default function DashboardPage() {
   const monthFromClock = useJakartaMonth();
   const [timeZone, setTimeZone] = useTimezone();
   const toast = useToast();
-  const [chartView, setChartView] = useState<"all" | "month">("all");
+  const [chartView, setChartViewState] = useState<"all" | "month">("all");
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = window.localStorage.getItem(CHART_VIEW_STORAGE_KEY);
+        if (saved === "month" || saved === "all") setChartViewState(saved);
+      } catch {
+        // ignore storage errors
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const setChartView = (next: "all" | "month") => {
+    setChartViewState(next);
+    try {
+      window.localStorage.setItem(CHART_VIEW_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  };
   const [dropActive, setDropActive] = useState(false);
   const dragDepthRef = useRef(0);
 
