@@ -277,18 +277,19 @@ export default function ComplianceProfileForm({
 
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11.5px] text-muted">
           <div className="flex items-center gap-2">
-            <label htmlFor="compliance-year-end">Akhir tahun buku:</label>
-            <select
-              id="compliance-year-end"
-              value={yearEnd}
-              disabled={closed}
-              onChange={(e) => setYearEnd(e.target.value)}
-              className="h-8 rounded-md border border-line-strong bg-card px-2 text-[11.5px] font-medium text-ink focus-visible:border-forest/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/20"
-            >
-              {YEAR_ENDS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
+            <label htmlFor="compliance-year-end" className="shrink-0">Akhir tahun buku:</label>
+            <Select value={yearEnd} disabled={closed} onValueChange={setYearEnd}>
+              <SelectTrigger id="compliance-year-end" className="h-9 w-[160px] text-[12.5px] font-medium">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {YEAR_ENDS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div>
             <span>Periode aktif: </span>

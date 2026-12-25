@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Badge, Button, Card, Input, SectionTitle } from "@/components/ui";
+import { Badge, Button, Card, Input, SectionTitle, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { notifyDataChanged } from "@/lib/hooks";
 import { formatIDR } from "@/lib/format";
@@ -120,18 +120,22 @@ export function CashAccountsCard({
 
       {!disabled ? (
         <div className="mt-4 grid gap-2.5 sm:grid-cols-[110px_minmax(0,1fr)_96px_150px_auto]">
-          <select
+          <Select
             value={kind}
-            aria-label="Jenis akun"
-            onChange={(e) => {
-              setKind(e.target.value as "bank" | "cash");
-              if (e.target.value === "cash") setLast4("");
+            onValueChange={(v) => {
+              const next = v as "bank" | "cash";
+              setKind(next);
+              if (next === "cash") setLast4("");
             }}
-            className="h-9 rounded-lg border border-line-strong bg-card px-2.5 text-[12px] text-ink"
           >
-            <option value="bank">Bank</option>
-            <option value="cash">Kas tunai</option>
-          </select>
+            <SelectTrigger aria-label="Jenis akun" className="h-9 text-[12px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="bank">Bank</SelectItem>
+              <SelectItem value="cash">Kas tunai</SelectItem>
+            </SelectContent>
+          </Select>
           <Input
             value={name}
             aria-label="Nama rekening atau kas baru"
@@ -217,18 +221,18 @@ export function AddAccountInline({ disabled }: { disabled?: boolean }) {
         placeholder="Nama akun baru"
         className="h-9 text-[12.5px]"
       />
-      <select
-        value={type}
-        aria-label="Tipe akun"
-        onChange={(e) => setType(e.target.value)}
-        className="h-9 rounded-lg border border-line-strong bg-card px-2.5 text-[12px] text-ink"
-      >
-        <option value="asset">Aset</option>
-        <option value="liability">Liabilitas</option>
-        <option value="equity">Ekuitas</option>
-        <option value="revenue">Pendapatan</option>
-        <option value="expense">Beban</option>
-      </select>
+      <Select value={type} onValueChange={setType}>
+        <SelectTrigger aria-label="Tipe akun" className="h-9 text-[12px]">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="asset">Aset</SelectItem>
+          <SelectItem value="liability">Liabilitas</SelectItem>
+          <SelectItem value="equity">Ekuitas</SelectItem>
+          <SelectItem value="revenue">Pendapatan</SelectItem>
+          <SelectItem value="expense">Beban</SelectItem>
+        </SelectContent>
+      </Select>
       <Button size="sm" icon="plus" loading={saving} disabled={!code.trim() || !name.trim()} onClick={() => void submit()}>
         Tambah akun
       </Button>

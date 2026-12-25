@@ -12,6 +12,11 @@ import {
   Input,
   Kicker,
   PageHeader,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
   buttonStyles,
   cx,
@@ -413,16 +418,18 @@ export default function OnboardingPage() {
                 <label htmlFor="onb-year-end" className="block text-[12.5px] font-semibold text-ink">
                   Akhir tahun buku
                 </label>
-                <select
-                  id="onb-year-end"
-                  value={yearEnd}
-                  onChange={(e) => setYearEnd(e.target.value)}
-                  className="mt-1.5 flex h-10 w-full rounded-lg border border-line-strong bg-card px-3 text-[13px] text-ink focus-visible:border-forest/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/20"
-                >
-                  {YEAR_ENDS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
+                <Select value={yearEnd} onValueChange={setYearEnd}>
+                  <SelectTrigger id="onb-year-end" className="mt-1.5 text-[13px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {YEAR_ENDS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <p className="mt-1 text-[11.5px] text-muted">
                   Bisa diubah kapan saja di Pengaturan sebelum periode ditutup.
                 </p>
@@ -434,16 +441,18 @@ export default function OnboardingPage() {
                 <label htmlFor="onb-purpose" className="block text-[12.5px] font-semibold text-ink">
                   Tujuan pelaporan
                 </label>
-                <select
-                  id="onb-purpose"
-                  value={purpose}
-                  onChange={(e) => setPurpose(e.target.value as ReportingPurpose)}
-                  className="mt-1.5 flex h-10 w-full rounded-lg border border-line-strong bg-card px-3 text-[13px] text-ink focus-visible:border-forest/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/20"
-                >
-                  {PURPOSES.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
+                <Select value={purpose} onValueChange={(v) => setPurpose(v as ReportingPurpose)}>
+                  <SelectTrigger id="onb-purpose" className="mt-1.5 text-[13px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PURPOSES.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div>
                 <label htmlFor="onb-preparer" className="block text-[12.5px] font-semibold text-ink">
@@ -476,15 +485,15 @@ export default function OnboardingPage() {
                 <label htmlFor="onb-tax-regime" className="block text-[12.5px] font-semibold text-ink">
                   Regime pajak penghasilan
                 </label>
-                <select
-                  id="onb-tax-regime"
-                  value={taxRegime}
-                  onChange={(e) => setTaxRegime(e.target.value as TaxRegime)}
-                  className="mt-1.5 flex h-10 w-full rounded-lg border border-line-strong bg-card px-3 text-[13px] text-ink focus-visible:border-forest/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/20"
-                >
-                  <option value="pp23_final">PPh final UMKM 0,5% (PP 23/2018)</option>
-                  <option value="badan_31e">PPh Badan tarif umum + Pasal 31E</option>
-                </select>
+                <Select value={taxRegime} onValueChange={(v) => setTaxRegime(v as TaxRegime)}>
+                  <SelectTrigger id="onb-tax-regime" className="mt-1.5 text-[13px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pp23_final">PPh final UMKM 0,5% (PP 23/2018)</SelectItem>
+                    <SelectItem value="badan_31e">PPh Badan tarif umum + Pasal 31E</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="flex items-end pb-1">
                 <label htmlFor="onb-pkp" className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-paper/60 px-3.5 py-2.5 text-[12px] text-ink">
