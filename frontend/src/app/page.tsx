@@ -651,7 +651,8 @@ export default function DashboardPage() {
                     <div className="min-w-0 basis-full sm:flex-1">
                       <p className="truncate text-[13px] font-medium text-ink">{j.description}</p>
                       <p className="mt-0.5 font-mono text-[11px] text-muted">
-                        {j.id} · {formatDate(j.date)} · keyakinan {Math.round(j.confidence * 100)}%
+                        {j.id} · {formatDate(j.date)}
+                        <span className="sm:hidden"> · keyakinan {Math.round(j.confidence * 100)}%</span>
                       </p>
                     </div>
                     <span className="sm:ml-auto">
