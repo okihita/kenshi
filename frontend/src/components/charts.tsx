@@ -133,13 +133,47 @@ export function MiniBars({
   );
 }
 
+function MonthDetail({ datum: d, cost }: { datum: MonthDatum; cost: number }) {
+  return (
+    <>
+      <p className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">{d.label}</p>
+      <div className="mt-2 space-y-1.5 text-[12px]">
+        <div className="flex items-center justify-between gap-3">
+          <span className="flex items-center gap-1.5 text-ink-soft">
+            <span className="h-2 w-2 rounded-[2px] bg-forest" />
+            Penjualan
+          </span>
+          <span className="tnum font-medium">Rp{(d.revenue / 1_000_000).toLocaleString("id-ID")} jt</span>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <span className="flex items-center gap-1.5 text-ink-soft">
+            <span className="h-2 w-2 rounded-[2px] bg-[#c9b48c]" />
+            Biaya
+          </span>
+          <span className="tnum font-medium">Rp{(cost / 1_000_000).toLocaleString("id-ID")} jt</span>
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t border-line pt-1.5">
+          <span className="text-ink-soft">Laba bersih</span>
+          <span className="tnum font-semibold text-forest">
+            Rp{(d.net_profit / 1_000_000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} jt
+          </span>
+        </div>
+      </div>
+    </>
+  );
+}
+
 /**
  * Grouped monthly bars: revenue vs total cost. Pure CSS layout (flex columns
  * with percentage heights) so it needs no DOM measuring and renders on the
  * very first paint — including SSR, headless browsers and resized windows.
+ * Each month is a real button so keyboard focus, touch taps and mouse hover
+ * all reveal the same detail (tooltip on desktop, inline panel on mobile).
  */
 export function MonthlyBarsChart({ data, height = 270 }: { data: MonthDatum[]; height?: number }) {
-  const [active, setActive] = useState<number | null>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
+  const [pinned, setPinned] = useState<number | null>(null);
+  const active = hovered ?? pinned;
 
   if (data.length === 0) {
     return (
@@ -157,12 +191,16 @@ export function MonthlyBarsChart({ data, height = 270 }: { data: MonthDatum[]; h
   const plotH = height - 26;
   const monthShort = (m: string) => m.split(" ")[0];
   const tickValues = [0, 0.25, 0.5, 0.75, 1];
+  const activeDatum = active !== null ? data[active] : null;
+  const rupiahShort = (v: number) =>
+    `Rp${(v / 1_000_000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} juta`;
 
   return (
     <div
       className="select-none"
-      role="img"
-      aria-label={`Grafik penjualan dan total biaya per bulan, ${data.length} bulan`}
+      role="group"
+      data-slot="monthly-bars"
+      aria-label={`Grafik penjualan dan total biaya per bulan, ${data.length} bulan. Fokus atau ketuk satu bulan untuk melihat rincian.`}
     >
       <div className="flex gap-2.5 sm:gap-3">
         {/* Y axis labels */}
@@ -204,65 +242,52 @@ export function MonthlyBarsChart({ data, height = 270 }: { data: MonthDatum[]; h
                       ? "right-0"
                       : "left-1/2 -translate-x-1/2";
                 return (
-                  <div
+                  <button
                     key={d.month}
-                    className="relative flex h-full flex-1 cursor-default items-end justify-center gap-[3px] sm:gap-1.5"
-                    onMouseEnter={() => setActive(i)}
-                    onMouseLeave={() => setActive(null)}
+                    type="button"
+                    aria-label={`${d.label}: penjualan ${rupiahShort(d.revenue)}, biaya ${rupiahShort(cost)}, laba bersih ${rupiahShort(d.net_profit)}`}
+                    aria-pressed={pinned === i}
+                    onClick={() => setPinned((prev) => (prev === i ? null : i))}
+                    onMouseEnter={() => setHovered(i)}
+                    onMouseLeave={() => setHovered(null)}
+                    onFocus={(e) => {
+                      // Only keyboard focus pins the month; a mouse click focuses
+                      // the button too and must not fight the click toggle below.
+                      if (e.currentTarget.matches(":focus-visible")) setPinned(i);
+                    }}
+                    className="relative flex h-full flex-1 cursor-pointer items-end justify-center gap-[3px] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/40 focus-visible:ring-inset sm:gap-1.5"
                   >
-                    <div
+                    <span
                       className={cn(
                         "absolute inset-x-1 inset-y-0 rounded-md bg-ink/[0.045] transition-opacity duration-150",
                         isActive ? "opacity-100" : "opacity-0",
                       )}
                     />
                     {isActive ? (
-                      <div
+                      <span
                         className={cn(
                           "pointer-events-none absolute bottom-[calc(100%+8px)] z-20 hidden w-[196px] rounded-lg border border-line-strong bg-card px-3.5 py-3 text-left shadow-[0_8px_24px_-12px_rgba(8,28,47,0.35)] sm:block",
                           tipPos,
                         )}
                       >
-                        <p className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">{d.label}</p>
-                        <div className="mt-2 space-y-1.5 text-[12px]">
-                          <div className="flex items-center justify-between gap-3">
-                            <span className="flex items-center gap-1.5 text-ink-soft">
-                              <span className="h-2 w-2 rounded-[2px] bg-forest" />
-                              Penjualan
-                            </span>
-                            <span className="tnum font-medium">Rp{(d.revenue / 1_000_000).toLocaleString("id-ID")} jt</span>
-                          </div>
-                          <div className="flex items-center justify-between gap-3">
-                            <span className="flex items-center gap-1.5 text-ink-soft">
-                              <span className="h-2 w-2 rounded-[2px] bg-[#c9b48c]" />
-                              Biaya
-                            </span>
-                            <span className="tnum font-medium">Rp{(cost / 1_000_000).toLocaleString("id-ID")} jt</span>
-                          </div>
-                          <div className="flex items-center justify-between gap-3 border-t border-line pt-1.5">
-                            <span className="text-ink-soft">Laba bersih</span>
-                            <span className="tnum font-semibold text-forest">
-                              Rp{(d.net_profit / 1_000_000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} jt
-                            </span>
-                          </div>
-                        </div>
-                      </div>
+                        <MonthDetail datum={d} cost={cost} />
+                      </span>
                     ) : null}
-                    <div
+                    <span
                       className={cn(
                         "relative z-[1] w-[22%] min-w-[6px] max-w-[26px] rounded-t-[2px] bg-forest transition-opacity duration-150",
                         dim && "opacity-35",
                       )}
                       style={{ height: `${revH}%` }}
                     />
-                    <div
+                    <span
                       className={cn(
                         "relative z-[1] w-[22%] min-w-[6px] max-w-[26px] rounded-t-[2px] bg-[#c9b48c] transition-opacity duration-150",
                         dim && "opacity-45",
                       )}
                       style={{ height: `${costH}%` }}
                     />
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -284,6 +309,19 @@ export function MonthlyBarsChart({ data, height = 270 }: { data: MonthDatum[]; h
           </div>
         </div>
       </div>
+      {activeDatum ? (
+        <div
+          className="mt-3 rounded-lg border border-line bg-paper/50 px-3.5 py-3 text-left sm:hidden"
+          data-slot="monthly-bars-detail"
+          aria-live="polite"
+        >
+          <MonthDetail datum={activeDatum} cost={activeDatum.cogs + activeDatum.opex} />
+        </div>
+      ) : (
+        <p className="mt-2 text-center text-[10.5px] text-muted sm:hidden">
+          Ketuk batang bulan untuk melihat rincian.
+        </p>
+      )}
     </div>
   );
 }

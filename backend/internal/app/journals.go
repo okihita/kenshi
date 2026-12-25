@@ -46,7 +46,7 @@ func scanJournalRow(sc interface{ Scan(...any) error }) (Journal, error) {
 }
 
 func loadJournalLines(ctx context.Context, q execer, journalID string) ([]ledger.Line, error) {
-	rows, err := q.QueryContext(ctx, `SELECT account_code, debit, credit, memo FROM journal_lines WHERE journal_id = ? ORDER BY line_no`, journalID)
+	rows, err := q.QueryContext(ctx, `SELECT account_code, debit, credit, memo FROM journal_lines WHERE journal_id = $1 ORDER BY line_no`, journalID)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +63,7 @@ func loadJournalLines(ctx context.Context, q execer, journalID string) ([]ledger
 }
 
 func loadJournalSources(ctx context.Context, q execer, journalID string) ([]JournalSource, error) {
-	rows, err := q.QueryContext(ctx, `SELECT js.document_id, COALESCE(d.filename, ''), js.quote FROM journal_sources js LEFT JOIN documents d ON d.id = js.document_id WHERE js.journal_id = ? ORDER BY js.id`, journalID)
+	rows, err := q.QueryContext(ctx, `SELECT js.document_id, COALESCE(d.filename, ''), js.quote FROM journal_sources js LEFT JOIN documents d ON d.id = js.document_id WHERE js.journal_id = $1 ORDER BY js.id`, journalID)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func loadJournalSources(ctx context.Context, q execer, journalID string) ([]Jour
 }
 
 func loadJournal(ctx context.Context, q execer, id string) (Journal, error) {
-	row := q.QueryRowContext(ctx, `SELECT `+journalCols+` FROM journals WHERE id = ?`, id)
+	row := q.QueryRowContext(ctx, `SELECT `+journalCols+` FROM journals WHERE id = $1`, id)
 	j, err := scanJournalRow(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Journal{}, fmt.Errorf("%w: jurnal %s", ErrNotFound, id)
@@ -130,7 +130,7 @@ func (a *App) ListJournals(ctx context.Context, status string) ([]Journal, error
 	query := `SELECT ` + journalCols + ` FROM journals`
 	var args []any
 	if status != "" && status != "all" {
-		query += ` WHERE status = ?`
+		query += ` WHERE status = $1`
 		args = append(args, status)
 	}
 	query += ` ORDER BY seq DESC`
@@ -178,7 +178,7 @@ func journalID(seq int) string { return fmt.Sprintf("JR-%04d", seq) }
 func insertLedgerLines(ctx context.Context, q execer, journalID string, lines []ledger.Line, postedAt string) error {
 	for _, l := range lines {
 		if _, err := q.ExecContext(ctx,
-			`INSERT INTO ledger_lines (journal_id, account_code, debit, credit, posted_at) VALUES (?, ?, ?, ?, ?)`,
+			`INSERT INTO ledger_lines (journal_id, account_code, debit, credit, posted_at) VALUES ($1, $2, $3, $4, $5)`,
 			journalID, l.AccountCode, l.Debit, l.Credit, postedAt); err != nil {
 			return fmt.Errorf("posting ke buku besar: %w", err)
 		}
@@ -187,13 +187,13 @@ func insertLedgerLines(ctx context.Context, q execer, journalID string, lines []
 }
 
 func insertJournalLine(ctx context.Context, q execer, journalID string, lineNo int, l ledger.Line) error {
-	_, err := q.ExecContext(ctx, `INSERT INTO journal_lines (journal_id, line_no, account_code, debit, credit, memo) VALUES (?, ?, ?, ?, ?, ?)`,
+	_, err := q.ExecContext(ctx, `INSERT INTO journal_lines (journal_id, line_no, account_code, debit, credit, memo) VALUES ($1, $2, $3, $4, $5, $6)`,
 		journalID, lineNo, l.AccountCode, l.Debit, l.Credit, l.Memo)
 	return err
 }
 
 func insertJournalSource(ctx context.Context, q execer, journalID, documentID, quote string) error {
-	_, err := q.ExecContext(ctx, `INSERT INTO journal_sources (journal_id, document_id, quote) VALUES (?, ?, ?)`, journalID, documentID, quote)
+	_, err := q.ExecContext(ctx, `INSERT INTO journal_sources (journal_id, document_id, quote) VALUES ($1, $2, $3)`, journalID, documentID, quote)
 	return err
 }
 
@@ -238,7 +238,7 @@ func createJournalTx(ctx context.Context, tx *sql.Tx, now string, p journalPlan)
 		postedAt = now
 	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO journals (id, seq, date, description, status, confidence, reasoning, auto_posted, source_item_id, created_at, posted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO journals (id, seq, date, description, status, confidence, reasoning, auto_posted, source_item_id, created_at, posted_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 		id, seq, p.Draft.Date, p.Draft.Description, status, p.Draft.Confidence, p.Draft.Reasoning, autoPosted, p.Item.ID, now, postedAt); err != nil {
 		return "", fmt.Errorf("simpan jurnal: %w", err)
 	}
@@ -256,7 +256,7 @@ func createJournalTx(ctx context.Context, tx *sql.Tx, now string, p journalPlan)
 		}
 		// The matched invoice/receipt is consumed by this journal: mark it
 		// processed too so a later run never drafts it a second time.
-		res, err := tx.ExecContext(ctx, `UPDATE source_items SET processed = 1, journal_id = ?, match_status = 'matched' WHERE id = ?`, id, p.ExtraSource.ID)
+		res, err := tx.ExecContext(ctx, `UPDATE source_items SET processed = 1, journal_id = $1, match_status = 'matched' WHERE id = $2`, id, p.ExtraSource.ID)
 		if err != nil {
 			return "", fmt.Errorf("tandai dokumen cocok diproses: %w", err)
 		}
@@ -269,7 +269,7 @@ func createJournalTx(ctx context.Context, tx *sql.Tx, now string, p journalPlan)
 			return "", err
 		}
 	}
-	res, err := tx.ExecContext(ctx, `UPDATE source_items SET processed = 1, journal_id = ?, match_status = ? WHERE id = ?`, id, p.MatchStatus, p.Item.ID)
+	res, err := tx.ExecContext(ctx, `UPDATE source_items SET processed = 1, journal_id = $1, match_status = $2 WHERE id = $3`, id, p.MatchStatus, p.Item.ID)
 	if err != nil {
 		return "", fmt.Errorf("tandai item diproses: %w", err)
 	}
@@ -320,7 +320,7 @@ func (a *App) ApproveJournal(ctx context.Context, id string) (Journal, error) {
 	if err := ledger.ValidateLines(j.Lines); err != nil {
 		return Journal{}, err
 	}
-	res, err := tx.ExecContext(ctx, `UPDATE journals SET status = 'posted', posted_at = ?, auto_posted = 0 WHERE id = ? AND status = 'draft'`, now, id)
+	res, err := tx.ExecContext(ctx, `UPDATE journals SET status = 'posted', posted_at = $1, auto_posted = 0 WHERE id = $2 AND status = 'draft'`, now, id)
 	if err != nil {
 		return Journal{}, err
 	}
@@ -364,7 +364,7 @@ func (a *App) RejectJournal(ctx context.Context, id, reason string) (Journal, er
 	if j.Status != "draft" {
 		return Journal{}, fmt.Errorf("%w: jurnal %s berstatus %s, hanya draft yang bisa ditolak", ErrConflict, id, j.Status)
 	}
-	res, err := tx.ExecContext(ctx, `UPDATE journals SET status = 'rejected', rejected_at = ?, reject_reason = ? WHERE id = ? AND status = 'draft'`, now, reason, id)
+	res, err := tx.ExecContext(ctx, `UPDATE journals SET status = 'rejected', rejected_at = $1, reject_reason = $2 WHERE id = $3 AND status = 'draft'`, now, reason, id)
 	if err != nil {
 		return Journal{}, err
 	}
@@ -431,7 +431,7 @@ func (a *App) ReverseJournal(ctx context.Context, id string) (Journal, error) {
 	desc := "Pembatalan: " + j.Description
 	reasoning := fmt.Sprintf("Jurnal balik untuk %s yang dibatalkan dalam batas %d jam.", j.ID, int(a.undoWindow.Hours()))
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO journals (id, seq, date, description, status, confidence, reasoning, auto_posted, source_item_id, created_at, posted_at, reverse_of) VALUES (?, ?, ?, ?, 'posted', 1.0, ?, 0, NULL, ?, ?, ?)`,
+		`INSERT INTO journals (id, seq, date, description, status, confidence, reasoning, auto_posted, source_item_id, created_at, posted_at, reverse_of) VALUES ($1, $2, $3, $4, 'posted', 1.0, $5, 0, NULL, $6, $7, $8)`,
 		revID, seq, revDate, desc, reasoning, now, now, id); err != nil {
 		return Journal{}, fmt.Errorf("simpan jurnal balik: %w", err)
 	}
@@ -440,13 +440,13 @@ func (a *App) ReverseJournal(ctx context.Context, id string) (Journal, error) {
 			return Journal{}, err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO journal_sources (journal_id, document_id, quote) SELECT ?, document_id, quote FROM journal_sources WHERE journal_id = ?`, revID, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO journal_sources (journal_id, document_id, quote) SELECT $1, document_id, quote FROM journal_sources WHERE journal_id = $2`, revID, id); err != nil {
 		return Journal{}, err
 	}
 	if err := insertLedgerLines(ctx, tx, revID, lines, now); err != nil {
 		return Journal{}, err
 	}
-	res, err := tx.ExecContext(ctx, `UPDATE journals SET status = 'reversed', reversed_by = ? WHERE id = ? AND status = 'posted'`, revID, id)
+	res, err := tx.ExecContext(ctx, `UPDATE journals SET status = 'reversed', reversed_by = $1 WHERE id = $2 AND status = 'posted'`, revID, id)
 	if err != nil {
 		return Journal{}, err
 	}

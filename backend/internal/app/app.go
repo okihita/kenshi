@@ -9,8 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,8 +36,9 @@ var (
 	ErrAlreadySeeded = errors.New("basis data sudah berisi data; seed dilewati")
 )
 
-// App is the service layer. One instance per process; the store uses a single
-// SQLite connection, and mu serialises mutating operations.
+// App is the service layer. One instance per process; mu serialises mutating
+// operations so multi-step checks and writes stay deterministic even though
+// PostgreSQL accepts concurrent connections.
 type App struct {
 	db         *sql.DB
 	llm        *agent.LLM
@@ -72,20 +71,13 @@ func WithUndoWindow(d time.Duration) Option {
 	}
 }
 
-// Open opens the database, applies the schema and bootstraps the company row
-// and chart of accounts.
-func Open(dbPath string, opts ...Option) (*App, error) {
-	if strings.TrimSpace(dbPath) == "" {
-		dbPath = store.DefaultDBPath
+// Open opens the PostgreSQL DSN, applies the schema and bootstraps the company
+// row and chart of accounts. An empty dsn uses the local development default.
+func Open(dsn string, opts ...Option) (*App, error) {
+	if strings.TrimSpace(dsn) == "" {
+		dsn = store.DefaultDSN
 	}
-	if !strings.HasPrefix(dbPath, "file:") {
-		if dir := filepath.Dir(dbPath); dir != "" && dir != "." {
-			if err := os.MkdirAll(dir, 0o755); err != nil {
-				return nil, fmt.Errorf("siapkan direktori db: %w", err)
-			}
-		}
-	}
-	db, err := store.Open(dbPath)
+	db, err := store.Open(dsn)
 	if err != nil {
 		return nil, err
 	}
@@ -109,15 +101,23 @@ func (a *App) DB() *sql.DB { return a.db }
 func (a *App) bootstrap(ctx context.Context) error {
 	now := a.now().UTC().Format(time.RFC3339)
 	if _, err := a.db.ExecContext(ctx,
-		`INSERT OR IGNORE INTO company (id, name, currency, approval_limit, auto_post_confidence, created_at) VALUES (1, ?, 'IDR', ?, ?, ?)`,
+		`INSERT INTO company (id, name, currency, approval_limit, auto_post_confidence, created_at) VALUES (1, $1, 'IDR', $2, $3, $4) ON CONFLICT (id) DO NOTHING`,
 		DefaultCompanyName, DefaultApprovalLimit, DefaultAutoPostConfidence, now); err != nil {
 		return fmt.Errorf("bootstrap company: %w", err)
 	}
 	for _, acc := range ledger.Accounts() {
-		if _, err := a.db.ExecContext(ctx, `INSERT OR IGNORE INTO accounts (code, name, type) VALUES (?, ?, ?)`,
+		if _, err := a.db.ExecContext(ctx, `INSERT INTO accounts (code, name, type) VALUES ($1, $2, $3) ON CONFLICT (code) DO NOTHING`,
 			acc.Code, acc.Name, acc.Type); err != nil {
 			return fmt.Errorf("bootstrap akun %s: %w", acc.Code, err)
 		}
+	}
+	defaults, err := json.Marshal(defaultComplianceState())
+	if err != nil {
+		return fmt.Errorf("bootstrap compliance: %w", err)
+	}
+	if _, err := a.db.ExecContext(ctx,
+		`INSERT INTO compliance_state (id, data, updated_at) VALUES (1, $1, $2) ON CONFLICT (id) DO NOTHING`, string(defaults), now); err != nil {
+		return fmt.Errorf("bootstrap compliance: %w", err)
 	}
 	return nil
 }
@@ -139,7 +139,7 @@ func audit(ctx context.Context, q execer, at, actor, action, entity, entityID, s
 		}
 	}
 	_, err := q.ExecContext(ctx,
-		`INSERT INTO audit_events (at, actor, action, entity, entity_id, summary, detail) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO audit_events (at, actor, action, entity, entity_id, summary, detail) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		at, actor, action, entity, entityID, summary, dj)
 	if err != nil {
 		return fmt.Errorf("tulis audit: %w", err)
@@ -194,7 +194,7 @@ func (a *App) UpdateSettings(ctx context.Context, limit int64, conf float64) (Co
 		return Company{}, err
 	}
 	defer rollback(tx)
-	if _, err := tx.ExecContext(ctx, `UPDATE company SET approval_limit = ?, auto_post_confidence = ? WHERE id = 1`, limit, conf); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE company SET approval_limit = $1, auto_post_confidence = $2 WHERE id = 1`, limit, conf); err != nil {
 		return Company{}, err
 	}
 	summary := fmt.Sprintf("Batas persetujuan menjadi %s; ambang keyakinan %.0f%%", FormatIDR(limit), conf*100)

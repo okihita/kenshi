@@ -13,6 +13,7 @@ import {
   cx,
 } from "@/components/ui";
 import CountMoney from "@/components/reactbits/CountMoney";
+import GuideSummaryCard from "@/components/GuideSummaryCard";
 import { MonthlyBarsChart, Sparkline } from "@/components/charts";
 import { useApi, useJakartaMonth, useTodayLabel } from "@/lib/hooks";
 import { formatDate, formatIDR, formatPct, formatSigned, formatTime } from "@/lib/format";
@@ -36,7 +37,7 @@ export default function DashboardPage() {
   if (error && !data) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return null;
 
-  const { company, metrics, months, pending, recent_audit } = data;
+  const { metrics, months, pending, recent_audit } = data;
   // Comparisons use the last closed month; a running month (e.g. December
   // docs being processed now) still shows up in the chart.
   const currentMonth = monthFromClock ?? "9999-12";
@@ -68,21 +69,12 @@ export default function DashboardPage() {
     <div>
       <PageHeader
         title="Ringkasan"
-        description={
-          <>
-            <span className="font-medium text-ink-soft">{company.name}</span> · per {metrics.latest_label}
-            {today ? ` · ${today}` : ""}. Angka dihitung dari jurnal yang sudah diposting.
-          </>
-        }
+        meta={today}
         actions={
           <>
             <Link href="/box" className={buttonStyles("primary", "md")}>
               <Icon name="plus" className="h-4 w-4" />
               Masukkan dokumen
-            </Link>
-            <Link href="/ask" className={buttonStyles("secondary", "md")}>
-              <Icon name="chat" className="h-4 w-4" />
-              Tanya buku
             </Link>
           </>
         }
@@ -118,6 +110,8 @@ export default function DashboardPage() {
 
       {/* SAK EP compliance strip — level 1: outcome only, details live in /kepatuhan */}
       {complianceApi.data ? <ComplianceStrip data={complianceApi.data} /> : null}
+
+      <GuideSummaryCard />
 
       <div className="grid grid-cols-12 gap-4">
         {/* Account card */}
@@ -281,8 +275,8 @@ export default function DashboardPage() {
             <div>
               <SectionTitle>Penjualan vs biaya</SectionTitle>
               <p className="mt-1 text-[12px] text-muted">
-                {months.length} bulan terakhir{hasOpenMonth ? " (termasuk bulan berjalan)" : ""} · arahkan kursor untuk
-                rincian
+                {months.length} bulan terakhir{hasOpenMonth ? " (termasuk bulan berjalan)" : ""} · arahkan kursor
+                atau ketuk batang untuk rincian
               </p>
             </div>
             <div className="flex items-center gap-4 text-[11.5px] text-muted">
@@ -566,8 +560,6 @@ function ComplianceStrip({ data }: { data: ComplianceOverview }) {
               aria-hidden="true"
             />
             <span className="font-semibold">{statusLine}</span>
-            <span className="text-muted">·</span>
-            <span className="text-muted">{data.framework_label}</span>
           </p>
           <p className="mt-0.5 text-[11.5px] leading-snug text-muted">{detailLine}</p>
         </div>

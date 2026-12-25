@@ -1,7 +1,8 @@
-# Kenshi — full-stack notes (optional Go backend + real API mode)
+# Kenshi — full-stack notes (Go API + PostgreSQL + Docker)
 
-> **Context:** the frontend now defaults to an in-browser mock backend (see the root [README](../README.md)).
-> This document describes the original **Go API + SQLite** implementation and its `NEXT_PUBLIC_USE_API=1` mode.
+> **Context:** the frontend defaults to an in-browser mock backend (see the root [README](../README.md)).
+> This document describes the **Go 1.27 API + PostgreSQL** implementation, which now has **full parity** with the mock —
+> core accounting plus all `/api/compliance/*` endpoints — and the Docker Compose stack that runs it.
 > To run the UI against this API:
 >
 > ```bash
@@ -11,7 +12,13 @@
 > cd frontend && NEXT_PUBLIC_USE_API=1 npm run dev
 > ```
 >
-> The Go suite (`61` test functions) still lives in `backend/` and passes with `make check`.
+> Or one command with Docker Desktop: `make docker-up` (`docker compose up -d --build`) → web on
+> `http://localhost:3000` in API mode, API on `127.0.0.1:8080`, PostgreSQL 18 container on `127.0.0.1:5432`
+> (volume `kenshi-pg`). Point the API at Neon or any other PostgreSQL with `KENSHI_DATABASE_URL`.
+> Optional LLM/OCR keys: `docker compose --env-file frontend/.env.local up -d --build` (never baked into images).
+>
+> The Go suite (`69` test functions) lives in `backend/` and passes with `make check`. The backend→UI code map lives
+> on `/cara-kerja` (data in `frontend/src/lib/code-map.ts`, verified by `frontend/test/code-map.test.mts`).
 
 ---
 
@@ -22,8 +29,6 @@ with sources and confidence scores; a human approves what matters; an append-onl
 Built as proof-of-work for the **Software Engineer (6-month contract)** role at **PT Bayang Teknologi Indonesia**
 (the team behind [Keibi](https://www.keibi.id/)). It is an independent demo — not affiliated with Keibi, and every
 number in the demo dataset is fictional.
-
-![Kenshi dashboard](screenshots/dashboard.png)
 
 ---
 
@@ -43,24 +48,14 @@ number in the demo dataset is fictional.
 
 | Stage | What happens | Where |
 |---|---|---|
-| **AI Box** | Upload or paste bank statements (CSV), vendor bills / receipts (key-value text or JSON), sales invoices. Indonesian date and rupiah formats are parsed (`9.360.000`, `Rp 9.360.000,00`, `12 Okt 2026`, `12/10/2026`, debit/credit columns or signed `Mutasi`). | `POST /api/documents`, `/box` |
+| **AI Box** | Upload realistic documents — PDFs, photos/scans (OCR), Word and Excel — of bank statements, vendor bills/receipts and sales invoices; the UI offers four built-in PDF/JPG sample chips (`Invoice PDF`, `Mutasi PDF`, `Faktur PPN (OCR)`, `Struk foto (OCR)`). The API/parser still accepts CSV/TXT/JSON or pasted key-value text for edge cases. Indonesian date and rupiah formats are parsed (`9.360.000`, `Rp 9.360.000,00`, `12 Okt 2026`, `12/10/2026`, debit/credit columns or signed `Mutasi`). The Next.js frontend extracts PDF/DOC/DOCX/XLS/XLSX and image text in the browser and posts `{filename, content}` (see the note below the environment table). | `POST /api/documents`, `/box` |
 | **Agent** | Classifies each line into the chart of accounts, reconciles bank lines against invoices (same direction + exact amount + ≤ 7 days + shared tokens or invoice number), drafts a balanced journal with quoted sources, confidence and reasoning (optional stated PPN is split into PPN Masukan/Keluaran). Optional LLM only for items the rules are unsure about. | `POST /api/agent/run`, `/box` |
 | **Gate** | Auto-posts only when **amount ≤ approval limit AND confidence ≥ confidence threshold**. Everything else waits as a draft for a human. | `/review`, `PATCH /api/company` |
 | **Ledger** | Posted journals become append-only ledger lines. Every journal is re-validated (≥ 2 lines, known accounts, one-sided lines, total debit = total credit) before posting. | `internal/ledger`, `/ledger` |
 | **Undo (24h)** | A posted journal can be cancelled within 24 hours: a reversal journal is posted (debit/credit swapped, dated on the original entry's date so it nets in the same period), the original is linked and marked `reversed` — nothing is deleted. | `POST /api/journals/{id}/reverse` |
 | **Reports** | Trial balance (must balance), monthly income statement (revenue − HPP = gross profit; − opex = net profit), and the raw ledger. | `/api/reports/*`, `/ledger` |
-| **Ask** | Natural-language questions answered by SQL over the posted ledger. Every answer includes the numbers, journal citations and a note about drafts that are still pending. No hallucinated figures. | `POST /api/ask`, `/ask` |
+| **Ask** | Natural-language questions answered by SQL over the posted ledger. Every answer includes the numbers, journal citations and a note about drafts that are still pending. No hallucinated figures. The browser mock adds a `pending` intent, read-only/out-of-scope guard intents (`guard_action`, `guard_scope`), `scope_label` and `actions` deep links (see `docs/ASK_PANEL.md`). | `POST /api/ask`, `/ask`, Tanya buku panel |
 | **Audit** | Every document, agent run, draft, approval, rejection, posting, reversal, settings change and answered question is recorded in the same transaction as the change. | `GET /api/audit`, `/audit` |
-
----
-
-## Screenshots
-
-| | |
-|---|---|
-| ![AI Box](screenshots/box.png) **AI Box** — upload, paste, then run the agent | ![Review](screenshots/review.png) **Persetujuan** — drafts with lines, confidence, sources; 24h undo on posted rows |
-| ![Ledger](screenshots/ledger.png) **Buku besar** — trial balance + income statement | ![Ask](screenshots/ask.png) **Tanya** — grounded answers with journal citations |
-| ![Audit](screenshots/audit.png) **Jejak audit** — every step, actor and entity | |
 
 ---
 
@@ -69,9 +64,10 @@ number in the demo dataset is fictional.
 Prerequisites: **Go 1.27+** (see `backend/go.mod`), **Node.js 20+** (tested on 26), npm.
 
 ```bash
-# 1) API — creates backend/kenshi.db and seeds the fictional demo dataset when the DB is empty
-cd backend
-go run ./cmd/server -seed        # http://localhost:8080
+# 1) API — PostgreSQL is required: start Compose's postgres, or point KENSHI_DATABASE_URL
+#    (e.g. in backend/.env.local) at Neon. Migrations run on open; -seed fills an empty DB.
+docker compose up -d postgres     # or: make docker-up (full stack)
+cd backend && go run ./cmd/server -seed   # http://localhost:8080
 
 # 2) Web (second terminal) — Next.js proxies /api/* to the API
 cd frontend
@@ -82,8 +78,29 @@ npm run dev                      # http://localhost:3000
 Or with make: `make setup`, `make server`, `make web` (in two terminals). If `go` is not on your `PATH`, pass
 `GO=$HOME/sdk/go1.27.5/bin/go` or export it.
 
-**No LLM key is needed.** Parsing, classification, reconciliation, drafting, approval, reports and Ask are all
-deterministic and covered by tests. An optional OpenAI-compatible model can be enabled for category suggestions
+**Docker (recommended for the full stack):**
+
+```bash
+make docker-up          # docker compose up -d --build
+make docker-ps          # postgres, api and web should report (healthy)
+# optional LLM polishing + OCR: forward frontend/.env.local at runtime
+docker compose --env-file frontend/.env.local up -d --build
+make docker-down        # data stays in the kenshi-pg volume
+```
+
+`compose.yaml` builds two images and runs one database container: **postgres** (`postgres:18-alpine`, volume
+`kenshi-pg`, `pg_isready` healthcheck), **api** (Go 1.27 alpine, non-root UID 10001, read-only root with tmpfs `/tmp`,
+`-seed` only fills an empty database, healthcheck `/api/health`, `KENSHI_DATABASE_URL` defaults to the compose
+postgres and can be overridden with Neon) and **web** (Next.js 16 standalone built with
+`NEXT_PUBLIC_USE_API=1` + `KENSHI_API_URL=http://api:8080`, non-root UID 1001, healthcheck through `/api/health`,
+depends on api healthy). The web service publishes `:3000`; the API is bound to `127.0.0.1:8080` and PostgreSQL to
+`127.0.0.1:5432` for local curl/debug (`KENSHI_PG_PORT`, `KENSHI_API_PORT`, `KENSHI_WEB_PORT`).
+
+The Docker/API seed is the two-month Go dataset (Oct–Nov 2026: 9 documents, 31 journals, 3 drafts) while the browser
+mock keeps its six-month Jun–Nov 2026 seed; both use the same contracts and compliance engine.
+
+**No LLM key is needed.** Parsing, classification, reconciliation, drafting, approval, reports, compliance and Ask
+are deterministic and covered by tests. An optional OpenAI-compatible model can be enabled for category suggestions
 when the keyword rules have low confidence.
 
 ### Environment variables
@@ -91,11 +108,28 @@ when the keyword rules have low confidence.
 | Variable | Default | Used by | Meaning |
 |---|---|---|---|
 | `PORT` | `8080` | backend | HTTP port |
-| `KENSHI_DB` | `kenshi.db` | backend | SQLite file path (relative to the working directory) |
-| `KENSHI_LLM_BASE_URL` | `https://api.openai.com/v1` | backend | OpenAI-compatible base URL (used only with a key) |
-| `KENSHI_LLM_API_KEY` | *(empty)* | backend | enables the optional LLM classifier; empty = disabled |
-| `KENSHI_LLM_MODEL` | `gpt-4o-mini` | backend | model name |
-| `KENSHI_API_URL` | `http://127.0.0.1:8080` | frontend | rewrite target for `/api/*` |
+| `KENSHI_DATABASE_URL` | `postgres://kenshi:kenshi@127.0.0.1:5432/kenshi?sslmode=disable` (local) · `postgres://kenshi:kenshi@postgres:5432/kenshi?sslmode=disable` (Compose) | backend | PostgreSQL DSN — point it at Neon (`backend/.env.local`, gitignored) or another managed Postgres in production; migrations run on open |
+| `KENSHI_LLM_BASE_URL` | `https://api.openai.com/v1` (backend) · `https://api.commandcode.ai/provider/v1` (frontend) | backend + frontend `/llm/chat` | OpenAI-compatible base URL |
+| `KENSHI_LLM_API_KEY` | *(empty)* | backend + frontend | enables the optional LLM; backend classifier and/or frontend chat phrasing (Next loads `frontend/.env.local`) |
+| `KENSHI_LLM_MODEL` | `gpt-4o-mini` (backend) · `deepseek/deepseek-v4.1-flash-fast` (frontend) | backend + frontend | model name |
+| `KENSHI_LLM_TIMEOUT_MS` | `20000` | frontend `/llm/chat` | upstream timeout (3–45 s clamp) |
+| `KENSHI_OCR_MODEL` | *(falls back to `KENSHI_LLM_MODEL`)* | frontend `/llm/ocr` | vision model override for OCR |
+| `KENSHI_OCR_TIMEOUT_MS` | `45000` | frontend `/llm/ocr` | per-attempt OCR timeout (5–45 s clamp; route retries once) |
+| `KENSHI_API_URL` | `http://127.0.0.1:8080` (local) · `http://api:8080` (Docker build/runtime) | frontend | rewrite target for `/api/*` |
+
+The frontend chat refinement lives outside `/api/*` (`frontend/src/app/llm/chat/route.ts`) so it does not collide
+with the Go rewrite; it reads `KENSHI_LLM_*` from `frontend/.env.local` (server-only, gitignored). With no key the
+route returns 503 and the UI falls back to the deterministic answer without any network calls. See
+`docs/ASK_PANEL.md` §6.9 for the prompt contract, snapshot fields and badge/fallback behaviour.
+
+The frontend **document intake** is also browser-side and works with either backend: `frontend/src/lib/document-intake.ts`
+decodes PDF text (`pdfjs-dist`), DOCX (`mammoth`), DOC (`@file-viewer/doc`), XLS/XLSX (SheetJS) and CSV/TXT/JSON,
+then POSTs `{filename, content}` with the extracted text to `/api/documents`. Images, image-only PDFs and PDFs whose
+text layer cannot be parsed are rasterised and transcribed through the server-only `frontend/src/app/llm/ocr/route.ts`
+(`POST /llm/ocr`, Command Code vision model via the same `KENSHI_LLM_API_KEY`, one retry, no image persistence,
+503 + localized error without a key); the OCR text is then sent as `content`. The Go API itself still stores text
+and parses `.json` / `.csv` / key-value text — it does not decode binary files server-side or parse arbitrary PDF
+table layouts. The committed hard-parse fixtures and regeneration commands are in `frontend/test/fixtures/README.md`.
 
 ---
 
@@ -103,20 +137,32 @@ when the keyword rules have low confidence.
 
 1. **Ringkasan** — seeded company *CV Kopi Lereng Merbabu*: revenue Rp88.0M in Nov vs Rp90.0M in Oct, gross margin
    80.8% vs 84.9%, bank balance Rp136.48M, 3 drafts pending (Rp9.7M), recent audit entries.
-2. **AI Box** — documents and parsed rows are listed. Click **Contoh: mutasi bank** / **Contoh: tagihan vendor** /
-   **Contoh: faktur penjualan + PPN** (total Rp16.65M including Rp1.65M PPN), then **Masukkan ke AI Box** →
-   **Jalankan agen**. The run card reports items processed, journals created, auto-posted, pending, and matched. The
-   PPN sample produces a 3-line accrual draft (Dr Piutang Usaha / Cr Penjualan / Cr PPN Keluaran); approve it and the
-   *Rekap PPN* card in `/ledger` shows Rp1.65M PPN Keluaran — kurang bayar. (In the seeded state every row is already
-   processed; new December samples create new drafts.)
+2. **AI Box** — progressive workspace: **Riwayat** on the left (280px default; drag its handle to resize, saved in
+   `kenshi.box.historyWidth.v1`, double-click resets), **Unggah & proses** in the middle, **Analisis & hasil** on
+   the right at ≥1040px container width; below that the same panels become `Riwayat | Unggah | Hasil` tabs. In
+   **Unggah**, click the realistic `Coba contoh` PDF/JPG chips — `Invoice PDF` (vendor bill Rp10.050.000), `Mutasi
+   PDF` (6 bank rows), `Faktur PPN (OCR)` (Rp27.5M including Rp3.025.025 PPN) and `Struk foto (OCR)` (JPG receipt
+   photo) — each uploads directly (no paste-text form) and is auto-selected in Riwayat/right preview
+   (`?doc=DOC-…`); press **Jalankan agen · N baris**. While running the four steps expand; on completion the right
+   pane switches to **Hasil agen** with drafted / auto-posted / pending / matched counts and a primary
+   `Tinjau N draf` link, while the workbench collapses to a compact summary (`Lihat hasil`). The right preview
+   shows the first 5 parsed rows; `Lihat semua baris` opens raw source quotes. `Semua dokumen` opens the
+   searchable/filterable library drawer and `Semua baris` opens the full paginated Baris terbaca drawer. The
+   Faktur PPN (OCR) sample produces a 3-line accrual draft (Dr Piutang Usaha / Cr Penjualan / Cr PPN Keluaran):
+   approve it and the *Rekap PPN* card in `/ledger` shows Rp3.025.025 PPN Keluaran — kurang bayar. (In the seeded
+   state every row is already processed; new December samples create new drafts.)
 3. **Persetujuan** — three drafts wait for you:
    - `INV-KN-3390` vendor bill (Rp1.85M, confidence 87%) — accrual: Dr Kemasan & Perlengkapan / Cr Utang Usaha;
    - `TRANSFER KE ANDI 0921` (Rp350k, confidence 55%) — the agent openly flags what it does not know;
    - `SEWA RUKO JL BRAGA NOV` (Rp7.5M, confidence 96%) — confident but above the approval limit.
-   Approve one (posted to the ledger), reject another, or change the approval limit/threshold. In the posted table,
+   Approve one (posted to the ledger), reject another, or change the approval limit/threshold. Draft cards are
+   keyboard-friendly: focus a card and press **A** to approve (focus jumps to the next waiting draft) or **R**
+   to open the reject modal; the queue tabs are deep-linkable (`?tab=posted` etc). In the posted table,
    rows show **Batalkan** while their 24-hour window is open.
-4. **Buku besar** — monthly income statement, trial balance (must show *Seimbang*), and the posting rows. Reversal
-   journals appear as their own rows with offsetting amounts.
+4. **Buku besar** — monthly income statement, trial balance (must show *Seimbang*), and the posting rows. In the
+   **Buku besar** tab, click a column header (Tanggal/Jurnal/Keterangan/Akun/Debit/Kredit) to sort asc/desc with
+   `aria-sort`, filter with search and clear it via the × button, and press Enter on a focused row to open its
+   journal drawer. Reversal journals appear as their own rows with offsetting amounts.
 5. **Tanya** — try `Kenapa margin November turun?` → *"Margin kotor Nov 2026 turun dari 84,9% (Okt 2026) menjadi
    80,8% (Nov 2026). Penyebab utama: HPP Bahan Baku naik Rp3.340.000 (+24,6%) menjadi Rp16.900.000…"* with citations
    to the journals that make up the HPP (e.g. `JR-0018`, `JR-0020`). Other intents: expenses (`Ke mana uang pergi
@@ -232,8 +278,9 @@ numbers; with no data the answer says so instead of guessing.
   atomically. If the write fails, no audit entry or partial journal remains.
 - **Traceability.** Every draft carries confidence, reasoning (Indonesian keywords / match / LLM), and quoted source
   snippets (file name + raw row or invoice text). Numbers in Ask answers map to journal IDs.
-- **SQLite via `modernc.org/sqlite`** (pure Go, no CGO), one connection, WAL, busy timeout; simple to run anywhere,
-  easy to reason about. All schema is in `internal/store/store.go`.
+- **PostgreSQL via `pgx/v5`** (pure Go, no CGO), small connection pool; migrations are idempotent DDL in
+  `internal/store/store.go` and run on every open. All multi-step writes stay inside one transaction; the service
+  layer serialises mutations in-process. Works unchanged against Neon's pooled endpoint or a local container.
 - **Next.js** calls the API through same-origin `/api/*` rewrites, so there is no CORS handling in the browser and the
   API origin is a single env var. The Go API also sends permissive CORS headers for direct curl/API use.
 
@@ -243,19 +290,26 @@ numbers; with no data the answer says so instead of guessing.
 
 ```
 backend/
-  cmd/server/main.go        HTTP server (flags: -port, -db, -seed; env config)
-  cmd/seed/main.go          loads the demo dataset into an empty DB
+  Dockerfile                multi-stage Go 1.27 alpine image, non-root, healthcheck, `-seed` entrypoint
+  cmd/server/main.go        HTTP server (flags: -port, -dsn, -seed; env config; timeouts; graceful shutdown)
+  cmd/seed/main.go          loads the demo dataset into an empty PostgreSQL database
+  scripts/test-go.sh        starts the disposable test PostgreSQL and runs go test
   internal/ledger/          chart of accounts, Line, ValidateLines, Reverse, JournalAmount
-  internal/store/           SQLite open + schema migrations
+  internal/store/           PostgreSQL open (pgx) + schema migrations (incl. compliance_state)
+  internal/testdb/          per-test PostgreSQL schema provisioning (src, dropped on cleanup)
   internal/agent/           parse, classify, match, draft, llm, eval tests
-  internal/app/             service layer: ingest, run agent, journals, reports, ask, seed
-  internal/httpapi/         HTTP routes, JSON/err mapping, middleware, handler tests
-frontend/src/
-  app/                      pages: / (Ringkasan), /box, /review, /ledger, /ask, /audit
-  components/               AppShell (sidebar/nav), ui.tsx (cards, badges, labels)
-  lib/                      api.ts (typed client), format.ts (rupiah/dates/percent)
-screenshots/           desktop screenshots used in this README
-Makefile                    setup / seed / server / web / test / check / clean
+  internal/app/             service layer: ingest, run agent, journals, reports, ask, seed, SAK EP compliance
+                            (compliance_store.go persistence/transactions · compliance_mutate.go decisions ·
+                            compliance_compute.go/overview.go pure models · compliance_seed.go default state)
+  internal/httpapi/         HTTP routes, JSON/err mapping, middleware, handler tests (api.go + compliance.go)
+frontend/
+  Dockerfile                multi-stage Node 24 alpine Next 16 standalone runtime, non-root, healthcheck
+  src/app/                  pages: /, /box, /review, /ledger, /ask, /audit, /settings, /laporan, /kepatuhan,
+                            /kepatuhan/tutup, /transisi, /cara-kerja, /roadmap
+  src/components/           AppShell, ui.tsx + shadcn/, compliance registers, system/CodeMap.tsx
+  src/lib/                  api.ts (typed client), code-map.ts (backend→UI map), format.ts, mock/ (browser backend)
+compose.yaml                web + api + postgres containers + kenshi-pg volume (healthchecks, non-root, log rotation)
+Makefile                    setup / seed / server / web / test-db-up / test / check / docker-up / docker-ps / docker-down
 ```
 
 ## API reference
@@ -283,8 +337,23 @@ undo window expired / already seeded).
 | `GET` | `/api/reports/income-statement` | monthly revenue, COGS, opex, gross/net profit, margins |
 | `GET` | `/api/reports/tax` | PPN recap: output VAT (PPN Keluaran), input VAT (PPN Masukan), net payable and journal sources |
 | `GET` | `/api/audit?limit=100` | audit trail, newest first |
-| `POST` | `/api/ask` | `{question}` → `{intent, answer, sources[{journal_id, label, amount}]}` |
-| `POST` | `/api/demo/seed` | load demo data (409 if the DB already has documents) |
+| `POST` | `/api/ask` | `{question, context?}` → `{intent, answer, sources[{journal_id, label, amount}], scope_label, actions}` — parity with the mock: pending-drafts intent, read-only/out-of-scope guards (`guard_action`/`guard_scope`), sanitised context (`route`, `route_label`, `tab`, `month`, `journal_id`, `draft_id`) recorded in `question.asked` audit detail |
+| `POST` | `/api/demo/seed` | load demo data (409 if the DB already has documents); CLI/Docker use `-seed` instead |
+| `GET` | `/api/compliance/overview` | profile, period, 9 checks, blockers/warnings summary, attention list, pending note titles |
+| `GET` | `/api/compliance/statements` | SAK EP 4 statements / SAK EMKM 2 (+ validations, tie-outs, omitted note; status final when closed) |
+| `GET` | `/api/compliance/tax` | fiscal reconciliation (PP 23 final or PPh Badan 31E per `tax_regime` policy) |
+| `GET` | `/api/compliance/disclosures` | applicable disclosures with live ledger/template facts + AI draft/text/status |
+| `PATCH` | `/api/compliance/profile` | `{framework?, purpose?, transition_date?, preparer?, approver?, first_time_adoption?}` — validated, audited, refused when period closed |
+| `POST` | `/api/compliance/policies/{id}` | `{value}` — updates an accounting policy; invalidates confirmed/drafted C-02 when `affects_disclosure` |
+| `POST` | `/api/compliance/disclosures/{id}/draft` | empty body — deterministic AI draft (`ai_draft`, server model label, `ai_meta`) |
+| `POST` | `/api/compliance/disclosures/{id}/confirm` | `{text?}` — ≥ 20 chars; origin ai/human/ledger; audit |
+| `POST` | `/api/compliance/disclosures/{id}/not-applicable` | `{reason}` — ≥ 5 chars; audit |
+| `GET` | `/api/compliance/policies` | applicable policies + options + selected values |
+| `GET` | `/api/compliance/mapping` | 21 account→statement line/note/PPN tags |
+| `GET` | `/api/compliance/transition` | 6 ordered adoption steps + opening equity reconciliation |
+| `POST` | `/api/compliance/transition/step` | `{id, done}` — complete active step or reopen a completed one; ordering enforced (409) |
+| `POST` | `/api/compliance/period/close` | closes the period only when blockers = 0 (409 otherwise), statements become final, `period.closed` audit |
+| `POST` | `/api/compliance/ask` | `{question}` → grounded `{answer, intent, citations, disclaimer}` + `report.question_asked` audit |
 
 Example (after seeding / starting the server):
 
@@ -296,39 +365,67 @@ curl -s localhost:8080/api/ask -H 'Content-Type: application/json' \
 ## Testing
 
 ```bash
+make test-db-up          # disposable PostgreSQL 18 on 127.0.0.1:55432 (or: backend/scripts/test-go.sh)
 cd backend && go vet ./... && go test ./...
 cd frontend && npm run lint && npm run build
-# or: make check    (and: make test)
+# or: make check    (starts the test database, then runs the same gates)
 ```
 
-The Go suite currently holds **61 test functions** across four packages (unit tests for the domain and agent, service-level
-tests against real SQLite temp files, and end-to-end `httptest` API tests). The LLM client is tested with an
+The Go suite currently holds **69 test functions** across five tested packages (unit tests for the domain and agent,
+service-level tests against real PostgreSQL schemas, and end-to-end `httptest` API tests). Each test gets its own
+schema from `internal/testdb` and drops it on cleanup, so tests never share rows. The LLM client is tested with an
 `httptest` fake; the classification eval runs inside `go test` and logs its accuracy.
 
 | Package | What the tests pin down |
 |---|---|
 | `internal/ledger` | chart integrity, balanced/unbalanced journals, one-sided lines, unknown accounts, zero/negative amounts, reversal symmetry |
 | `internal/agent` | Indonesian date & money parsing; bank CSV variants (BOM, `;`, debit/credit columns, DB/CR, skipped opening balance); invoice/sales-invoice key-value and JSON; optional stated `ppn` parsing + invalid-PPN rejection; classification table + labelled eval; reconciliation (direction/amount/window/one-to-one/shared invoice token); draft construction & confidence rules (incl. 3-line PPN splits for vendor and sales invoices); LLM validation over `httptest` (auth, path, model, bad JSON, wrong account, HTTP errors) |
-| `internal/app` | seeded books reproduce the exact Oct/Nov figures; second seed refused; second agent run is a no-op; matched invoices are consumed; full ingest → run → approve → reverse flow (ledger nets to zero, reversal links, conflicts); rejection; auto-post needs both limit and confidence; 24-hour reversal expiry with a fake clock; settings validation; PPN: 3-line drafts, tax report before/after approval, matched vendor PPN, reversal nets out, Ask `tax` intent; Ask intents and grounded answers incl. empty books and audit events |
-| `internal/httpapi` | route/status behaviour end to end via `httptest`: health, overview empty/seed, JSON + multipart ingest, bad input, agent run, approve/reject/reverse + 409 conflicts, reports (incl. `/api/reports/tax` after a PPN invoice), ask, accounts, documents, source items |
+| `internal/app` | seeded books reproduce the exact Oct/Nov figures; second seed refused; second agent run is a no-op; matched invoices are consumed; full ingest → run → approve → reverse flow (ledger nets to zero, reversal links, conflicts); rejection; auto-post needs both limit and confidence; 24-hour reversal expiry with a fake clock; settings validation; PPN: 3-line drafts, tax report before/after approval, matched vendor PPN, reversal nets out, Ask `tax` intent; Ask intents and grounded answers incl. empty books and audit events; **SAK EP compliance**: statements/validations/tie-outs (EP 4 + EMKM 2), PP 23/31E tax, disclosures facts/draft/confirm/not-applicable, policy invalidation of C-02, ordered transition steps/reopen, close blockers + final lock, audit actions, profile validation/unchanged no-audit, Ask default/guard/pending/scope/actions/context, seed resetting compliance state |
+| `internal/httpapi` | route/status behaviour end to end via `httptest`: health, overview empty/seed, JSON + multipart ingest, bad input, agent run, approve/reject/reverse + 409 conflicts, reports (incl. `/api/reports/tax` after a PPN invoice), ask + guards/actions, accounts, documents, source items; **all 15 `/api/compliance/*` routes** — empty-body draft, profile/policy validation errors, 404/409 mapping, close conflict, Ask guards |
 
-## Deploying (optional)
+## Deploying (Docker Compose)
 
-- **API**: build with `make build` (or `cd backend && go build -o bin/kenshi-server ./cmd/server`) and run the binary
-  with `KENSHI_DB` pointing at a persistent volume. Set `PORT` to whatever the platform provides. On Railway/Fly/VPS
-  this is one service + one volume.
-- **Web**: deploy `frontend/` to Vercel (or any Node host) and set `KENSHI_API_URL` to the public API origin — the
-  `/api/*` rewrite proxy takes care of the rest.
-- The API has no auth and permissive CORS because it is a single-tenant demo; put authentication and real tenant
-  isolation in front of it before touching real books.
+- **One command:** `docker compose up -d --build` (or `make docker-up`). Two images, one database container and one
+  named volume:
+  - `postgres` — `postgres:18-alpine`, user/db `kenshi` (password `kenshi`, demo-only defaults), volume
+    `kenshi-pg` mounted at `/var/lib/postgresql`, `pg_isready` healthcheck, published on `127.0.0.1:5432`.
+  - `api` — multi-stage `golang:1.27-alpine` build (`CGO_ENABLED=0`, pure-Go pgx), runtime `alpine:3.22` +
+    `ca-certificates`, non-root UID 10001, read-only root + tmpfs `/tmp`, `KENSHI_DATABASE_URL` pointing at the
+    compose postgres (override with a Neon DSN), `-seed` CMD (no-op when the database already has documents),
+    `HEALTHCHECK /api/health`.
+  - `web` — multi-stage `node:24-alpine`, `npm ci`, `next build` with `NEXT_PUBLIC_USE_API=1` and
+    `KENSHI_API_URL=http://api:8080`, standalone runtime copying `.next/standalone`, `.next/static`, `public`;
+    non-root UID 1001, `HEALTHCHECK http://127.0.0.1:3000/api/health` (proxied to api), `depends_on: api healthy`.
+- **Secrets:** `frontend/.env.local` is in `.dockerignore` and never baked. Forward keys only at runtime:
+  `docker compose --env-file frontend/.env.local up -d --build` (Compose forwards `KENSHI_LLM_*`, `KENSHI_OCR_*`;
+  unset keys are empty strings and the deterministic fallback applies). The Go API accepts `KENSHI_LLM_*` env for
+  optional category suggestions.
+- **Hardening included:** Next `poweredByHeader: false` + nosniff/frame/referrer/permissions headers; Go API
+  `nosniff`, read-header/read/write/idle timeouts + `MaxHeaderBytes`; container `no-new-privileges`, log rotation
+  (`10 MB × 3`), `init` for web, graceful stop windows; healthchecks for both services. API is published only on
+  `127.0.0.1:${KENSHI_API_PORT:-8080}` while web is public `:3000`; change the web port with `KENSHI_WEB_PORT`.
+- **Code map:** `/cara-kerja` renders the curated backend→UI map from `frontend/src/lib/code-map.ts`; node tests
+  verify all 36 Go routes (and 2 optional Next routes), function symbols/files and App Router pages. Update the map
+  when adding a route; the test fails on drift.
+- **Still demo-grade:** no authentication/roles, permissive CORS on the API (single-tenant demo), no TLS
+  termination, and the demo credentials are fixed. Put auth, tenant isolation and a managed database/proxy in
+  front before touching real books.
+- **Without Docker / hosted:** build the API with `make build` and run it with `KENSHI_DATABASE_URL` pointing at a
+  managed PostgreSQL — this repo's demo instance lives on **Neon** (`ep-red-glitter-brv2mggv.c-6.ap-southeast-1.aws.neon.tech`,
+  db `kenshi`, DSN in gitignored `backend/.env.local`; migrate + seed with `go run ./cmd/seed`). A minimal split is
+  API on Railway/Fly.io/VPS and the Next.js `frontend/` on Vercel with `NEXT_PUBLIC_USE_API=1` and
+  `KENSHI_API_URL` pointing at the API (the `/api/*` rewrite proxy handles CORS).
 
 ## Not built (deliberate scope)
 
-PDF/scan OCR, PPN/PPh rate calculation and e-Faktur export (documents may state a `ppn:` amount, which is posted to
-PPN Masukan/Keluaran and recapped), payroll/BPJS and inventory modules, multi-user roles and authentication,
-bank/accounting integrations, multi-tenant data isolation, scheduled auto-reconciliation, production hardening. The
-roadmap on [keibi.id](https://www.keibi.id/) (accounting → payroll → inventory) is the natural extension; the ledger,
-approval gate, reversal, audit and VAT-account design already leave room for it.
+- **Server-side binary ingestion for the Go backend.** PDF/DOC/DOCX/XLS/XLSX/image decoding and OCR run in the
+  browser (`frontend/src/lib/document-intake.ts` + optional `/llm/ocr`), which sends extracted text to the API; the Go
+  API does not decode binary files itself. Also not built: PPN/PPh rate calculation and e-Faktur export (documents may
+  state a `ppn:` amount, which is posted to PPN Masukan/Keluaran and recapped), payroll/BPJS and inventory modules,
+  multi-user roles and authentication, bank/accounting integrations, multi-tenant data isolation, scheduled
+  auto-reconciliation, and production authentication hardening. The roadmap on [keibi.id](https://www.keibi.id/) (accounting → payroll
+  → inventory) is the natural extension; the ledger, approval gate, reversal, audit and VAT-account design already
+  leave room for it.
 
 ---
 

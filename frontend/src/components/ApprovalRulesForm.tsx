@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Icon } from "./icons";
-import { Button } from "./ui";
+import { Button, Input, Slider, cx } from "./ui";
 import { useToast } from "./toast";
 import { sendJSON, type Company } from "@/lib/api";
 import { notifyDataChanged } from "@/lib/hooks";
@@ -19,9 +19,12 @@ const PRESETS = [
 export default function ApprovalRulesForm({
   company,
   onSaved,
+  fillHeight = false,
 }: {
   company: Company;
   onSaved?: (company: Company) => void;
+  /** Settings card: stretch to the card height and pin the save row to the bottom. */
+  fillHeight?: boolean;
 }) {
   const toast = useToast();
   const [limit, setLimit] = useState(company.approval_limit);
@@ -58,7 +61,7 @@ export default function ApprovalRulesForm({
   };
 
   return (
-    <div className="space-y-5">
+    <div className={cx(fillHeight ? "flex flex-1 flex-col gap-5" : "space-y-5")}>
       <div className="grid gap-4 sm:grid-cols-2">
         {/* Limit */}
         <div>
@@ -67,14 +70,14 @@ export default function ApprovalRulesForm({
           </label>
           <div className="flex h-11 items-center rounded-lg border border-line-strong bg-card px-3 shadow-[inset_0_1px_2px_rgba(13,33,55,0.05)] focus-within:border-forest/50 focus-within:ring-2 focus-within:ring-forest/15">
             <span className="mr-2 font-mono text-[13px] text-muted">Rp</span>
-            <input
+            <Input
               id="rule-limit"
               type="number"
               min={0}
               step={50_000}
               value={limit}
               onChange={(e) => setLimit(e.target.value === "" ? 0 : Number(e.target.value))}
-              className="tnum h-full w-full bg-transparent text-[16px] font-medium text-ink focus:outline-none"
+              className="tnum h-full min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-[16px] font-medium shadow-none focus-visible:border-transparent focus-visible:ring-0"
             />
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -100,15 +103,15 @@ export default function ApprovalRulesForm({
             <span className="tnum font-mono text-[14px] font-semibold text-forest">{conf}%</span>
           </div>
           <div className="flex h-11 items-center rounded-lg border border-line-strong bg-card px-4 shadow-[inset_0_1px_2px_rgba(13,33,55,0.05)]">
-            <input
+            <Slider
               id="rule-conf"
-              type="range"
+              value={[conf]}
+              onValueChange={(v) => setConf(v[0] ?? conf)}
               min={50}
               max={100}
               step={1}
-              value={conf}
-              onChange={(e) => setConf(Number(e.target.value))}
-              className="w-full cursor-pointer"
+              aria-label="Ambang keyakinan"
+              className="w-full"
             />
           </div>
           <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-muted">
@@ -151,7 +154,7 @@ export default function ApprovalRulesForm({
         <p className="text-[12px] text-rust-ink">Batas harus ≥ 0 dan ambang antara 50–100%.</p>
       ) : null}
 
-      <div className="flex items-center justify-end gap-3">
+      <div className={cx("flex flex-wrap items-center justify-end gap-3", fillHeight && "mt-auto")}>
         <span className="mr-auto text-[11.5px] text-muted">
           {dirty ? "Ada perubahan yang belum disimpan." : "Tersimpan di pengaturan ruang kerja."}
         </span>

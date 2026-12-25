@@ -16,7 +16,7 @@ backend/bin/
 *.exe
 *.test
 
-# SQLite (demo database — recreate with `make seed`)
+# Local databases / SQLite leftovers
 *.db
 *.db-shm
 *.db-wal
@@ -26,6 +26,7 @@ node_modules/
 
 # Tooling
 .commandcode/
+.firebase/
 PROGRESS.md
 docs/APPLICATION.md
 docs/application/

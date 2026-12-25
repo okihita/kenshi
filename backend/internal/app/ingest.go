@@ -110,13 +110,13 @@ func (a *App) IngestDocument(ctx context.Context, filename, content string) (Ing
 	}
 	defer rollback(tx)
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO documents (id, kind, filename, content, uploaded_at, item_count) VALUES (?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO documents (id, kind, filename, content, uploaded_at, item_count) VALUES ($1, $2, $3, $4, $5, $6)`,
 		doc.ID, doc.Kind, doc.Filename, content, doc.UploadedAt, doc.ItemCount); err != nil {
 		return IngestResult{}, fmt.Errorf("simpan dokumen: %w", err)
 	}
 	for _, p := range parsed {
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO source_items (document_id, kind, date, description, counterparty, reference, amount, tax_amount, direction, raw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO source_items (document_id, kind, date, description, counterparty, reference, amount, tax_amount, direction, raw) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 			doc.ID, p.Kind, p.Date, p.Description, p.Counterparty, p.Reference, p.Amount, p.TaxAmount, p.Direction, p.Raw); err != nil {
 			return IngestResult{}, fmt.Errorf("simpan baris dokumen: %w", err)
 		}
@@ -130,7 +130,7 @@ func (a *App) IngestDocument(ctx context.Context, filename, content string) (Ing
 	if err := tx.Commit(); err != nil {
 		return IngestResult{}, err
 	}
-	items, err := queryItems(ctx, a.db, `WHERE si.document_id = ? ORDER BY si.id`, doc.ID)
+	items, err := queryItems(ctx, a.db, `WHERE si.document_id = $1 ORDER BY si.id`, doc.ID)
 	if err != nil {
 		return IngestResult{}, err
 	}
@@ -160,7 +160,7 @@ func (a *App) ListSourceItems(ctx context.Context, limit int) ([]SourceItem, err
 	if limit <= 0 || limit > 1000 {
 		limit = 200
 	}
-	return queryItems(ctx, a.db, `ORDER BY si.id DESC LIMIT ?`, limit)
+	return queryItems(ctx, a.db, `ORDER BY si.id DESC LIMIT $1`, limit)
 }
 
 func shouldAutoPost(c Company, d agent.Draft) bool {

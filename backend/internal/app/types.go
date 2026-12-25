@@ -156,12 +156,30 @@ type AnswerSource struct {
 	Amount    int64  `json:"amount"`
 }
 
+// AskAction is a deep-link action attached to an answer.
+type AskAction struct {
+	Label string `json:"label"`
+	Href  string `json:"href"`
+}
+
+// AskContext is the optional, whitelisted screen context sent with a question.
+type AskContext struct {
+	Route      string `json:"route,omitempty"`
+	RouteLabel string `json:"route_label,omitempty"`
+	Tab        string `json:"tab,omitempty"`
+	Month      string `json:"month,omitempty"`
+	JournalID  string `json:"journal_id,omitempty"`
+	DraftID    string `json:"draft_id,omitempty"`
+}
+
 // AskResult is the agent's grounded answer to a business question.
 type AskResult struct {
-	Question string         `json:"question"`
-	Intent   string         `json:"intent"`
-	Answer   string         `json:"answer"`
-	Sources  []AnswerSource `json:"sources"`
+	Question   string         `json:"question"`
+	Intent     string         `json:"intent"`
+	Answer     string         `json:"answer"`
+	Sources    []AnswerSource `json:"sources"`
+	ScopeLabel string         `json:"scope_label"`
+	Actions    []AskAction    `json:"actions"`
 }
 
 // Metrics are the headline numbers on the overview page.

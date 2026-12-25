@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
 import {
@@ -18,6 +18,7 @@ import {
   SectionTitle,
   Segmented,
   Skeleton,
+  Textarea,
   buttonStyles,
   cx,
 } from "@/components/ui";
@@ -28,9 +29,17 @@ import { JournalDrawer, JournalLines, JournalSources } from "@/components/Journa
 import { notifyDataChanged, useApi } from "@/lib/hooks";
 import { formatDate, formatDateTime, formatIDR, timeLeft } from "@/lib/format";
 import { sendJSON } from "@/lib/api";
+import { reviewTabFromParam, reviewTabHref, type ReviewTab } from "@/lib/review-view";
 import type { Company, Journal } from "@/lib/api";
 
-type Tab = "drafts" | "posted" | "reversed" | "rejected";
+type Tab = ReviewTab;
+
+function adjacentDraftCard(id: string): HTMLElement | null {
+  const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-draft-id]"));
+  const index = cards.findIndex((card) => card.dataset.draftId === id);
+  if (index < 0) return null;
+  return cards[index + 1] ?? cards[index - 1] ?? null;
+}
 
 const REJECT_CHIPS = [
   "Bukan transaksi bisnis",
@@ -55,6 +64,23 @@ export default function ReviewPage() {
   const [reversing, setReversing] = useState(false);
   const [postedLimit, setPostedLimit] = useState(8);
 
+  // Deep links: /review?tab=drafts|posted|reversed|rejected keeps the queue tab
+  // across refresh/back and makes shared links land on the right table.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const fromUrl = reviewTabFromParam(new URLSearchParams(window.location.search).get("tab"));
+      if (fromUrl) setTab(fromUrl);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const changeTab = (next: Tab) => {
+    setTab(next);
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", reviewTabHref(next));
+    }
+  };
+
   const journals = journalsApi.data?.journals ?? [];
   const company = companyApi.data;
 
@@ -71,7 +97,7 @@ export default function ReviewPage() {
     setRejectReason("");
   };
 
-  const approve = async (j: Journal) => {
+  const approve = async (j: Journal, viaKeyboard = false) => {
     setBusyId(j.id);
     try {
       const res = await sendJSON<Journal>(`/api/journals/${j.id}/approve`, "POST");
@@ -80,7 +106,19 @@ export default function ReviewPage() {
         title: "Jurnal diposting ke buku besar",
         description: `${res.id} · ${res.description} · ${formatIDR(res.amount)}`,
       });
+      // Keyboard reviewers stay on the queue: after the card disappears, focus
+      // moves to the next waiting draft (or the clean-queue action).
+      const nextFocus = viaKeyboard ? adjacentDraftCard(j.id) : null;
       notifyDataChanged();
+      if (viaKeyboard) {
+        if (nextFocus) {
+          nextFocus.focus();
+        } else {
+          window.setTimeout(() => {
+            document.querySelector<HTMLElement>("[data-review-empty] a, [data-review-empty] button")?.focus();
+          }, 350);
+        }
+      }
     } catch (e) {
       toast.push({ tone: "error", title: "Gagal menyetujui draf", description: e instanceof Error ? e.message : "Terjadi kesalahan." });
     } finally {
@@ -173,7 +211,7 @@ export default function ReviewPage() {
       <div>
         <Segmented<Tab>
           value={tab}
-          onChange={setTab}
+          onChange={changeTab}
           options={[
             { value: "drafts", label: "Menunggu", count: drafts.length },
             { value: "posted", label: "Diposting", count: posted.length },
@@ -207,17 +245,25 @@ export default function ReviewPage() {
           {/* ---------------------------------------------------- Drafts */}
           {tab === "drafts" ? (
             drafts.length === 0 ? (
-              <EmptyState
-                icon="check-circle"
-                title="Antrean bersih — tidak ada yang menunggu."
-                description="Semua draf sudah Anda putuskan. Masukkan dokumen baru ke AI Box untuk memulai putaran berikutnya."
-                action={
-                  <Link href="/box" className={buttonStyles("primary", "md")}>
-                    <Icon name="plus" className="h-4 w-4" />
-                    Masukkan dokumen
-                  </Link>
-                }
-              />
+              <div data-review-empty>
+                <EmptyState
+                  icon="check-circle"
+                  title="Antrean bersih — tidak ada yang menunggu."
+                  description="Semua draf sudah Anda putuskan. Masukkan dokumen baru ke AI Box untuk memulai putaran berikutnya, atau periksa hasilnya di buku besar."
+                  action={
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <Link href="/box" className={buttonStyles("primary", "md")}>
+                        <Icon name="plus" className="h-4 w-4" />
+                        Masukkan dokumen
+                      </Link>
+                      <Link href="/ledger" className={buttonStyles("secondary", "md")}>
+                        <Icon name="book" className="h-4 w-4" />
+                        Buka Buku besar
+                      </Link>
+                    </div>
+                  }
+                />
+              </div>
             ) : (
               <>
                 <h2 className="sr-only">Draf menunggu persetujuan</h2>
@@ -228,7 +274,7 @@ export default function ReviewPage() {
                     company={company}
                     approving={busyId === j.id}
                     disabled={busyId !== null}
-                    onApprove={() => approve(j)}
+                    onApprove={(viaKeyboard) => approve(j, viaKeyboard)}
                     onReject={() => openReject(j)}
                   />
                 ))}
@@ -368,13 +414,13 @@ export default function ReviewPage() {
         <label htmlFor="reject-reason" className="mb-1.5 mt-4 block text-[11.5px] font-medium text-muted">
           Alasan (opsional)
         </label>
-        <textarea
+        <Textarea
           id="reject-reason"
           value={rejectReason}
           onChange={(e) => setRejectReason(e.target.value)}
           rows={3}
           placeholder="Tulis alasan singkat…"
-          className="w-full resize-none rounded-lg border border-line-strong bg-card px-3 py-2.5 text-[13px] leading-relaxed text-ink shadow-[inset_0_1px_2px_rgba(13,33,55,0.05)] placeholder:text-muted/60 focus:border-forest/50 focus:outline-none focus:ring-2 focus:ring-forest/15"
+          className="resize-none text-[13px]"
         />
       </Modal>
 
@@ -458,7 +504,7 @@ function DraftCard({
   company: Company | null;
   approving: boolean;
   disabled: boolean;
-  onApprove: () => void;
+  onApprove: (viaKeyboard?: boolean) => void;
   onReject: () => void;
 }) {
   const amountOk = company ? journal.amount <= company.approval_limit : true;
@@ -472,8 +518,28 @@ function DraftCard({
           ? "Keyakinan di bawah ambang otomatis — agen tidak mau menebak."
           : "Draf ini sengaja menunggu keputusan Anda.";
 
+  const onCardKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || disabled || approving) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("input, textarea, select, [contenteditable='true'], a[href]")) return;
+    const key = e.key.toLowerCase();
+    if (key === "a") {
+      e.preventDefault();
+      onApprove(true);
+    } else if (key === "r") {
+      e.preventDefault();
+      onReject();
+    }
+  };
+
   return (
-    <article className="overflow-hidden rounded-2xl border border-line bg-card shadow-[0_1px_2px_rgba(13,33,55,0.04)]">
+    <article
+      data-draft-id={journal.id}
+      tabIndex={0}
+      aria-keyshortcuts="A R"
+      onKeyDown={onCardKeyDown}
+      className="overflow-hidden rounded-2xl border border-line bg-card shadow-[0_1px_2px_rgba(13,33,55,0.04)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35 focus-visible:ring-offset-2"
+    >
       <div className="grid lg:grid-cols-[minmax(0,1fr)_268px]">
         {/* Main */}
         <div className="min-w-0 p-5 sm:p-6">
@@ -575,14 +641,36 @@ function DraftCard({
           <p className="mt-3 text-[11.5px] leading-relaxed text-muted">{why}</p>
 
           <div className="mt-auto space-y-2 pt-5">
-            <Button onClick={onApprove} loading={approving} disabled={disabled} icon="check" size="lg" className="w-full">
+            <Button
+              onClick={() => onApprove(false)}
+              loading={approving}
+              disabled={disabled}
+              icon="check"
+              size="lg"
+              className="w-full"
+              aria-keyshortcuts="A"
+            >
               Setujui &amp; posting
             </Button>
-            <Button variant="secondary" onClick={onReject} disabled={disabled} icon="x" className="w-full">
+            <Button
+              variant="secondary"
+              onClick={onReject}
+              disabled={disabled}
+              icon="x"
+              className="w-full"
+              aria-keyshortcuts="R"
+            >
               Tolak
             </Button>
             <p className="pt-1 text-center text-[10.5px] leading-relaxed text-muted">
               Setelah diposting, masih bisa dibatalkan lewat jurnal balik selama 24 jam.
+              <span className="mt-0.5 hidden md:block">
+                Pintasan: fokus kartu ·{" "}
+                <kbd className="rounded border border-line bg-card px-1 py-px font-mono text-[9.5px] text-ink-soft">A</kbd>{" "}
+                setujui ·{" "}
+                <kbd className="rounded border border-line bg-card px-1 py-px font-mono text-[9.5px] text-ink-soft">R</kbd>{" "}
+                tolak
+              </span>
             </p>
           </div>
         </aside>

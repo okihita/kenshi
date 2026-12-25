@@ -1,8 +1,23 @@
 "use client";
 
-import { useEffect, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
+import { type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
+import { cn } from "cn";
 import { Icon, type IconName } from "./icons";
 import { toneBadge, toneDot, type Tone } from "@/lib/labels";
+import { Badge as ShadcnBadge } from "./shadcn/badge";
+import { Button as ShadcnButton } from "./shadcn/button";
+import { Card as ShadcnCard } from "./shadcn/card";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "./shadcn/dialog";
+import { Separator } from "./shadcn/separator";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "./shadcn/sheet";
+import { Skeleton as ShadcnSkeleton } from "./shadcn/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "./shadcn/tabs";
 
 export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(" ");
@@ -62,8 +77,10 @@ export function Button({
   loading?: boolean;
 }) {
   return (
-    <button
+    <ShadcnButton
       type="button"
+      variant="plain"
+      size="sm"
       disabled={disabled ?? loading}
       className={buttonStyles(variant, size, className)}
       {...rest}
@@ -75,7 +92,7 @@ export function Button({
       ) : null}
       {children}
       {iconRight && !loading ? <Icon name={iconRight} className={size === "sm" ? "h-3.5 w-3.5" : "h-4 w-4"} /> : null}
-    </button>
+    </ShadcnButton>
   );
 }
 
@@ -83,12 +100,9 @@ export function Button({
 
 export function Card({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <div
-      className={cx("rounded-2xl border border-line bg-card shadow-[0_1px_2px_rgba(13,33,55,0.04)]", className)}
-      {...rest}
-    >
+    <ShadcnCard className={className} {...rest}>
       {children}
-    </div>
+    </ShadcnCard>
   );
 }
 
@@ -144,9 +158,10 @@ export function Badge({
   children: ReactNode;
 }) {
   return (
-    <span
-      className={cx(
-        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-[5px] border px-1.5 py-0.5 text-[11px] font-medium leading-4",
+    <ShadcnBadge
+      variant="outline"
+      className={cn(
+        "h-auto gap-1.5 rounded-[5px] border px-1.5 py-0.5 text-[11px] font-medium leading-4",
         toneBadge[tone],
         className,
       )}
@@ -154,7 +169,7 @@ export function Badge({
       {dot ? <span className={cx("h-1.5 w-1.5 rounded-full", toneDot[tone])} /> : null}
       {icon ? <Icon name={icon} className="h-3 w-3" strokeWidth={1.9} /> : null}
       {children}
-    </span>
+    </ShadcnBadge>
   );
 }
 
@@ -254,6 +269,7 @@ export function PageHeader({
   title,
   description,
   actions,
+  meta,
   children,
 }: {
   /** @deprecated eyebrow labels are no longer rendered; pass context in `description` instead. */
@@ -261,6 +277,7 @@ export function PageHeader({
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
+  meta?: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -274,7 +291,16 @@ export function PageHeader({
         ) : null}
         {children}
       </div>
-      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+      {meta || actions ? (
+        <div className="flex shrink-0 flex-col gap-3 lg:items-end">
+          {meta ? (
+            <div className="self-end text-right text-[11.5px] leading-snug text-muted sm:text-[12px] lg:self-auto">
+              {meta}
+            </div>
+          ) : null}
+          {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+        </div>
+      ) : null}
     </header>
   );
 }
@@ -282,7 +308,7 @@ export function PageHeader({
 // ------------------------------------------------------------ Loading/Empty
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cx("skeleton rounded-lg", className)} />;
+  return <ShadcnSkeleton className={className} />;
 }
 
 export function LoadingBlock({ label }: { label?: string }) {
@@ -360,40 +386,42 @@ export function Segmented<T extends string>({
   className?: string;
 }) {
   return (
-    <div
-      className={cx("flex max-w-full flex-wrap items-end gap-x-5 border-b border-line", className)}
-      role="tablist"
-    >
-      {options.map((o) => {
-        const active = o.value === value;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => onChange(o.value)}
-            className={cx(
-              "-mb-px inline-flex shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-0.5 pb-2 text-[13px] font-medium transition-colors",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35 focus-visible:ring-offset-2 focus-visible:ring-offset-paper",
-              active ? "border-forest text-ink" : "border-transparent text-muted hover:border-line-strong hover:text-ink",
-            )}
-          >
-            {o.label}
-            {typeof o.count === "number" ? (
-              <span
-                className={cx(
-                  "tnum rounded-[4px] px-1.5 py-px font-mono text-[10.5px] leading-4",
-                  active ? "bg-forest text-white" : "bg-paper-deep text-ink-soft",
-                )}
-              >
-                {o.count}
-              </span>
-            ) : null}
-          </button>
-        );
-      })}
-    </div>
+    <Tabs value={value} onValueChange={(next) => onChange(next as T)}>
+      <TabsList
+        variant="line"
+        className={cn(
+          "flex max-w-full flex-wrap items-end justify-start gap-x-5 rounded-none border-b border-line bg-transparent p-0 group-data-horizontal/tabs:h-auto",
+          className,
+        )}
+      >
+        {options.map((o) => {
+          const active = o.value === value;
+          return (
+            <TabsTrigger
+              key={o.value}
+              value={o.value}
+              className={cx(
+                "-mb-px inline-flex h-auto flex-none shrink-0 cursor-pointer items-center gap-1.5 rounded-none border-0 border-b-2 bg-transparent px-0.5 pb-2 pt-0 text-[13px] font-medium shadow-none transition-colors after:hidden",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35 focus-visible:ring-offset-2 focus-visible:ring-offset-paper",
+                active ? "border-forest text-ink" : "border-transparent text-muted hover:border-line-strong hover:text-ink",
+              )}
+            >
+              {o.label}
+              {typeof o.count === "number" ? (
+                <span
+                  className={cx(
+                    "tnum rounded-[4px] px-1.5 py-px font-mono text-[10.5px] leading-4",
+                    active ? "bg-forest text-white" : "bg-paper-deep text-ink-soft",
+                  )}
+                >
+                  {o.count}
+                </span>
+              ) : null}
+            </TabsTrigger>
+          );
+        })}
+      </TabsList>
+    </Tabs>
   );
 }
 
@@ -416,45 +444,42 @@ export function Modal({
   footer?: ReactNode;
   width?: string;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true">
-      <button
-        type="button"
-        aria-label="Tutup"
-        tabIndex={-1}
-        onClick={onClose}
-        className="absolute inset-0 cursor-default animate-fade-in bg-ink/45"
-      />
-      <div
-        className={cx(
-          "relative max-h-[92vh] w-full animate-fade-in overflow-hidden rounded-xl border border-line-strong bg-card shadow-[0_18px_50px_-20px_rgba(8,28,47,0.45)]",
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <DialogContent
+        showCloseButton={false}
+        className={cn(
+          "flex max-h-[92vh] w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden rounded-xl border border-line-strong bg-card p-0 text-ink shadow-[0_18px_50px_-20px_rgba(8,28,47,0.45)]",
           width,
         )}
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div className="min-w-0">
-            <h2 className="text-[17px] font-semibold leading-snug tracking-[-0.01em] text-ink">{title}</h2>
-            {subtitle ? <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{subtitle}</p> : null}
+            <DialogTitle className="text-[17px] font-semibold leading-snug tracking-[-0.01em] text-ink">
+              {title}
+            </DialogTitle>
+            {subtitle ? (
+              <DialogDescription className="mt-1 text-[12.5px] leading-relaxed text-muted">
+                {subtitle}
+              </DialogDescription>
+            ) : (
+              <DialogDescription className="sr-only">Dialog</DialogDescription>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup"
-            className="cursor-pointer rounded-md border border-line bg-card p-1.5 text-ink-soft transition hover:bg-paper active:translate-y-px"
-          >
-            <Icon name="x" className="h-4 w-4" />
-          </button>
+          <DialogClose asChild>
+            <button
+              type="button"
+              aria-label="Tutup"
+              className="cursor-pointer rounded-md border border-line bg-card p-1.5 text-ink-soft transition hover:bg-paper active:translate-y-px"
+            >
+              <Icon name="x" className="h-4 w-4" />
+            </button>
+          </DialogClose>
         </div>
         <div className="max-h-[68vh] overflow-y-auto px-5 py-5">{children}</div>
         {footer ? (
@@ -462,8 +487,8 @@ export function Modal({
             {footer}
           </div>
         ) : null}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -474,6 +499,7 @@ export function Drawer({
   subtitle,
   children,
   footer,
+  widthClassName,
 }: {
   open: boolean;
   onClose: () => void;
@@ -481,41 +507,42 @@ export function Drawer({
   subtitle?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  /** Override the default max width (e.g. the full Baris terbaca table). */
+  widthClassName?: string;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-[55]" role="dialog" aria-modal="true">
-      <button
-        type="button"
-        aria-label="Tutup"
-        tabIndex={-1}
-        onClick={onClose}
-        className="absolute inset-0 cursor-default animate-fade-in bg-ink/40"
-      />
-      <aside className="absolute right-0 top-0 flex h-full w-full animate-fade-in flex-col border-l border-line-strong bg-card shadow-[-12px_0_36px_-18px_rgba(8,28,47,0.35)] sm:w-[540px]">
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        className={cx(
+          "w-full gap-0 border-l border-line-strong bg-card p-0 text-ink",
+          widthClassName ?? "sm:max-w-[540px]",
+        )}
+      >
         <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
           <div className="min-w-0">
-            <Kicker>{subtitle ?? "Rincian jurnal"}</Kicker>
-            <h2 className="mt-1.5 text-[19px] font-semibold leading-snug tracking-[-0.01em] text-ink">{title}</h2>
+            <SheetDescription className="font-mono text-[10.5px] font-medium tracking-[0.02em] text-muted">
+              {subtitle ?? "Rincian jurnal"}
+            </SheetDescription>
+            <SheetTitle className="mt-1.5 text-[19px] font-semibold leading-snug tracking-[-0.01em] text-ink">
+              {title}
+            </SheetTitle>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup"
-            className="cursor-pointer rounded-md border border-line bg-card p-1.5 text-ink-soft transition hover:bg-paper active:translate-y-px"
-          >
-            <Icon name="x" className="h-4 w-4" />
-          </button>
+          <SheetClose asChild>
+            <button
+              type="button"
+              aria-label="Tutup"
+              className="cursor-pointer rounded-md border border-line bg-card p-1.5 text-ink-soft transition hover:bg-paper active:translate-y-px"
+            >
+              <Icon name="x" className="h-4 w-4" />
+            </button>
+          </SheetClose>
         </header>
         <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
         {footer ? (
@@ -523,13 +550,32 @@ export function Drawer({
             {footer}
           </div>
         ) : null}
-      </aside>
-    </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 
 // ---------------------------------------------------------------- Text bits
 
 export function Divider({ className }: { className?: string }) {
-  return <hr className={cx("border-0 border-t border-line", className)} />;
+  return <Separator className={cx("bg-line", className)} />;
 }
+
+// shadcn/ui primitives re-exported for direct use in pages and components.
+// Button, Card, Badge and Skeleton above wrap these same files with Kenshi's
+// visual variants; Input/Textarea/Select/Label are used as-is.
+export { Input } from "./shadcn/input";
+export { Label } from "./shadcn/label";
+export {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "./shadcn/select";
+export { Textarea } from "./shadcn/textarea";
+export { RadioGroup, RadioGroupItem } from "./shadcn/radio-group";
+export { Slider } from "./shadcn/slider";

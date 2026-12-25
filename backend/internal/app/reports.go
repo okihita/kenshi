@@ -12,7 +12,7 @@ func round4(v float64) float64 { return math.Round(v*10000) / 10000 }
 
 // ledgerBalances sums posted ledger lines per account: debit - credit.
 func (a *App) ledgerBalances(ctx context.Context, q execer) (map[string]int64, error) {
-	rows, err := q.QueryContext(ctx, `SELECT account_code, COALESCE(SUM(debit), 0) - COALESCE(SUM(credit), 0) FROM ledger_lines GROUP BY account_code`)
+	rows, err := q.QueryContext(ctx, `SELECT account_code, (COALESCE(SUM(debit), 0) - COALESCE(SUM(credit), 0))::bigint FROM ledger_lines GROUP BY account_code`)
 	if err != nil {
 		return nil, err
 	}
@@ -32,9 +32,9 @@ func (a *App) ledgerBalances(ctx context.Context, q execer) (map[string]int64, e
 func (a *App) monthlyPL(ctx context.Context, q execer) ([]MonthPL, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT substr(j.date, 1, 7) AS month,
-			COALESCE(SUM(CASE WHEN a.type = ? THEN ll.credit - ll.debit ELSE 0 END), 0) AS revenue,
-			COALESCE(SUM(CASE WHEN a.type = ? AND a.code LIKE '5-%' THEN ll.debit - ll.credit ELSE 0 END), 0) AS cogs,
-			COALESCE(SUM(CASE WHEN a.type = ? AND a.code NOT LIKE '5-%' THEN ll.debit - ll.credit ELSE 0 END), 0) AS opex
+			COALESCE(SUM(CASE WHEN a.type = $1 THEN ll.credit - ll.debit ELSE 0 END), 0)::bigint AS revenue,
+			COALESCE(SUM(CASE WHEN a.type = $2 AND a.code LIKE '5-%' THEN ll.debit - ll.credit ELSE 0 END), 0)::bigint AS cogs,
+			COALESCE(SUM(CASE WHEN a.type = $3 AND a.code NOT LIKE '5-%' THEN ll.debit - ll.credit ELSE 0 END), 0)::bigint AS opex
 		FROM ledger_lines ll
 		JOIN accounts a ON a.code = ll.account_code
 		JOIN journals j ON j.id = ll.journal_id
@@ -74,7 +74,7 @@ func (a *App) MonthlyPL(ctx context.Context) ([]MonthPL, error) {
 // ledger. Total debits must equal total credits.
 func (a *App) TrialBalance(ctx context.Context) (TrialBalance, error) {
 	rows, err := a.db.QueryContext(ctx, `
-		SELECT a.code, a.name, a.type, COALESCE(SUM(ll.debit), 0), COALESCE(SUM(ll.credit), 0)
+		SELECT a.code, a.name, a.type, COALESCE(SUM(ll.debit), 0)::bigint, COALESCE(SUM(ll.credit), 0)::bigint
 		FROM accounts a
 		LEFT JOIN ledger_lines ll ON ll.account_code = a.code
 		GROUP BY a.code, a.name, a.type
@@ -112,7 +112,7 @@ func (a *App) Ledger(ctx context.Context, limit int) ([]LedgerRow, error) {
 		JOIN journals j ON j.id = ll.journal_id
 		LEFT JOIN accounts a ON a.code = ll.account_code
 		ORDER BY ll.id DESC
-		LIMIT ?`, limit)
+		LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +133,7 @@ func (a *App) AuditEvents(ctx context.Context, limit int) ([]AuditEvent, error) 
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
-	rows, err := a.db.QueryContext(ctx, `SELECT id, at, actor, action, entity, entity_id, summary, detail FROM audit_events ORDER BY id DESC LIMIT ?`, limit)
+	rows, err := a.db.QueryContext(ctx, `SELECT id, at, actor, action, entity, entity_id, summary, detail FROM audit_events ORDER BY id DESC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
 	}

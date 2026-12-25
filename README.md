@@ -1,363 +1,125 @@
 # Kenshi
 
-**Buku besar AI untuk bisnis kecil — a calm, AI-native back-office "production line" for small Indonesian businesses. 
+**Live demo:** [https://kenshi-ai.web.app](https://kenshi-ai.web.app) · **Architecture:** Next.js 16 (Cloud Run) → Go 1.27 API (Cloud Run) → Neon PostgreSQL 18
 
-Documents go into the AI Box; an agent classifies, reconciles and drafts balanced double-entry journals with
-sources and confidence; you approve what matters; an append-only ledger keeps the rest. This repository is a
-**working product UI, end to end, in Bahasa Indonesia** — twelve routes across the original back-office plus a
-**SAK EP compliance layer** (financial statements, disclosure drafting with human confirmation, accounting
-policies, COA mapping, period close, first-time adoption) — backed by a deterministic in-browser mock backend, so
-the whole experience runs with zero setup: no server, no database, no API keys, no LLM.
+**Buku besar AI untuk bisnis kecil** — an AI-native back-office prototype for Indonesian SMBs in Bahasa Indonesia. Documents enter the AI Box; the engine classifies, reconciles, and drafts balanced double-entry journals with sources and confidence scores; humans approve what matters; an append-only ledger stores the rest.
 
-The compliance layer is documented architecture → screen spec → flows in [docs/SAKEP.md](docs/SAKEP.md). It is
-mock-first and explicit about limits: statements are “belum diaudit”, tax reconciliation is illustrative, and AI
-drafts can never confirm themselves.
+Built as proof-of-work for the **Software Engineer (6-month contract)** role at **PT Bayang Teknologi Indonesia** (the team behind [Keibi](https://www.keibi.id/)). Independent demo — not affiliated with Keibi; all dataset figures are fictional (*CV Kopi Lereng Merbabu*).
 
-Built as proof-of-work for the **Software Engineer (6-month contract)** role at **PT Bayang Teknologi Indonesia**
-(the team behind [Keibi](https://www.keibi.id/)). It is an independent demo — not affiliated with Keibi, and every
-number in the demo dataset is fictional.
-
-![Kenshi — Ringkasan dashboard](docs/screenshots/dashboard.png)
+> **Shared public demo notice:** The live site runs against a single-tenant Neon PostgreSQL database without authentication. Changes made during review (approvals, reversals, uploads) persist for other visitors; reset back to baseline anytime via **Pengaturan → Reset data demo**.
 
 ---
 
-## Quick start
+## Screenshots
 
-Prerequisites: **Node.js 20+** and npm. Nothing else.
+| Ringkasan | AI Box |
+|---|---|
+| ![Ringkasan](docs/screenshots/ringkasan.png) | ![AI Box](docs/screenshots/ai-box.png) |
+
+| Persetujuan | Buku besar |
+|---|---|
+| ![Persetujuan](docs/screenshots/persetujuan.png) | ![Buku besar](docs/screenshots/buku-besar.png) |
+
+---
+
+## Architecture & Highlights
+
+- **Deterministic core, AI at the edge:** Ledger balance invariants (`debits == credits`), idempotency, 24-hour journal reversals, PPN splitting (`1-1400` / `2-2000`), and audit trails are enforced strictly in Go + PostgreSQL. Optional LLM phrasing (`/llm/chat`) and vision OCR (`/llm/ocr`) run server-side only (never `NEXT_PUBLIC_*`) and are protected by per-IP sliding-window rate limits.
+- **Full-stack parity (13 routes):** Every screen works both in **API mode** (`NEXT_PUBLIC_USE_API=1`, live on `kenshi-ai.web.app` with 9 seeded documents and 31 journals covering Okt–Nov 2026) and zero-setup **browser mock mode** (25 documents and 83 journals covering Jun–Nov 2026 in `localStorage`).
+- **Verification & Evals:**
+  - **69 Go test functions** across 5 packages (`go vet` + PostgreSQL 18 integration tests).
+  - **Reconciliation eval harness** (`make eval`, 25 golden Indonesian SMB cases): `25/25 (100.0%)` classification accuracy, `25/25 (100.0%)` direction-valid accounts, `25/25 (100.0%)` balanced drafts, `2/2 (100.0%)` PPN split accuracy, `2/2 (100.0%)` low-confidence fallback calibration.
+  - Detailed browser, responsive, and API smoke logs live in [docs/VERIFICATION.md](docs/VERIFICATION.md).
+
+---
+
+## Routes
+
+| Screen | Route | Purpose |
+|---|---|---|
+| **Ringkasan** | `/` | Cash hero, SAK EP compliance strip, Nov KPIs, pending approvals, 2-month P&L comparison, Panduan onboarding |
+| **AI Box** | `/box` | Multi-format intake (PDF, JPG/PNG/WebP OCR, DOC/DOCX, XLS/XLSX), sample files, preview rows, agent run |
+| **Persetujuan** | `/review` | Draft approval queue (`A` approve / `R` reject), rule checks, 24-hour reversal via journal reversal |
+| **Buku besar** | `/ledger` | Laba rugi, Neraca saldo, searchable/sortable postings + CSV export, PPN summary |
+| **Tanya** | `/ask` | Grounded read-only Q&A with `JR-…` citations and strict write-action refusals (also docked via `⌘J`) |
+| **Jejak audit** | `/audit` | Day-grouped immutable audit log with actor/search filters and raw JSON inspection |
+| **Laporan keuangan** | `/laporan` | SAK EP statements (Laba rugi, Posisi keuangan, Perubahan ekuitas, Arus kas, Rekonsiliasi fiskal) |
+| **Kepatuhan** | `/kepatuhan` | Compliance scorecard, disclosure drafting with human confirmation, policies, COA mapping |
+| **Tutup periode** | `/kepatuhan/tutup` | Period-close blocker checks and press-and-hold period lock |
+| **Transisi SAK EP** | `/transisi` | First-time adoption / SAK EMKM upgrade checklist with balanced opening equity check |
+| **Cara kerja** | `/cara-kerja` | Mermaid workflow & architecture diagrams, filterable backend→UI code map, Docker notes |
+| **Pengaturan** | `/settings` | Reporting framework, business profile, approval rules, chart of accounts, demo reset |
+| **Peta jalan** | `/roadmap` | Accounting live; Penggajian & Persediaan previews |
+
+---
+
+## Quick Start
+
+Prerequisites: **Node.js 20+** (`npm test` requires Node ≥22.18). Optional: **Go 1.27+** and **Docker Desktop**.
 
 ```bash
-cd frontend
-npm install
-npm run dev            # → http://localhost:3000
+# 1. Zero-setup mock mode (in-browser localStorage)
+cd frontend && npm install && npm run dev   # http://localhost:3000
+
+# 2. Full stack: Next.js (API mode) + Go API + PostgreSQL 18
+make docker-up                              # http://localhost:3000
 ```
 
-That is the whole setup. The app seeds a complete demo company (*CV Kopi Lereng Merbabu*, Jun–Nov 2026) into the
-browser's `localStorage` on first load. Upload a document, run the agent, approve a draft, reverse a journal, ask
-the books a question, export the ledger to CSV — it all works offline, in one tab. Reset everything from
-**Pengaturan → Reset data demo**.
-
-| Command | What it does |
+| Command | Purpose |
 |---|---|
-| `npm run dev` | Development server on `:3000` (mock data by default) |
-| `npm run build` | Production build — all routes prerender statically |
-| `npm run start` | Serve the production build (works on any static/Node host) |
-| `npm run lint` | ESLint (Next.js core-web-vitals + TypeScript + React Compiler rules) |
-| `npx tsc --noEmit` | Type-check the whole frontend |
+| `make eval` | Run the 25-case golden classification, PPN split, and double-entry eval harness |
+| `make test` | Start disposable PostgreSQL (`:55432`), run `go test ./...`, frontend node tests, and ESLint |
+| `make check` | Full gate: `go vet`, `go test ./...`, `make eval`, node tests, ESLint, and `next build` |
+| `make docker-up` / `make docker-down` | Start / stop `web` → `api` → `postgres` Compose stack |
 
-> **Optional full-stack mode.** The original Go API + SQLite backend still lives in `backend/`. The UI adapter
-> switches to the real API when the frontend is built/started with `NEXT_PUBLIC_USE_API=1`
-> (see [docs/FULLSTACK.md](docs/FULLSTACK.md) for API reference, agent internals and Go test details). The demo
-> above — and everything documented here — runs entirely on the in-browser mock backend. The new SAK EP compliance
-> endpoints (`/api/compliance/*`) are mock-only in this pass; run in mock mode (default) to use them.
+### Optional Server-Side LLM & OCR
 
----
+Without keys, the app runs deterministically with zero external calls. To enable optional phrasing (`/llm/chat`) and vision OCR (`/llm/ocr`), set server-only variables in `frontend/.env.local` (never prefix with `NEXT_PUBLIC_`):
 
-## The product
-
-Twelve routes, one loop: **Masukkan dokumen → agen menyusun → Anda memutuskan → buku besar menyimpan → laporan &
-kepatuhan → tanya & audit.**
-
-| Screen | Route | What you can actually do |
-|---|---|---|
-| **Ringkasan** | `/` | Morning headline written from the numbers (“Laba tetap naik, meski margin kotor menipis.”), cash hero with sparkline, **SAK EP compliance strip** (period readiness, pending notes, checks, `Lihat laporan` / `Tinjau kepatuhan`), revenue & margin trend cards, pending-approval callout, interactive 6-month revenue-vs-cost chart (hover for details), compact P&L for the last two closed months, pending drafts, latest activity, quick-ask chips. |
-| **AI Box** | `/box` | Drag-and-drop or pick a CSV/TXT/JSON file, or paste text. Three built-in samples (bank statement, vendor bill, sales invoice *with PPN*). Real parsing happens in the browser; rows land in “Baris terbaca”. “Jalankan agen” animates four stages, then reports journals drafted / auto-posted / pending / matched. Click any document to open a drawer with the exact rows that were read. |
-| **Persetujuan** | `/review` | Draft cards with line-by-line debit/credit, quoted source documents, “Kenapa begini?” reasoning, confidence ring, and two explicit rule checks (amount vs approval limit, confidence vs threshold). **Setujui & posting**, **Tolak** with reason chips, or edit the rule in a modal (limit presets, slider, live example preview). Tabs for Menunggu / Diposting / Dibatalkan / Ditolak. Posted rows can be **Batalkan** within 24 hours (countdown; creates a reversal journal on the same date). Any row opens a full detail drawer. |
-| **Buku besar** | `/ledger` | Four tabs: **Laba rugi** (chart, expense-composition donut from ledger lines, six-month table with totals), **Neraca saldo** (grouped by account type, balanced banner, debit/credit/saldo), **Buku besar** (searchable posting rows, journal detail drawer, **Ekspor CSV**), **PPN** (PPN Keluaran, PPN Masukan, position, source journals — empty state explains how to populate it). The running month shows a `berjalan` badge while closed months drive comparisons. |
-| **Tanya** | `/ask` | Chat UI with a greeting, quick prompts, free-form input, animated answers and an intent badge. Answers are computed from posted journals only, always cite `JR-…` journals (chips open the journal drawer), and mention pending drafts. Deep linkable: `/ask?q=Kenapa%20margin%20November%20turun%3F`. Empty-data cases answer “belum ada”, never guess. |
-| **Jejak audit** | `/audit` | Full trail by day (Hari ini / Kemarin / dates), filterable by actor (Anda / Agen / Sistem) and free-text search; each event opens a detail modal with entity, action and technical JSON. |
-| **Pengaturan** | `/settings` | Company profile, **“Kerangka & pelaporan”** (SAK EP ↔ SAK EMKM, purpose, transition date, preparer/penanggung jawab; saves via `PATCH /api/compliance/profile`), approval rules (same shared form as the review modal), the 21-account chart with PPN tags, and “Reset data demo” with confirmation. |
-| **Peta jalan** | `/roadmap` | Accounting is live; Penggajian & Persediaan are “soon” previews with a local “Saya tertarik” state — mirroring Keibi's accounting → payroll → inventory roadmap. |
-| **Laporan keuangan** | `/laporan` | SAK EP reports computed from posted journals: **Laba rugi, Posisi keuangan, Perubahan ekuitas, Arus kas, Rekonsiliasi fiskal** tabs with tie-out status. Source-count buttons open a line drawer → journal drawer. “Tanya laporan ini” opens a grounded AI drawer with citations. EMKM hides equity and cash-flow tabs. Deep-linkable with `?tab=`. |
-| **Kepatuhan** | `/kepatuhan` | **Ringkasan** scorecard + “Perlu perhatian Anda” exception rows with deep links + collapsible “Semua pemeriksaan”; **Catatan** disclosure register (AI draft → edit → human confirm, or not-applicable with reason); **Kebijakan** register (guarded updates; tax regime toggle); **Pemetaan** searchable COA→statement table. Period-closed states lock all mutations. |
-| **Tutup periode** | `/kepatuhan/tutup` | Blocker callout with links, 4 read-only status cards, and a press-and-hold **HoldButton** (“Tahan untuk tutup periode”) that locks the period, marks statements final, writes `period.closed` to audit and redirects to the locked hub. |
-| **Transisi SAK EP** | `/transisi` | First-time adoption (or upgrade from SAK EMKM) summary, 3/6 progress, opening equity reconciliation (Seimbang), and six ordered steps — complete active step, reopen completed step while the period is open; all audited. |
-
-**Global UX:** desktop sidebar with workspace card, live pending badge, agent-status card and a **“Pelaporan SAK EP”**
-group (Laporan keuangan, Kepatuhan with blocker badge, Transisi SAK EP). On mobile it becomes a sticky top bar plus
-a six-cell bottom bar — **Ringkas, AI Box, Tinjau, Laporan, Kepatuhan, Lainnya** — where `Lainnya` opens a bottom
-sheet for Buku besar, Tanya, Jejak audit, Peta jalan, Pengaturan and Transisi. The main column now fills the screen
-beside the sidebar (no 1280px cap) and remains responsive down to 390px. **⌘K / Ctrl+K command palette** jumps to
-any page (including reporting pages and `Tutup periode`) or launches a quick question. Toast notifications, modals,
-right-side drawers, skeletons, empty states, error states, a custom 404 (“Halaman ini tidak ada di buku besar.”),
-an error boundary, a brand icon, visible focus rings and `prefers-reduced-motion` support are all part of the build.
-
-### Screens
-
-> The images below show the original eight screens. The SAK EP additions (`/laporan`, `/kepatuhan`,
-> `/kepatuhan/tutup`, `/transisi`, the dashboard strip) were added after these captures and verified from code and
-> DOM-level browser checks — no new screenshots were taken.
-
-| | |
-|---|---|
-| ![AI Box](docs/screenshots/box.png) **AI Box** — intake on the left, agent on the right, documents + parsed rows below | ![Persetujuan](docs/screenshots/review.png) **Persetujuan** — sources, confidence, rule checks, approve / reject |
-| ![Buku besar](docs/screenshots/ledger.png) **Buku besar** — P&L chart, expense composition bar, monthly table, trial balance, ledger search | ![Tanya](docs/screenshots/ask.png) **Tanya** — grounded answer with clickable journal citations and a FoldSend composer |
-| ![Jejak audit](docs/screenshots/audit.png) **Jejak audit** — day-grouped log tables, filter by actor, JSON detail | ![Pengaturan](docs/screenshots/settings.png) **Pengaturan** — profile, approval rules, chart of accounts, slide-to-reset demo data |
-| ![Peta jalan](docs/screenshots/roadmap.png) **Peta jalan** — what is live, what is next | ![Mobile](docs/screenshots/dashboard-mobile.png) **Mobile** — bottom tabs, stacked cards, 390 px |
-
----
-
-## A five-minute tour
-
-1. **Ringkasan** — *CV Kopi Lereng Merbabu*, per Nov 2026: revenue Rp88.000.000 (−2,2% vs Oct), gross margin 80,8%
-   (−4,1 pts), net profit Rp46.555.000, cash & bank Rp278.870.000, 3 drafts waiting (Rp9.700.000). Hover the bars to
-   see each month's revenue, cost and net profit.
-2. **AI Box → Tempel teks → “Mutasi bank” → Masukkan ke AI Box.** Four December rows are parsed (GoFood settlement,
-   a transfer to the coffee-bean supplier, rent, an ambiguous transfer to Andi). Add **“Tagihan vendor”** too, then
-   press **Jalankan agen**. It reads 5 rows, drafts 4 journals, matches the supplier invoice to its bank line and
-   leaves everything for your approval (all amounts are above the Rp1.000.000 limit or below 90% confidence).
-3. **Persetujuan** — three seeded drafts wait from the start:
-   - `JR-0083` *Kemasan cup 12 oz dan label* — Rp1.850.000, 87,4% (vendor bill accrual: Dr Kemasan / Cr Utang Usaha);
-   - `JR-0080` *TRANSFER KE ANDI 0921* — Rp350.000, 55% (the agent openly says it is unsure);
-   - `JR-0071` *SEWA RUKO JL BRAGA NOV* — Rp7.500.000, 96% (confident, but above the limit).
-
-   Approve one → toast + ledger updates + pending badge drops. Reject another with a reason chip. Open **Aturan
-   persetujuan**, move the limit to Rp2 jt, save — the rule chip and every draft's check marks update live. Switch
-   to **Diposting**: rows posted within 24 hours show a countdown and a **Batalkan** button; confirm by **pressing
-   and holding** the red button for about a second to create a reversal journal (`JR-xxxx → JR-yyyy`). Open any row
-   for its full detail drawer.
-4. **Buku besar** — the monthly P&L (Jun–Nov) sums to revenue Rp490.000.000 and net profit Rp233.870.000; the
-   stacked composition bar + list breaks Nov's Rp41.445.000 of expense into HPP Bahan Baku, Gaji, Listrik & Internet,
-   etc. Try **Neraca saldo** (Seimbang, debit = credit), **Buku besar** (search “gaji”, open a row, export CSV), and
-   **PPN**.
-   Now go back to AI Box, ingest the **“Faktur + PPN”** sample (Rp27.500.000 incl. Rp3.025.000 PPN), run the agent
-   and approve the resulting 3-line draft (Dr Piutang Rp27,5 jt / Cr Penjualan Rp24,475 jt / Cr PPN Keluaran
-   Rp3,025 jt). The **PPN** tab now shows Keluaran Rp3.025.000 → kurang bayar, with its source journal. December
-   appears in the P&L table marked **berjalan**, while comparisons stay on the last closed month (Nov).
-5. **Tanya** — ask *“Kenapa margin November turun?”* → “Margin kotor Nov 2026 turun dari 84,9% (Okt 2026) menjadi
-   80,8% (Nov 2026). Penyebab utama: HPP Bahan Baku naik Rp3.340.000 (+24,6%) menjadi Rp16.900.000; Pemasaran naik
-   Rp200.000 (+16,7%) menjadi Rp1.400.000. Penjualan turun Rp2.000.000 (2,2%) menjadi Rp88.000.000. …” with
-   citations `JR-0070` and `JR-0072` that open the journal drawer.
-6. **Jejak audit** — filter by **Agen**, search “JR-0082”, open an event: every document, agent run, draft, approve,
-   reject, reverse, settings change and question is recorded by actor, entity, action and timestamp.
-7. **⌘K** — type “ke mana” and hit Enter: you land on `/ask` with *“Ke mana uang pergi bulan ini?”* already answered.
-8. **SAK EP** — from Ringkasan click **Lihat laporan**; switch statement tabs, click a source count (e.g. *Kas dan
-   setara kas*) → pick `JR-…` to open the journal drawer; open **Tanya laporan ini** and ask “Kenapa laba November
-   turun?” for a grounded answer with citations. Then **Tinjau kepatuhan** → **Catatan**: both pending notes start
-   empty; **Minta draf AI** → review the labelled draft (model + prompt + fact count) → **Konfirmasi catatan**
-   for *Kebijakan akuntansi* and *Pihak berelasi*. Blockers drop 2 → 0; **Tutup periode** shows “Semua siap” and a
-   press-and-hold button → period closes, statements become **Final**. Try **Kebijakan → Kebijakan persediaan →
-   FIFO → Terapkan** (C-02 reopens) and **Pemetaan** search; switch **Pengaturan → Kerangka & pelaporan → SAK EMKM**
-   to see equity/cash-flow tabs disappear; visit **Transisi SAK EP** to complete/reopen a step. Use **Pengaturan →
-   Reset data demo** to get back to baseline.
-
----
-
-## Design
-
-A **reliable banking back office** for small businesses: cool bank-paper canvas, white ledger cards, navy structure
-(`forest` token) and one brass accent (`lime` token). No neon "AI dashboard", no serif hero, no glowing gradients,
-no pill-shaped controls or emoji.
-
-- **Typography** — `Geist` (UI, display, figures) and `Geist Mono` (IDs, labels, column headers, dense numerals).
-  Display is semibold sans with tight tracking — there is no separate serif face. Tabular numerals via `.tnum` on
-  every money value.
-- **Palette** — paper `#f1f3f2`, card `#ffffff`, ink `#0d2137`, muted `#56677a`, navy `#0f2c46` / deep `#081c2f`,
-  brass `#c9a44c`, plus soft semantic tones (mint, amber, rust, clay, sky, violet) for statuses and audit actions.
-  Shadows are cool `rgba(13,33,55,0.04–0.05)`; radii stay at 8–10px.
-- **Tactile layer (React Bits)** — vendored under `src/components/reactbits/` and tuned to the ledger palette:
-  `CountUp` (via `CountStat`) animates small non-financial counters on the AI Box stat and result tiles, while
-  rupiah figures in Ringkasan render the exact `formatIDR` string immediately — money never shows a wrong
-  intermediate amount; `RubberSegment` switches the AI Box intake
-  mode; `StatusMark` drives the four agent steps; `HoldButton` is the press-and-hold confirmation for a 24-hour
-  journal reversal **and for locking the accounting period**; `SlideCommit` is the slide-to-confirm control for
-  resetting demo data; `FoldSend` is the paper-plane composer button in Tanya buku **and “Tanya laporan ini”**.
-  Buttons share a 1px press travel and pressed-in shadow; inputs use an inset shadow.
-- **SAK EP extensions** — `ComplianceProfileForm` (framework radio cards + profile fields), `ReportAssistantDrawer`
-  (grounded report Q&A with citation buttons and FoldSend), `compliance/PolicyRegister` (collapsible policies with
-  native radios), `compliance/DisclosureRegister` (AI draft block, editable textarea, confirm / not-applicable
-  flows), `compliance/MappingTable` (search + table) — all built from the existing `ui.tsx` primitives, so the
-  compliance layer looks and feels like the same bank back-office rather than a separate product.
-- **Components** — one small primitive library (`src/components/ui.tsx`): Button (6 variants × 3 sizes), Card,
-  Badge, ConfidenceTag, ConfidenceRing, IconTile, PageHeader (plain title + factual description), Segmented,
-  Modal, Drawer, Skeleton, EmptyState, ErrorBox, Kicker, SectionTitle — plus a 38-icon inline SVG set and a
-  context-based toast system. Layouts lean on tables and log grids (ledger, audit trail, statements, mapping)
-  instead of decorative cards.
-- **Charts** — hand-built with **no chart dependency and no DOM measuring**: sparks are SVG paths, the monthly
-  bar chart is pure flex CSS with percentage heights (renders on first paint, SSR, headless and after resize).
-  Expense composition is a stacked horizontal bar with a right-aligned amount/percent list. Hover tooltips and
-  dimming run on a single `active` state.
-- **Motion** — quiet: short fades, pressed states, CSS word-by-word reveal for new answers (complete text present
-  immediately for readers and tests), skeletons for loading, reduced-motion overrides. No page-load stagger shows.
-- **Indonesian product voice** — short, factual, specific: "Tidak ada jurnal yang masuk buku besar tanpa
-  persetujuan.", "Draf di sini belum memenuhi aturan otomatis — keputusannya ada di tombol di samping.", "Bila data
-  belum ada, jawabannya memang 'belum ada'." Error copy explains what happened and how to fix it.
-
-More notes on tokens, layout and interaction patterns: [docs/DESIGN.md](docs/DESIGN.md).
-
----
-
-## How the mock backend works
-
-The UI isn’t faked with static screens — it is a real client of a small, deterministic backend that happens to live
-in the browser. It mirrors the Go API’s routes and payload shapes, so switching to the real API is one env var.
-
-```
-src/lib/api.ts              typed client + adapter: mockGet/mockSend (default) or fetch('/api/*') with NEXT_PUBLIC_USE_API=1
-src/lib/mock/engine.ts      in-browser backend: state in memory + localStorage, API router, simulated latency,
-                            approve / reject / reverse / settings / ask, derived reports (P&L, trial balance, ledger, PPN),
-                            plus the compliance endpoints (profile, policies, disclosures, period close, transition, report Q&A)
-src/lib/mock/compliance.ts  deterministic SAK EP engine: statements + tie-outs, tax reconciliation, disclosures,
-                            policy register, COA mapping, transition plan, period close and report answer intents
-src/lib/mock/seed.ts        seed v4 deterministic Jun–Nov 2026 dataset builder (accounts, documents, rows, journals,
-                            audit, compliance profile/policies/disclosures/transition state)
-src/lib/mock/pipeline.ts    parse (CSV / key:value / JSON, Indonesian dates & rupiah) → classify → reconcile → draft
-src/lib/mock/catalog.ts     chart of accounts, approval defaults, undo window
-src/lib/hooks.ts            useApi (GET + refetch on data-change events), client-only clock (useClientNow / useJakartaMonth)
+```bash
+KENSHI_LLM_BASE_URL=https://api.commandcode.ai/provider/v1
+KENSHI_LLM_API_KEY=...
+KENSHI_LLM_MODEL=deepseek/deepseek-v4.1-flash
 ```
 
-What the mock engine really does:
-
-- **Ingest** parses the file in the browser (semicolon/comma CSV, `;`-safe quoted fields, debit/credit or signed
-  `mutasi`, `key: value` invoices, JSON arrays; rupiah formats like `Rp 9.360.000,00`, dates like `12 Okt 2026`).
-  Invalid PPN (`≥ total`) or unreadable input returns a friendly error toast.
-- **Run agent** matches bank rows to documents (same direction + equal amount + ≤ 7 days + shared tokens or invoice
-  number, one-to-one), classifies with ordered Indonesian keyword rules, splits a stated PPN into PPN Masukan
-  (`1-1400`) or PPN Keluaran (`2-2000`), then auto-posts only when `amount ≤ approval_limit` **and**
-  `confidence ≥ auto_post_confidence`; everything else becomes a draft.
-- **Approve / reject / reverse** update the append-only ledger; a reversal swaps debit/credit on the original
-  journal’s date and links both sides. **Reversal is rejected after 24 hours** — the seeded November batch was
-  “posted today” so twelve journals show the live countdown and the Batalkan button.
-- **Derived reports** (trial balance, monthly P&L, ledger rows, PPN recap) are recomputed from posted journals on
-  every read. A journal and its reversal netting to zero do not create a phantom month.
-- **Ask** answers eight intents (margin, expenses, revenue, profit, cash, AR/AP, tax, summary) from the posted
-  ledger, in Indonesian, with journal citations and a pending-drafts note. It reasons about **closed months vs a
-  running month** (the current month in Jakarta is “berjalan”); a single `question.asked` audit event is recorded.
-- **SAK EP compliance (mock-only)** — statements, checks, tax, disclosures, policies, mapping, transition and
-  close are computed on read from posted journals and stored compliance decisions. All mutations validate
-  guardrails (blockers before close, ordered transition steps, closed-period lock, disclosure reset on related
-  policy change), append audit events (`compliance.profile_updated`, `policy.updated`, `disclosure.ai_drafted`,
-  `disclosure.confirmed`, `disclosure.not_applicable`, `period.closed`, `transition.step_completed`,
-  `transition.step_reopened`, `report.question_asked`) and emit a data-change event. Endpoints:
-  `GET /api/compliance/{overview,statements,tax,disclosures,policies,mapping,transition}`,
-  `PATCH /api/compliance/profile`, `POST /api/compliance/policies/:id`,
-  `POST /api/compliance/disclosures/:id/{draft,confirm,not-applicable}`, `POST /api/compliance/period/close`,
-  `POST /api/compliance/transition/step`, `POST /api/compliance/ask`. Full architecture, screen spec and flows:
-  [docs/SAKEP.md](docs/SAKEP.md).
-- **Persistence** is `localStorage` under `kenshi.mock.state.v4`; reset re-seeds from the deterministic builder.
-  Every action a real API would audit is appended to `audit[]` in the same state, so `/audit` stays honest.
-- **No network calls** are made in mock mode — no fetch, no LLM, no telemetry. Latency (70–800 ms per call) is
-  simulated to exercise skeletons, pending buttons and toasts.
-
-### Demo dataset (fictional — *CV Kopi Lereng Merbabu*, coffee shop & roastery)
-
-| | Jun | Jul | Agu | Sep | Okt | Nov |
-|---|---|---|---|---|---|---|
-| Penjualan | 72.000.000 | 76.000.000 | 80.000.000 | 84.000.000 | 90.000.000 | 88.000.000 |
-| HPP | 12.500.000 | 12.800.000 | 13.200.000 | 13.700.000 | 13.560.000 | 16.900.000 |
-| Laba kotor | 59.500.000 | 63.200.000 | 66.800.000 | 70.300.000 | 76.440.000 | 71.100.000 |
-| Beban operasional (posted) | 28.215.000 | 28.665.000 | 29.365.000 | 31.165.000 | 31.515.000 | 24.545.000 |
-| Laba bersih | 31.285.000 | 34.535.000 | 37.435.000 | 39.135.000 | 44.925.000 | 46.555.000 |
-| Margin kotor | 82,6% | 83,2% | 83,5% | 83,7% | 84,9% | 80,8% |
-
-- **25 documents → 99 source rows → 83 journals** (opening capital Rp45.000.000 + 13 journals per month + Andi,
-  a duplicated PLN payment, its reversal and an unpaid vendor bill). Ending bank balance **Rp278.870.000**.
-- Revenue each month: GoFood settlement, QRIS settlement and one matched corporate invoice (`PT Kopi Kantor`).
-  Costs: matched coffee-bean and milk invoices, packaging, rent, salaries, PLN, internet, Meta Ads, courier, bank fee.
-- November’s rent (`JR-0071`), the ambiguous transfer to Andi (`JR-0080`) and the CV Kemas Nusantara vendor bill
-  (`JR-0083`) are **drafts** (Rp9.700.000 total). The duplicated “TOKEN LISTRIK PLN 3011” on 30 Nov is posted then
-  **reversed** (`JR-0081 → JR-0082`). November’s margin dip is mostly coffee beans — Rp9.360.000 → Rp11.700.000
-  (the invoice notes “harga naik 12%”) — plus milk Rp4.200.000 → Rp5.200.000.
-- Approval defaults: limit **Rp1.000.000**, confidence threshold **90%**, undo window **24 hours**, currency IDR
-  (integer rupiah), Jakarta time. December is the running month; any documents you ingest with December dates show
-  up as `berjalan` and do not distort Oct→Nov comparisons.
-- **Seeded SAK EP state (v4):** company profile SAK EP, purpose *bank*, first-time adoption with transition date
-  **1 Jun 2026**, open period **Jun–Nov 2026**; 5 accounting policies; 6 disclosures (4 confirmed, 2
-  `needs_human` — *Kebijakan akuntansi signifikan* and *Pihak berelasi*); 9 checks (5 pass, 4 attention, 0 fail) and
-  2 blockers; 6 transition steps (3 done, 1 active, 2 todo) with opening equity Rp45.000.000 = modal Rp45.000.000;
-  statements tie to revenue Rp490.000.000, profit Rp233.870.000, assets = equity Rp278.870.000. Tax tab defaults to
-  PPh final UMKM PP 23 (0,5% × Rp490.000.000 = Rp2.450.000, not yet booked) and can switch to PPh Badan Pasal 31E
-  via the policy register. These figures are illustrative and not tax advice.
+Both routes enforce payload caps, request timeouts, and per-IP sliding-window rate limits (`15/min` chat, `6/min` OCR). Pair with a hard spend cap on your upstream API provider dashboard.
 
 ---
 
-## Verified
+## Deployment
 
-- `npx tsc --noEmit` clean · `npm run lint` clean (0 errors, 0 warnings) · `npm run build` succeeds with all twelve
-  routes prerendered statically (`/`, `/box`, `/review`, `/ledger`, `/ask`, `/audit`, `/settings`, `/roadmap`,
-  `/laporan`, `/kepatuhan`, `/kepatuhan/tutup`, `/transisi`) plus a custom 404 page and an error boundary; the
-  production server (`next start`) was smoke-tested for the original build.
-- **SAK EP compliance layer exercised in the mock build:** Settings save SAK EP → SAK EMKM → back (PATCH profile,
-  toast, audit, `/laporan` hides equity + cash-flow tabs with note, `/transisi` switches to upgrade mode);
-  `/laporan` statement tabs + `?tab=` deep link, source count → line drawer → `JournalDrawer`, tax tab, “Tanya
-  laporan ini” answers with journal citation + unknown-question fallback; `/kepatuhan` attention deep link opens
-  Catatan and focuses the note, “Minta draf AI” → “Konfirmasi catatan” on both pending notes moves blockers 2 → 0
-  (draft/confirm audit events, confirmed origin badge), policy register update resets C-02 only when applicable,
-  mapping search; `/kepatuhan/tutup` stays blocked until notes are confirmed, then `HoldButton` closes the period,
-  audit logs `period.closed`, statements become final and the hub shows the locked banner; `/transisi` completes
-  and reopens sequential steps (3/6 → 4/6) with audit; desktop reporting group, command-palette reporting commands,
-  mobile primary tabs and `Lainnya` sheet navigate correctly. Dataset arithmetic was also probed offline: every
-  statement ties, cash flow closes to bank Rp278.870.000, PP 23 = Rp2.450.000 and Pasal 31E = Rp25.725.700.
-- Browser-exercised legacy flows (production build): sample ingest → agent run → draft; approve, reject (chip +
-  reason) and reverse (countdown + reversal notice); rule edit (preset → save → chip refresh); ledger tabs, search,
-  journal drawer, CSV export; PPN sample → 3-line draft → approval → PPN recap populated; Ask via deep link, typed
-  input and quick prompts, citations opening the drawer; audit actor filter + detail modal; command palette open →
-  filter → Enter → answered question; document drawer; reset modal; custom 404; mobile navigation.
-- **React Bits tactile flows exercised in the browser** (production build): rupiah balances render the exact
-  figures immediately (no transient Rp0 while data loads); `CountStat` counts AI Box counters and settles on the
-  exact integer; `RubberSegment` toggles AI Box to paste mode; `StatusMark` exposes localized "Menunggu/Berjalan/
-  Selesai" status text; `HoldButton` went idle → holding → done, cancelled for real (count dropped 12 → 11
-  reversible journals, reversal row + toast appeared); `FoldSend` went ready → fold → fly → done, labelled
-  "Menghitung" then "Terjawab", and reset to "Kirim"; `SlideCommit` rendered inside the reset modal at 1440 and
-  390 px with no clipping, and its End-key confirm reset the demo and reloaded to baseline (3 pending again).
-- **Responsive audit** at 1440 / 390 across all twelve routes: no horizontal page overflow, one `h1` per route and
-  zero unnamed visible interactive controls; at 1920 px the main column is 1656 px wide beside the sidebar (the
-  old 1280 px cap is gone). Earlier iterations also checked 1280 / 1024 / 768 widths on the original eight
-  screens. The bar chart is pure CSS, so it renders immediately in SSR/headless and on resize without a measuring
-  observer; cards reflow from four-across to stacked and the sidebar gives way to the mobile bar + `Lainnya` sheet.
-- **Motion, focus and reduced-motion**: visible focus rings on interactive controls, `aria` labels on inputs,
-  icon-only buttons, sliders and charts, localized screen-reader text on React Bits components, ESC closes
-  modals/drawers/palette and the mobile sheet, toasts use `role="status"`, and the mobile sheet locks body scroll.
-- **Accessibility scans** (in-browser, all twelve routes at 1440 and 390): zero unnamed visible interactive
-  controls, every page has exactly one `h1`, zero horizontal page overflow. Earlier contrast fixes landed on the
-  confidence-ring numerals, sidebar microcopy (white/45→60) and the hero eyebrow; the compliance screens reuse the
-  same AA-checked token set.
-- The optional Go backend is untouched and still green: **61 test functions** across five packages
-  (`make check` runs both sides). The UI adapter was also smoke-tested against that live API
-  (`NEXT_PUBLIC_USE_API=1` + `go run ./cmd/server -seed`) on the original eight routes: they load from real
-  endpoints, asking answers with journal citations, the trial balance is balanced (Rp314.870.000 =
-  Rp314.870.000 in the seeded state) and approving a draft updates the queue, badge and ledger. Compliance
-  endpoints are mock-only until Go parity is added.
+Hosted on Google Cloud + Neon + Firebase Hosting (`asia-southeast1` / `aws-ap-southeast-1`):
+- **Frontend:** `kenshi-web` on Cloud Run (Next.js standalone, `NEXT_PUBLIC_USE_API=1`, `/api/*` rewrite to `kenshi-api`).
+- **Backend:** `kenshi-api` on Cloud Run (Go 1.27, auto-migrate + seed when empty).
+- **Database:** Neon PostgreSQL 18 (`KENSHI_DATABASE_URL`).
+- **Edge domain:** Firebase Hosting (`firebase.json`) rewriting `https://kenshi-ai.web.app` to `kenshi-web`.
 
 ---
 
-## Repository layout
+## Repository Layout
 
-```
-frontend/
-  src/app/                 / (Ringkasan) · /box · /review · /ledger · /ask · /audit · /settings · /roadmap
-                           · /laporan · /kepatuhan · /kepatuhan/tutup · /transisi
-                           + not-found.tsx, error.tsx, icon.svg, globals.css design tokens
-  src/components/          AppShell, CommandPalette, ui.tsx primitives, charts.tsx (CSS/SVG), JournalDetail,
-                           ApprovalRulesForm, ComplianceProfileForm, ReportAssistantDrawer, toast.tsx, icons.tsx
-  src/components/compliance/  DisclosureRegister.tsx · PolicyRegister.tsx · MappingTable.tsx
-  src/components/reactbits/  vendored React Bits tactile components + license/usage notes
-  src/lib/                 api.ts adapter + types, hooks.ts, format.ts, labels.ts, nav.ts
-  src/lib/mock/            engine.ts · compliance.ts · seed.ts · pipeline.ts · catalog.ts   (the in-browser backend)
-  next.config.ts           /api/* rewrite (for API mode) + Cache Components
-backend/                   optional Go 1.27 API + SQLite (agents, ledger, store, HTTP API) — see docs/FULLSTACK.md
-docs/screenshots/          the images used above (captured from the production build; pre-SAK EP)
-docs/DESIGN.md             design system, tokens, layout & interaction notes
-docs/SAKEP.md              SAK EP architecture, screen spec, function flows, implementation map
-docs/FULLSTACK.md          full-stack notes: Go API, agent internals, API reference, legacy walkthrough
-README.md                  this file
+```text
+frontend/                  Next.js 16 (App Router, Tailwind v4, shadcn) + rate-limited /llm/* routes + node tests
+backend/                   Go 1.27 API + PostgreSQL (pgx): cmd/server, cmd/seed, cmd/eval, internal/{agent,app,httpapi,ledger,store,testdb}
+compose.yaml               Full-stack Docker Compose (web -> api -> postgres:18-alpine)
+firebase.json              Firebase Hosting rewrite config for kenshi-ai.web.app
+docs/DESIGN.md             Design system, tokens, layout, and interaction notes
+docs/FULLSTACK.md          Go API contract, compliance parity, Docker, and API reference
+docs/SAKEP.md              SAK EP architecture, screen spec, and flows
+docs/ASK_PANEL.md          Grounded Q&A panel PRD, guards, and citation spec
+docs/VERIFICATION.md       Archived browser, responsive, and API smoke-test transcripts
+docs/screenshots/          Live production screenshots captured from kenshi-ai.web.app
 ```
 
 ---
 
-## Deliberately not built
+## Deliberately Not Built
 
-- **Real LLM calls in the mock demo.** “AI” here is a transparent pipeline: Indonesian keyword rules, invoice
-  matching, confidence and written reasoning. The optional Go backend can plug an OpenAI-compatible model in for
-  low-confidence items; the browser demo stays deterministic on purpose.
-- **Automatic tax rates / e-Faktur.** The mock tax tab is a transparent reconciliation from the policy register
-  (PPh final UMKM PP 23 vs PPh Badan Pasal 31E) shown as a memo, not booked and not tax advice. No PPh 21/23, no
-  e-Faktur export, no rate guessing. PPN is split only from an amount written on the document.
-- **Real compliance guarantees.** SAK EP compliance is a functional UI layer on fictional data: no audit
-  assurance, no signed statements, no PDF/XLSX export, no official SAK EP chapter text, no Go API parity for the
-  new compliance endpoints yet (mock-only; contracts are in `docs/SAKEP.md`).
-- **Payroll & inventory** — roadmap previews only (`/roadmap`), matching Keibi's published roadmap.
-- PDF/scan OCR, bank/accounting integrations, multi-user roles/auth, multi-tenant isolation, real-time
-  collaboration. The dataset is fictitious and the demo is single-company.
+- **Authentication & multi-tenancy:** Single-company public demo without RBAC or tenant isolation.
+- **Automated tax filing / e-Faktur:** Tax reconciliation is an illustrative memo (PP 23 vs Pasal 31E); PPN is split only when explicitly printed on the source document.
+- **Vector RAG / write actions from chat:** Tanya buku uses deterministic intent routing over posted journals with citations; write requests are refused deterministically.
+- **Payroll & inventory:** Roadmap previews only (`/roadmap`).
+- **Signed audit assurance:** Statements are marked *"belum diaudit"* with fictional data.
 
 ---
 

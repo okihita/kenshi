@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { Icon } from "./icons";
-import { Badge, Button, SectionTitle, cx } from "./ui";
+import { Badge, Button, Input, SectionTitle, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cx } from "./ui";
 import { useToast } from "./toast";
 import { notifyDataChanged } from "@/lib/hooks";
 import { formatDateTime } from "@/lib/format";
@@ -36,15 +36,16 @@ const FRAMEWORKS: Array<{
   },
 ];
 
-const fieldClass =
-  "h-10 w-full rounded-lg border border-line-strong bg-card px-3 text-[12.5px] text-ink shadow-[inset_0_1px_2px_rgba(13,33,55,0.05)] placeholder:text-muted/60 focus:border-forest/50 focus:outline-none focus:ring-2 focus:ring-forest/15 disabled:cursor-not-allowed disabled:bg-paper/60 disabled:text-muted";
+const fieldClass = "h-10 text-[12.5px]";
 
 export default function ComplianceProfileForm({
   overview,
   onSaved,
+  className,
 }: {
   overview: ComplianceOverview;
   onSaved?: () => void;
+  className?: string;
 }) {
   const toast = useToast();
   const radioGroupId = useId();
@@ -94,9 +95,14 @@ export default function ComplianceProfileForm({
   };
 
   return (
-    <section className="col-span-12 rounded-[var(--radius-2xl)] border border-line bg-card p-5 shadow-[0_1px_2px_rgba(13,33,55,0.04)] sm:p-6">
+    <section
+      className={cx(
+        "flex min-w-0 flex-col rounded-[var(--radius-2xl)] border border-line bg-card p-5 shadow-[0_1px_2px_rgba(13,33,55,0.04)] sm:p-6",
+        className,
+      )}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-[260px] flex-1">
           <SectionTitle
             aside={
               <Badge tone={closed ? "neutral" : "mint"} dot>
@@ -106,22 +112,22 @@ export default function ComplianceProfileForm({
           >
             Kerangka &amp; pelaporan
           </SectionTitle>
-          <p className="mt-1 max-w-3xl text-[12px] leading-relaxed text-muted">
+          <p className="mt-1 text-[12px] leading-relaxed text-muted">
             Standar yang dipakai untuk laporan keuangan dan catatan wajib. Mengubah kerangka mengubah laporan yang
             ditampilkan; setiap perubahan tercatat di jejak audit.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-1">
           <Link
             href="/laporan"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 text-[12px] font-medium text-ink transition-colors hover:bg-paper active:translate-y-px"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-[11.5px] font-medium text-muted transition-colors hover:text-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35"
           >
             <Icon name="file-text" className="h-3.5 w-3.5" />
             Laporan
           </Link>
           <Link
             href="/kepatuhan"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 text-[12px] font-medium text-ink transition-colors hover:bg-paper active:translate-y-px"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-[11.5px] font-medium text-muted transition-colors hover:text-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35"
           >
             <Icon name="shield" className="h-3.5 w-3.5" />
             Kepatuhan
@@ -139,16 +145,15 @@ export default function ComplianceProfileForm({
         </div>
       ) : null}
 
-      <fieldset disabled={closed || saving} className="mt-5 min-w-0">
-        <div className="grid grid-cols-12 gap-5">
-          <div className="col-span-12 lg:col-span-6">
-            <p id={`${radioGroupId}-label`} className="text-[11.5px] font-medium text-muted">
-              Kerangka akuntansi
-            </p>
-            <div
-              role="radiogroup"
-              aria-labelledby={`${radioGroupId}-label`}
-              className="mt-2 grid gap-3 sm:grid-cols-2"
+      <fieldset disabled={closed || saving} className="mt-5 flex min-w-0 flex-1 flex-col">
+        <div>
+          <p id={`${radioGroupId}-label`} className="text-[11.5px] font-medium text-muted">
+            Kerangka akuntansi
+          </p>
+          <div
+            role="radiogroup"
+            aria-labelledby={`${radioGroupId}-label`}
+            className="mt-2 grid gap-3 sm:grid-cols-2"
               onKeyDown={(e) => {
                 if (closed || saving) return;
                 if (!["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(e.key)) return;
@@ -197,32 +202,31 @@ export default function ComplianceProfileForm({
                 );
               })}
             </div>
-          </div>
+        </div>
 
-          <div className="col-span-12 lg:col-span-6">
-            <div className="grid gap-3 sm:grid-cols-2">
+        <div className="mt-5 grid gap-4 sm:grid-cols-2 @min-[1000px]:grid-cols-4">
               <div>
                 <label htmlFor="compliance-purpose" className="mb-1.5 block text-[11.5px] font-medium text-muted">
                   Tujuan pelaporan
                 </label>
-                <select
-                  id="compliance-purpose"
-                  value={purpose}
-                  onChange={(e) => setPurpose(e.target.value as ReportingPurpose)}
-                  className={fieldClass}
-                >
-                  {PURPOSES.map((p) => (
-                    <option key={p.value} value={p.value}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
+                <Select value={purpose} onValueChange={(v) => setPurpose(v as ReportingPurpose)}>
+                  <SelectTrigger id="compliance-purpose" className={fieldClass}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PURPOSES.map((p) => (
+                      <SelectItem key={p.value} value={p.value}>
+                        {p.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div>
                 <label htmlFor="compliance-transition" className="mb-1.5 block text-[11.5px] font-medium text-muted">
                   Tanggal transisi
                 </label>
-                <input
+                <Input
                   id="compliance-transition"
                   type="date"
                   value={transitionDate}
@@ -234,7 +238,7 @@ export default function ComplianceProfileForm({
                 <label htmlFor="compliance-preparer" className="mb-1.5 block text-[11.5px] font-medium text-muted">
                   Penyusun laporan
                 </label>
-                <input
+                <Input
                   id="compliance-preparer"
                   type="text"
                   value={preparer}
@@ -247,7 +251,7 @@ export default function ComplianceProfileForm({
                 <label htmlFor="compliance-approver" className="mb-1.5 block text-[11.5px] font-medium text-muted">
                   Penanggung jawab
                 </label>
-                <input
+                <Input
                   id="compliance-approver"
                   type="text"
                   value={approver}
@@ -256,27 +260,26 @@ export default function ComplianceProfileForm({
                   className={fieldClass}
                 />
               </div>
-            </div>
-            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-[11.5px] text-muted">
-              <div>
-                <dt className="inline">Akhir tahun buku: </dt>
-                <dd className="inline font-medium text-ink">{profile.year_end_label}</dd>
-              </div>
-              <div>
-                <dt className="inline">Periode: </dt>
-                <dd className="inline font-medium text-ink">{overview.period.label}</dd>
-              </div>
-            </dl>
-            <p className="mt-2 text-[11px] leading-relaxed text-muted">
-              Dasar penyusunan, laporan yang diwajibkan, dan catatan mengikuti kerangka yang dipilih. Rencana transisi
-              dan pemetaan akun ada di halaman{" "}
-              <Link href="/transisi" className="font-medium text-forest underline">
-                Transisi SAK EP
-              </Link>
-              .
-            </p>
-          </div>
         </div>
+
+        <dl className="mt-4 flex flex-wrap gap-x-5 gap-y-0.5 text-[11.5px] text-muted">
+          <div>
+            <dt className="inline">Akhir tahun buku: </dt>
+            <dd className="inline font-medium text-ink">{profile.year_end_label}</dd>
+          </div>
+          <div>
+            <dt className="inline">Periode: </dt>
+            <dd className="inline font-medium text-ink">{overview.period.label}</dd>
+          </div>
+        </dl>
+        <p className="mt-2 text-[11px] leading-relaxed text-muted">
+          Dasar penyusunan, laporan yang diwajibkan, dan catatan mengikuti kerangka yang dipilih. Rencana transisi
+          dan pemetaan akun ada di halaman{" "}
+          <Link href="/transisi" className="font-medium text-forest underline">
+            Transisi SAK EP
+          </Link>
+          .
+        </p>
 
         {error ? (
           <p className="mt-3 rounded-lg border border-rust-line bg-rust-soft px-3.5 py-2.5 text-[12px] text-rust-ink" role="alert">
@@ -284,7 +287,8 @@ export default function ComplianceProfileForm({
           </p>
         ) : null}
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+        <div className="h-5" aria-hidden="true" />
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
           <p className="text-[11.5px] text-muted">
             {dirty
               ? "Ada perubahan belum disimpan. Perubahan dihitung ulang di seluruh laporan dan catatan."

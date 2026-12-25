@@ -8,6 +8,7 @@ import {
   Card,
   EmptyState,
   ErrorBox,
+  Input,
   Kicker,
   Modal,
   PageHeader,
@@ -143,7 +144,7 @@ export default function AuditPage() {
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
             <div className="relative w-full sm:w-[300px]">
               <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-              <input
+              <Input
                 value={q}
                 onChange={(e) => {
                   setQ(e.target.value);
@@ -151,12 +152,40 @@ export default function AuditPage() {
                 }}
                 placeholder="Cari aktivitas, entitas, ID…"
                 aria-label="Cari jejak audit"
-                className="h-9 w-full rounded-lg border border-line-strong bg-card pl-9 pr-3 text-[12.5px] text-ink shadow-[inset_0_1px_2px_rgba(13,33,55,0.05)] placeholder:text-muted/60 focus:border-forest/50 focus:outline-none focus:ring-2 focus:ring-forest/15"
+                className="h-9 pl-9 pr-9 text-[12.5px]"
               />
+              {q ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQ("");
+                    setVisible(60);
+                  }}
+                  aria-label="Hapus pencarian"
+                  className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-paper hover:text-ink"
+                >
+                  <Icon name="x" className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
             </div>
-            <Badge tone="neutral">
-              {filtered.length} dari {events.length} peristiwa
-            </Badge>
+            <div className="flex items-center gap-2">
+              {q.trim() || actor !== "all" ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setQ("");
+                    setActor("all");
+                    setVisible(60);
+                  }}
+                >
+                  Reset filter
+                </Button>
+              ) : null}
+              <Badge tone="neutral">
+                {filtered.length} dari {events.length} peristiwa
+              </Badge>
+            </div>
           </div>
 
           {filtered.length === 0 ? (

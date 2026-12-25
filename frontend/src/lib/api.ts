@@ -2,6 +2,7 @@
 // By default the app talks to the in-browser mock backend so the UI works with
 // zero setup. Set NEXT_PUBLIC_USE_API=1 to call the real Go API instead.
 import { mockGet, mockSend, resetMockState } from "./mock/engine";
+import { clearGuideStore } from "./guide";
 
 export type Direction = "in" | "out";
 export type JournalStatus = "draft" | "posted" | "rejected" | "reversed";
@@ -148,11 +149,27 @@ export interface TaxReport {
   input_sources: AnswerSource[];
 }
 
+export interface AskContext {
+  route?: string;
+  route_label?: string;
+  tab?: string;
+  month?: string;
+  journal_id?: string;
+  draft_id?: string;
+}
+
+export interface AskAction {
+  label: string;
+  href: string;
+}
+
 export interface AskResult {
   question: string;
   intent: string;
   answer: string;
   sources: AnswerSource[];
+  scope_label?: string;
+  actions?: AskAction[];
 }
 
 export interface Metrics {
@@ -532,6 +549,7 @@ export function isMockData(): boolean {
 /** Reset the in-browser demo state to its freshly seeded dataset. */
 export function resetDemoData(): void {
   resetMockState();
+  clearGuideStore();
 }
 
 export function getJSON<T>(path: string): Promise<T> {

@@ -1,0 +1,20 @@
+{
+  "hosting": {
+    "site": "kenshi-ai",
+    "public": "frontend/public",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "run": {
+          "serviceId": "kenshi-web",
+          "region": "asia-southeast1"
+        }
+      }
+    ]
+  }
+}

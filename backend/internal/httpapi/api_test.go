@@ -7,16 +7,16 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"kenshi/internal/app"
+	"kenshi/internal/testdb"
 )
 
 func newTestServer(t *testing.T) (*httptest.Server, *app.App) {
 	t.Helper()
-	a, err := app.Open(filepath.Join(t.TempDir(), "api-test.db"))
+	a, err := app.Open(testdb.DSN(t))
 	if err != nil {
 		t.Fatalf("open app: %v", err)
 	}

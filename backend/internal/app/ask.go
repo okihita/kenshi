@@ -61,7 +61,7 @@ func (a *App) pendingInfo(ctx context.Context, q execer) (int, int64, error) {
 	var count int
 	var total int64
 	err := q.QueryRowContext(ctx, `
-		SELECT COUNT(DISTINCT j.id), COALESCE(SUM(ll.debit), 0)
+		SELECT COUNT(DISTINCT j.id), COALESCE(SUM(ll.debit), 0)::bigint
 		FROM journals j
 		JOIN journal_lines ll ON ll.journal_id = j.id
 		WHERE j.status = 'draft'`).Scan(&count, &total)
@@ -70,13 +70,13 @@ func (a *App) pendingInfo(ctx context.Context, q execer) (int, int64, error) {
 
 func (a *App) categoryTotals(ctx context.Context, q execer, month string) ([]categoryTotal, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT a.code, a.name, COALESCE(SUM(ll.debit - ll.credit), 0) AS total
+		SELECT a.code, a.name, COALESCE(SUM(ll.debit - ll.credit), 0)::bigint AS total
 		FROM ledger_lines ll
 		JOIN accounts a ON a.code = ll.account_code
 		JOIN journals j ON j.id = ll.journal_id
-		WHERE a.type = ? AND substr(j.date, 1, 7) = ?
+		WHERE a.type = $1 AND substr(j.date, 1, 7) = $2
 		GROUP BY a.code, a.name
-		HAVING total > 0
+		HAVING SUM(ll.debit - ll.credit) > 0
 		ORDER BY total DESC`, ledger.TypeExpense, month)
 	if err != nil {
 		return nil, err
@@ -96,14 +96,14 @@ func (a *App) categoryTotals(ctx context.Context, q execer, month string) ([]cat
 // accountMonthJournals returns the journals contributing to an account in a month.
 func (a *App) accountMonthJournals(ctx context.Context, q execer, month, accountCode string, limit int) ([]AnswerSource, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT j.id, j.description, COALESCE(SUM(ll.debit - ll.credit), 0) AS amt
+		SELECT j.id, j.description, COALESCE(SUM(ll.debit - ll.credit), 0)::bigint AS amt
 		FROM ledger_lines ll
 		JOIN journals j ON j.id = ll.journal_id
-		WHERE ll.account_code = ? AND substr(j.date, 1, 7) = ?
+		WHERE ll.account_code = $1 AND substr(j.date, 1, 7) = $2
 		GROUP BY j.id, j.description
-		HAVING amt > 0
+		HAVING SUM(ll.debit - ll.credit) > 0
 		ORDER BY amt DESC
-		LIMIT ?`, accountCode, month, limit)
+		LIMIT $3`, accountCode, month, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -121,15 +121,15 @@ func (a *App) accountMonthJournals(ctx context.Context, q execer, month, account
 
 func (a *App) revenueMonthJournals(ctx context.Context, q execer, month string, limit int) ([]AnswerSource, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT j.id, j.description, COALESCE(SUM(ll.credit - ll.debit), 0) AS amt
+		SELECT j.id, j.description, COALESCE(SUM(ll.credit - ll.debit), 0)::bigint AS amt
 		FROM ledger_lines ll
 		JOIN accounts a ON a.code = ll.account_code
 		JOIN journals j ON j.id = ll.journal_id
-		WHERE a.type = ? AND substr(j.date, 1, 7) = ?
+		WHERE a.type = $1 AND substr(j.date, 1, 7) = $2
 		GROUP BY j.id, j.description
-		HAVING amt > 0
+		HAVING SUM(ll.credit - ll.debit) > 0
 		ORDER BY amt DESC
-		LIMIT ?`, ledger.TypeRevenue, month, limit)
+		LIMIT $3`, ledger.TypeRevenue, month, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -149,21 +149,23 @@ func (a *App) journalsOnAccounts(ctx context.Context, q execer, accounts []strin
 	if len(accounts) == 0 {
 		return []AnswerSource{}, nil
 	}
-	placeholders := strings.TrimSuffix(strings.Repeat("?, ", len(accounts)), ", ")
+	placeholders := make([]string, len(accounts))
 	args := make([]any, 0, len(accounts)+1)
-	for _, code := range accounts {
+	for i, code := range accounts {
+		placeholders[i] = fmt.Sprintf("$%d", i+1)
 		args = append(args, code)
 	}
 	args = append(args, limit)
-	rows, err := q.QueryContext(ctx, `
-		SELECT j.id, j.description, COALESCE(SUM(ll.debit - ll.credit), 0) AS bal
+	query := `
+		SELECT j.id, j.description, COALESCE(SUM(ll.debit - ll.credit), 0)::bigint AS bal
 		FROM ledger_lines ll
 		JOIN journals j ON j.id = ll.journal_id
-		WHERE ll.account_code IN (`+placeholders+`)
+		WHERE ll.account_code IN (` + strings.Join(placeholders, ", ") + `)
 		GROUP BY j.id, j.description
-		HAVING bal <> 0
+		HAVING SUM(ll.debit - ll.credit) <> 0
 		ORDER BY j.date DESC
-		LIMIT ?`, args...)
+		LIMIT $` + fmt.Sprint(len(accounts)+1)
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -181,14 +183,20 @@ func (a *App) journalsOnAccounts(ctx context.Context, q execer, accounts []strin
 	return out, rows.Err()
 }
 
-// Ask answers a natural-language question strictly from the posted books.
-// Every number comes from a query; sources cite the journals behind it.
-// Deterministic and offline; the optional LLM is not needed for grounding.
+// Ask answers a natural-language question strictly from the posted books,
+// without screen context. Kept for callers and tests; HTTP uses AskWithContext.
 func (a *App) Ask(ctx context.Context, question string) (AskResult, error) {
+	return a.AskWithContext(ctx, question, AskContext{})
+}
+
+// AskWithContext answers a question and attaches read-only guardrails,
+// deep-link actions, the computed scope line and a context-aware audit event.
+func (a *App) AskWithContext(ctx context.Context, question string, rawCtx AskContext) (AskResult, error) {
 	question = strings.TrimSpace(question)
 	if question == "" {
 		return AskResult{}, fmt.Errorf("%w: pertanyaan wajib diisi", ErrInvalid)
 	}
+	context := sanitizeAskContext(rawCtx)
 	q := strings.ToLower(question)
 	res := AskResult{Question: question, Sources: []AnswerSource{}}
 
@@ -201,8 +209,55 @@ func (a *App) Ask(ctx context.Context, question string) (AskResult, error) {
 		return AskResult{}, err
 	}
 	note := pendingNote(pendingCount, pendingTotal)
+	postedCount, err := a.count(ctx, `SELECT COUNT(*) FROM journals WHERE status IN ('posted', 'reversed')`)
+	if err != nil {
+		return AskResult{}, err
+	}
+	labels := make([]string, 0, len(months))
+	for _, m := range months {
+		labels = append(labels, m.Label)
+	}
+	res.ScopeLabel = formatScopeLabel(postedCount, labels)
+
+	auditAnswer := func() error {
+		return audit(ctx, a.db, a.nowISO(), "user", "question.asked", "question", res.Intent,
+			fmt.Sprintf("Pertanyaan dijawab (%s): %s", res.Intent, truncateRunes(question, 120)),
+			askAuditDetail(res.Intent, context))
+	}
+	if guard := guardQuestion(question); guard != nil {
+		res.Intent, res.Answer = guard.Intent, guard.Answer
+		res.Actions = guard.Actions
+		if err := auditAnswer(); err != nil {
+			return AskResult{}, err
+		}
+		return res, nil
+	}
 
 	switch {
+	case containsAny(q, "draf", "menunggu", "persetujuan", "pending", "antrean", "antrian", "approval", "setujui", "disetujui"):
+		res.Intent = "pending"
+		if pendingCount == 0 {
+			res.Answer = "Tidak ada draf yang menunggu persetujuan — antrean bersih. Semua dokumen yang sudah diproses telah diposting ke buku besar."
+		} else {
+			drafts, err := a.ListJournals(ctx, "draft")
+			if err != nil {
+				return AskResult{}, err
+			}
+			lines := make([]string, 0, 3)
+			for i, j := range drafts {
+				if i >= 3 {
+					break
+				}
+				lines = append(lines, fmt.Sprintf("• %s — %s — %s (keyakinan %.0f%%)", j.ID, j.Description, FormatIDR(j.Amount), j.Confidence*100))
+			}
+			more := ""
+			if len(drafts) > 3 {
+				more = fmt.Sprintf("\n…dan %d draf lain.", len(drafts)-3)
+			}
+			res.Answer = fmt.Sprintf("Ada %d draf senilai %s yang menunggu persetujuan dan belum masuk buku besar:\n%s%s\nBuka halaman Persetujuan untuk menyetujui atau menolak draf.",
+				pendingCount, FormatIDR(pendingTotal), strings.Join(lines, "\n"), more)
+		}
+
 	case containsAny(q, "ringkas", "ringkasan", "kondisi bisnis", "overview", "summary", "gambaran umum"):
 		res.Intent = "summary"
 		a.answerSummary(ctx, &res, months, note)
@@ -244,9 +299,11 @@ func (a *App) Ask(ctx context.Context, question string) (AskResult, error) {
 		res.Intent = "summary"
 		a.answerSummary(ctx, &res, months, note)
 	}
-	if err := audit(ctx, a.db, a.nowISO(), "user", "question.asked", "question", res.Intent,
-		fmt.Sprintf("Pertanyaan dijawab (%s): %s", res.Intent, truncateRunes(question, 120)),
-		map[string]any{"intent": res.Intent}); err != nil {
+	if res.Sources == nil {
+		res.Sources = []AnswerSource{}
+	}
+	res.Actions = actionsForIntent(res.Intent, pendingCount)
+	if err := auditAnswer(); err != nil {
 		return AskResult{}, err
 	}
 	return res, nil

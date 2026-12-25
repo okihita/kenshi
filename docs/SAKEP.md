@@ -5,8 +5,7 @@ assurance) while keeping the AI as a non-authoritative drafting layer and keepin
 progressive disclosure. Implemented mock-first; the Go API can adopt the same contracts later.
 
 **Status:** implemented end to end in the UI, released as `v0.2.0-sak-ep` on `main` (merged from `develop`, mock
-backend, seed v4). Verified with type-check, lint, production build and in-browser DOM flows at 1440 px and 390 px;
-no new screenshots were captured for this pass (the screenshots in `docs/screenshots/` predate the SAK EP screens).
+backend, seed v4). Verified with type-check, lint, production build and in-browser DOM flows at 1440 px and 390 px.
 
 > **SAK EP** = Standar Akuntansi Keuangan Entitas Privat (IFRS for SMEs adoption, effective 1 Jan 2025, replacing
 > SAK ETAP). SAK EMKM remains the lighter framework for micro/small/medium entities. SAK EP compliance belongs to
@@ -59,7 +58,11 @@ Principles:
 | `MappingRow` | account_code/name/type, statement, line, note_ref, tax_tag, frameworks | COA → statement mapping table |
 | `TransitionPlan` | status, mode (`first_time\|upgrade\|adopted`), transition_date, steps[{id,order,title,body,status,evidence}], reconciliation rows, completion | First-time adoption workflow |
 
-### Mock endpoints (new, mock-only; same shapes intended for Go later)
+### Endpoints (mock + Go API parity, same shapes; PostgreSQL-backed in Docker)
+
+The Go backend implements every route below with the same payloads (`compliance_state` JSON decision row +
+`audit_events` in one transaction; AI draft label `kenshi-compliance-drafter (server)` vs `(mock)` in the browser).
+The browser mock and Go period labels follow their seeded datasets (Jun–Nov 2026 vs Okt–Nov 2026).
 
 | Method | Path | Effect |
 |---|---|---|
@@ -121,7 +124,7 @@ Rules:
 
 ### 2.1 Ringkasan — compliance strip (level 1)
 Between the pending-draft alert and the dashboard grid. White card, left: navy square badge (`SAK EP` / `SAK EMKM`)
-+ status dot + line "Periode Jun–Nov 2026 belum siap ditutup · SAK EP" with detail "2 catatan perlu dikonfirmasi ·
++ status dot + line "Periode Jun–Nov 2026 belum siap ditutup" with detail "2 catatan perlu dikonfirmasi ·
 5/9 pemeriksaan lulus · 3 peringatan" (amber dot while blockers exist; mint when clean; navy when closed).
 Right: `Lihat laporan` (secondary link) + `Tinjau kepatuhan` (primary). When closed: "Periode Jun–Nov 2026 ditutup ·
 laporan final", primary `Lihat laporan`; `Tinjau kepatuhan` is hidden.
@@ -149,8 +152,11 @@ laporan final", primary `Lihat laporan`; `Tinjau kepatuhan` is hidden.
 
 ### 2.3 Tanya laporan ini — AI drawer (level 3, on demand)
 Opened from `/laporan`. `Drawer` title "Tanya laporan ini", subtitle framework + period + "belum diaudit"; context
-badges `Konteks: laporan Jun–Nov 2026` and `Hanya data posted`. Three suggested chips, chat history with K
-monogram bubbles, and a textarea + `FoldSend` composer (Enter sends, Shift+Enter newline). Answers are short, cite
+badges `Konteks: laporan Jun–Nov 2026` and `Hanya data posted`. Three suggested chips, chat history on the shadcn
+chat primitives (MessageScroller/Message/Bubble) with citation `Attachment` cards, and a shadcn `InputGroup`
+composer (`InputGroupTextarea` + navy send button; Enter sends, Shift+Enter newline). If the server has
+`KENSHI_LLM_API_KEY`, the answer text is additionally phrased by Command Code via `/llm/chat` (violet Command Code
+badge; citations and disclaimer stay deterministic). Answers are short, cite
 statement lines and journal IDs; citation buttons either open `JournalDrawer`, switch the statement tab, or
 navigate to a compliance page — the drawer closes as the target opens. Footer disclaimer "Dihitung dari laporan
 periode ini. Bukan nasihat pajak, audit, atau hukum." Mock questions: "Kenapa laba November turun?", "Bagaimana
@@ -181,7 +187,7 @@ ini." Every question logs `report.question_asked`.
     label (`Dikonfirmasi dari draf AI` / manual / ledger / template), overview pending count drops, audit event
     logged. Confirmed and not-applicable cards show locked text read-only.
   - Kebijakan: policy cards (collapsed summary: title, active option, standard ref, "memengaruhi pajak" tag for
-    tax policy). Expanded: native radio options with summaries, `Terapkan kebijakan` button (disabled until
+    tax policy). Expanded: shadcn `RadioGroup` radio options with summaries, `Terapkan kebijakan` button (disabled until
     changed/closed). On change: toast `${policy.title} diperbarui`; `kebijakan-akuntansi` note resets to
     `needs_human` for policies that affect the note; `tax_regime` changes `/laporan` tax tab and does not reopen
     C-02. Closed policies show lock copy and no apply button.
@@ -229,10 +235,11 @@ Links to `/laporan`, `/kepatuhan`, and `/transisi` sit in the card header/help c
 ### 2.8 Navigation and command palette
 - Desktop sidebar: existing primary (Ringkasan, AI Box, Persetujuan with pending badge, Buku besar, Tanya, Jejak
   audit) plus a **"Pelaporan SAK EP"** group: **Laporan keuangan**, **Kepatuhan** (blocker badge while open),
-  **Transisi SAK EP**. "Segera hadir", agent status, settings and profile stay below.
+  **Transisi SAK EP**. Settings stays below. No brand block, agent-status card, profile block, or "Segera hadir"
+  Penggajian/Persediaan menu.
 - Mobile bottom bar (six equal cells): **Ringkas, AI Box, Tinjau (pending badge), Laporan, Kepatuhan (blocker
-  badge), Lainnya**. `Lainnya` opens a bottom sheet: **Kerja** (Buku besar, Tanya, Jejak audit, Peta jalan,
-  Pengaturan) and **Pelaporan SAK EP** (Transisi SAK EP). The sheet closes on backdrop, close button, Escape or
+  badge), Lainnya**. `Lainnya` opens a bottom sheet: **Kerja** (Buku besar, Tanya, Jejak audit, Pengaturan) and
+  **Pelaporan SAK EP** (Transisi SAK EP). The sheet closes on backdrop, close button, Escape or
   navigation; body scroll locks while open; the tab shows an active bar when a sheet destination is current.
 - Command palette (`CommandPalette`) gets Laporan keuangan, Kepatuhan, Transisi SAK EP and `Tutup periode`.
 - Main column no longer caps at 1280px: it fills the viewport beside the 264px sidebar (`lg:px-8 xl:px-10`), so
@@ -336,10 +343,11 @@ check: `make check` (Go + frontend). UI was verified from code and DOM-level bro
 
 ### 5.2 Verification performed
 
-- `npx tsc --noEmit`, `npm run lint`, `npm run build` clean; all twelve routes prerender statically
-  (`/`, `/box`, `/review`, `/ledger`, `/ask`, `/audit`, `/settings`, `/roadmap`, `/laporan`, `/kepatuhan`,
-  `/kepatuhan/tutup`, `/transisi`).
-- In-browser DOM scan at **1440 px and 390 px** across all twelve routes: zero page overflow, exactly one `h1` per
+- `npx tsc --noEmit`, `npm run lint`, `npm run build` clean; all thirteen routes prerender statically (Mermaid
+  diagrams are client-only via `next/dynamic`, `ssr: false`)
+  (`/`, `/box`, `/review`, `/ledger`, `/ask`, `/audit`, `/settings`, `/roadmap`, `/cara-kerja`, `/laporan`,
+  `/kepatuhan`, `/kepatuhan/tutup`, `/transisi`).
+- In-browser DOM scan at **1440 px and 390 px** across all thirteen routes: zero page overflow, exactly one `h1` per
   route, zero unnamed visible interactive controls. At 1920 px the main column measured 1656 px beside the
   sidebar (no 1280 px cap).
 - Flows: Settings SAK EP → SAK EMKM save and back; `/laporan` tabs + deep link (`?tab=`), source count → line
@@ -357,5 +365,3 @@ check: `make check` (Go + frontend). UI was verified from code and DOM-level bro
 - Numbers are illustrative for the demo dataset; no assurance, no official SAK EP text excerpts beyond references
   and no tax advice. SAK EP chapters are referenced by statement/disclosure name, not paragraph text.
 - Line drilldowns link to existing journal drawer; they do not render source documents inline.
-- The eight original screenshots in `docs/screenshots/` predate the SAK EP extension and do not show the new
-  surfaces; this pass was verified from code and DOM checks, without new screenshots.

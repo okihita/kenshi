@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
 import { JournalDrawer } from "@/components/JournalDetail";
 import ReportAssistantDrawer from "@/components/ReportAssistantDrawer";
+import { usePageAskContext } from "@/components/AssistantProvider";
 import {
   Badge,
   Button,
@@ -66,6 +67,8 @@ export default function LaporanPage() {
   const [journalId, setJournalId] = useState<string | null>(null);
   const [askOpen, setAskOpen] = useState(false);
 
+  usePageAskContext(useMemo(() => ({ tab }), [tab]));
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const raw = new URLSearchParams(window.location.search).get("tab");
@@ -100,18 +103,9 @@ export default function LaporanPage() {
             : "Disusun berdasarkan standar akuntansi dari jurnal yang sudah diposting. Belum diaudit."
         }
         actions={
-          <>
-            <Button variant="secondary" icon="chat" onClick={() => setAskOpen(true)}>
-              Tanya laporan ini
-            </Button>
-            <Link
-              href="/kepatuhan"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-card px-3.5 text-[13px] font-medium text-ink shadow-[0_1px_2px_rgba(13,33,55,0.06)] transition-colors hover:bg-paper active:translate-y-px"
-            >
-              <Icon name="shield" className="h-4 w-4" />
-              Kepatuhan
-            </Link>
-          </>
+          <Button variant="secondary" icon="chat" onClick={() => setAskOpen(true)}>
+            Tanya laporan ini
+          </Button>
         }
       />
 

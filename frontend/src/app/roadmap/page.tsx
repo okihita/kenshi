@@ -7,7 +7,7 @@ import { Badge, Button, Card, PageHeader, buttonStyles } from "@/components/ui";
 import { useToast } from "@/components/toast";
 
 const ACCOUNTING_FEATURES = [
-  "AI Box: mutasi bank, tagihan vendor, faktur, JSON",
+  "AI Box: PDF, foto struk (OCR), Word, Excel — mutasi bank, faktur, tagihan vendor",
   "Klasifikasi dengan aturan + alasan, keyakinan, sumber",
   "Pencocokan invoice ↔ bank (nominal, arah, tanggal, referensi)",
   "Draf jurnal seimbang, PPN Masukan & Keluaran dari dokumen",
@@ -39,7 +39,10 @@ export default function RoadmapPage() {
     toast.push({
       tone: "info",
       title: `Ketertarikan pada ${name} dicatat`,
-      description: "Mode demo — tidak ada data yang dikirim keluar dari browser ini.",
+      description:
+        process.env.NEXT_PUBLIC_USE_API === "1"
+          ? "Mode API — minat disimpan sebagai toast demo; tidak ada data yang dikirim ke luar server lokal."
+          : "Mode demo — tidak ada data yang dikirim keluar dari browser ini.",
     });
   };
 

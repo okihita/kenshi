@@ -1,14 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
+import { usePageAskContext } from "@/components/AssistantProvider";
 import {
   Badge,
   Button,
   Card,
   EmptyState,
   ErrorBox,
+  Input,
   Kicker,
   PageHeader,
   SectionTitle,
@@ -23,11 +25,63 @@ import { JournalDrawer } from "@/components/JournalDetail";
 import { useApi, useJakartaMonth } from "@/lib/hooks";
 import { formatDate, formatIDR, formatPct } from "@/lib/format";
 import { accountTypeLabel } from "@/lib/labels";
+import {
+  LEDGER_DEFAULT_SORT,
+  defaultLedgerSortDirection,
+  sortLedgerRows,
+  type LedgerSort,
+  type LedgerSortKey,
+} from "@/lib/ledger-view";
 import type { LedgerRow, MonthPL, TaxReport, TrialBalance } from "@/lib/api";
 
 type Tab = "pl" | "tb" | "ledger" | "tax";
 
 const TYPE_ORDER = ["asset", "liability", "equity", "revenue", "expense"];
+
+function SortHeader({
+  label,
+  column,
+  align = "left",
+  sort,
+  onSort,
+  className,
+}: {
+  label: string;
+  column: LedgerSortKey;
+  align?: "left" | "right";
+  sort: LedgerSort;
+  onSort: (key: LedgerSortKey) => void;
+  className?: string;
+}) {
+  const active = sort.key === column;
+  return (
+    <th
+      scope="col"
+      aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
+      className={className}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(column)}
+        title={`Urutkan berdasarkan ${label.toLowerCase()}`}
+        className={cx(
+          "inline-flex w-full cursor-pointer items-center gap-1 rounded-sm font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35",
+          align === "right" ? "justify-end" : "text-left",
+        )}
+      >
+        {label}
+        <Icon
+          name="chevron-down"
+          className={cx(
+            "h-3 w-3 shrink-0 transition-transform",
+            active ? "text-forest" : "text-muted/40",
+            active && sort.dir === "asc" && "rotate-180",
+          )}
+        />
+      </button>
+    </th>
+  );
+}
 
 export default function LedgerPage() {
   const toast = useToast();
@@ -39,8 +93,27 @@ export default function LedgerPage() {
 
   const [tab, setTab] = useState<Tab>("pl");
   const [q, setQ] = useState("");
+  const [sort, setSort] = useState<LedgerSort>(LEDGER_DEFAULT_SORT);
   const [visible, setVisible] = useState(60);
   const [detailId, setDetailId] = useState<string | null>(null);
+
+  usePageAskContext(useMemo(() => ({ tab }), [tab]));
+
+  // Deep links: /ledger?tab=pl|tb|ledger|tax — also the target of assistant actions.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const raw = new URLSearchParams(window.location.search).get("tab");
+      if (raw && ["pl", "tb", "ledger", "tax"].includes(raw)) setTab(raw as Tab);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const changeTab = (next: Tab) => {
+    setTab(next);
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", next === "pl" ? "/ledger" : `/ledger?tab=${next}`);
+    }
+  };
 
   const months = plApi.data?.months ?? [];
   const tb = tbApi.data ?? null;
@@ -64,13 +137,24 @@ export default function LedgerPage() {
     );
   }, [lines, q]);
 
+  const sortedLines = useMemo(() => sortLedgerRows(filteredLines, sort), [filteredLines, sort]);
+
+  const toggleSort = (key: LedgerSortKey) => {
+    setSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === "asc" ? "desc" : "asc" }
+        : { key, dir: defaultLedgerSortDirection(key) },
+    );
+    setVisible(60);
+  };
+
   const exportCsv = () => {
     const esc = (v: string | number): string => {
       const s = String(v);
       return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
     const header = ["Diposting", "Tanggal", "Jurnal", "Keterangan", "Kode akun", "Akun", "Debit", "Kredit"];
-    const body = filteredLines.map((l) => [
+    const body = sortedLines.map((l) => [
       l.posted_at,
       l.date,
       l.journal_id,
@@ -102,18 +186,12 @@ export default function LedgerPage() {
       <PageHeader
         title="Buku besar"
         description="Semua laporan dihitung ulang dari jurnal yang sudah diposting. Tidak ada saldo yang diisi manual dan tidak ada baris yang dihapus — pembatalan selalu lewat jurnal balik."
-        actions={
-          <Link href="/audit" className={buttonStyles("secondary", "md")}>
-            <Icon name="history" className="h-4 w-4" />
-            Jejak audit
-          </Link>
-        }
       />
 
       <div className="mb-4">
         <Segmented<Tab>
           value={tab}
-          onChange={setTab}
+          onChange={changeTab}
           options={[
             { value: "pl", label: "Laba rugi" },
             { value: "tb", label: "Neraca saldo" },
@@ -389,7 +467,7 @@ export default function LedgerPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="relative">
                     <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-                    <input
+                    <Input
                       value={q}
                       onChange={(e) => {
                         setQ(e.target.value);
@@ -397,8 +475,21 @@ export default function LedgerPage() {
                       }}
                       placeholder="Cari keterangan, akun, jurnal…"
                       aria-label="Cari baris buku besar"
-                      className="h-9 w-[220px] rounded-lg border border-line-strong bg-card pl-9 pr-3 text-[12.5px] text-ink shadow-[inset_0_1px_2px_rgba(13,33,55,0.05)] placeholder:text-muted/60 focus:border-forest/50 focus:outline-none focus:ring-2 focus:ring-forest/15 sm:w-[260px]"
+                      className="h-9 w-[220px] pl-9 pr-9 text-[12.5px] sm:w-[260px]"
                     />
+                    {q ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQ("");
+                          setVisible(60);
+                        }}
+                        aria-label="Hapus pencarian"
+                        className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-paper hover:text-ink"
+                      >
+                        <Icon name="x" className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
                   </div>
                   <Button variant="secondary" size="md" icon="download" onClick={exportCsv} disabled={filteredLines.length === 0}>
                     Ekspor CSV
@@ -416,20 +507,27 @@ export default function LedgerPage() {
                     <table className="w-full min-w-[860px] text-[12.5px]">
                       <thead>
                         <tr className="border-b border-line bg-paper/60">
-                          <th className="px-5 py-3 text-left font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted sm:px-6">Tanggal</th>
-                          <th className="px-3 py-3 text-left font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Jurnal</th>
-                          <th className="px-3 py-3 text-left font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Keterangan</th>
-                          <th className="px-3 py-3 text-left font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Akun</th>
-                          <th className="px-3 py-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Debit</th>
-                          <th className="px-5 py-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted sm:px-6">Kredit</th>
+                          <SortHeader label="Tanggal" column="date" sort={sort} onSort={toggleSort} className="px-5 py-3 sm:px-6" />
+                          <SortHeader label="Jurnal" column="journal" sort={sort} onSort={toggleSort} className="px-3 py-3" />
+                          <SortHeader label="Keterangan" column="description" sort={sort} onSort={toggleSort} className="px-3 py-3" />
+                          <SortHeader label="Akun" column="account" sort={sort} onSort={toggleSort} className="px-3 py-3" />
+                          <SortHeader label="Debit" column="debit" align="right" sort={sort} onSort={toggleSort} className="px-3 py-3" />
+                          <SortHeader label="Kredit" column="credit" align="right" sort={sort} onSort={toggleSort} className="px-5 py-3 sm:px-6" />
                         </tr>
                       </thead>
                       <tbody className="tnum divide-y divide-line/70">
-                        {filteredLines.slice(0, visible).map((l) => (
+                        {sortedLines.slice(0, visible).map((l) => (
                           <tr
                             key={l.id}
+                            tabIndex={0}
                             onClick={() => setDetailId(l.journal_id)}
-                            className="cursor-pointer transition-colors hover:bg-paper/70"
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                setDetailId(l.journal_id);
+                              }
+                            }}
+                            className="cursor-pointer transition-colors hover:bg-paper/70 focus-visible:bg-paper/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-forest/35"
                             title={`Buka ${l.journal_id}`}
                           >
                             <td className="whitespace-nowrap px-5 py-3 text-[11.5px] text-muted sm:px-6">{formatDate(l.date)}</td>
@@ -516,7 +614,7 @@ export default function LedgerPage() {
                     <div className="min-w-0 flex-1">
                       <h2 className="text-[18px] font-semibold leading-tight tracking-[-0.01em] text-ink">Belum ada PPN yang tercatat di buku besar</h2>
                       <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-muted">
-                        Kenshi hanya memisahkan PPN yang tertulis di dokumen — bukan menghitung tarif sendiri. Coba
+                        Buku besar ini hanya memisahkan PPN yang tertulis di dokumen — bukan menghitung tarif sendiri. Coba
                         unggah faktur dengan baris <code className="rounded-md border border-line bg-paper px-1.5 py-0.5 font-mono text-[11.5px] text-ink-soft">ppn:</code>{" "}
                         di AI Box, setujui drafnya, dan rekap ini akan terisi otomatis.
                       </p>

@@ -11,7 +11,6 @@ import {
   PageHeader,
   SectionTitle,
   Skeleton,
-  buttonStyles,
   cx,
 } from "@/components/ui";
 import { useToast } from "@/components/toast";
@@ -105,18 +104,6 @@ export default function TransisiPage() {
       <PageHeader
         title="Transisi SAK EP"
         description={`${plan.mode_label} · tanggal transisi ${plan.transition_date_label}. Selesaikan langkah berurutan; setiap langkah dan buktinya tercatat di jejak audit.`}
-        actions={
-          <>
-            <Link href="/laporan" className={buttonStyles("secondary", "md")}>
-              <Icon name="file-text" className="h-4 w-4" />
-              Laporan
-            </Link>
-            <Link href="/kepatuhan" className={buttonStyles("secondary", "md")}>
-              <Icon name="shield" className="h-4 w-4" />
-              Kepatuhan
-            </Link>
-          </>
-        }
       />
 
       {error ? (

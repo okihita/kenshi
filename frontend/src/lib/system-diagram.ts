@@ -1,0 +1,91 @@
+import type { IconName } from "@/components/icons";
+
+/**
+ * Source of truth for the "Cara kerja" system-design page. Both diagrams are
+ * Mermaid flowcharts rendered left to right (LR) by `MermaidDiagram`; the copy
+ * and limits stay in plain data so the page stays easy to keep honest.
+ */
+
+export const ACCOUNTING_WORKFLOW_MERMAID = `flowchart LR
+  A["AI Box<br/>dokumen masuk<br/>mutasi · tagihan · faktur"]:::input
+  B["Agen<br/>parse · klasifikasi<br/>cocokkan · draf jurnal"]:::agent
+  C{"Gerbang<br/>≤ batas &<br/>≥ ambang?"}:::gate
+  D["Posting<br/>otomatis"]:::ledger
+  E["Menunggu<br/>Persetujuan"]:::gate
+  F["Ditolak<br/>tercatat di audit"]:::stop
+  G["Buku besar<br/>append-only"]:::ledger
+  H["Keluaran<br/>laba rugi · PPN · SAK EP<br/>Tanya buku · audit"]:::output
+  R["Pembatalan ≤ 24 jam<br/>jurnal balik"]:::stop
+
+  A --> B --> C
+  C -- "ya" --> D
+  C -- "tidak" --> E
+  D --> G
+  E -- "setujui" --> G
+  E -- "tolak" --> F
+  G --> H
+  G -. "batalkan" .-> R
+
+  classDef input fill:#f1f3f2,stroke:#bcc8d2,color:#0d2137,stroke-width:1px;
+  classDef agent fill:#ffffff,stroke:#0f2c46,color:#0d2137,stroke-width:1.2px;
+  classDef gate fill:#fbf4df,stroke:#c9a44c,color:#4a3a16,stroke-width:1.2px;
+  classDef ledger fill:#0f2c46,stroke:#0f2c46,color:#ffffff,stroke-width:1px;
+  classDef output fill:#e9f4ef,stroke:#157a5e,color:#0e3b2e,stroke-width:1px;
+  classDef stop fill:#fbeceb,stroke:#b02a1c,color:#6b1a12,stroke-width:1px;
+`;
+
+export const SYSTEM_ARCHITECTURE_MERMAID = `flowchart LR
+  UI["UI Browser<br/>Next 16 · React 19 · shadcn"]:::client
+  AD["Adaptor API<br/>lib/api.ts + hooks"]:::neutral
+  MOCK["Mock browser<br/>localStorage · seed v4"]:::mock
+  GO["Go API + PostgreSQL<br/>36 rute · Docker"]:::go
+  LLM["Route /llm/chat · /llm/ocr<br/>server-only · frasa & OCR"]:::llm
+  CC["Command Code<br/>deepseek-v4.1-flash-fast"]:::external
+
+  UI --> AD
+  AD -- "default · mock" --> MOCK
+  AD -- "NEXT_PUBLIC_USE_API=1" --> GO
+  UI -. "frasa opsional" .-> LLM
+  LLM -. "chat/completions<br/>kunci server-side" .-> CC
+
+  classDef client fill:#f1f3f2,stroke:#bcc8d2,color:#0d2137,stroke-width:1px;
+  classDef neutral fill:#ffffff,stroke:#0f2c46,color:#0d2137,stroke-width:1.2px;
+  classDef mock fill:#e9f4ef,stroke:#157a5e,color:#0e3b2e,stroke-width:1px;
+  classDef go fill:#e7eef5,stroke:#2a4d6b,color:#1c3347,stroke-width:1px;
+  classDef llm fill:#ebedf4,stroke:#3e4a6b,color:#2b3350,stroke-width:1px;
+  classDef external fill:#fbf4df,stroke:#c9a44c,color:#4a3a16,stroke-width:1px;
+`;
+
+export const ACCOUNTING_WORKFLOW_DESCRIPTION =
+  "Alur akuntansi dari kiri ke kanan: dokumen masuk ke AI Box, agen mem-parse, mengklasifikasi, mencocokkan, dan menyusun draf jurnal seimbang. Gerbang memposting otomatis bila nominal di bawah batas dan keyakinan di atas ambang; selain itu menunggu Persetujuan. Jurnal posted masuk buku besar append-only, lalu menjadi laporan, PPN, SAK EP, Tanya buku, dan Jejak audit. Pembatalan dalam 24 jam memakai jurnal balik di tanggal asli.";
+
+export const SYSTEM_ARCHITECTURE_DESCRIPTION =
+  "Arsitektur dari kiri ke kanan: UI browser berbicara lewat adaptor API bertipe ke backend mock di browser (default) atau Go API dengan PostgreSQL (NEXT_PUBLIC_USE_API=1, termasuk seluruh endpoint /api/compliance/*). Docker Compose menjalankan web Next.js mode API + api Go + container PostgreSQL. UI juga dapat memanggil route server /llm/chat dan /llm/ocr untuk merapikan jawaban resmi dan membaca gambar/PDF pindai; route itu memegang kunci Command Code di server dan tidak pernah mengirim kunci ke browser.";
+
+/** Visible page copy for the limits section. */
+export const SYSTEM_LIMITS: Array<{ icon: IconName; title: string; body: string }> = [
+  {
+    icon: "shield",
+    title: "Angka tidak lahir dari model",
+    body:
+      "Mesin deterministik menghitung saldo, margin, pajak, dan sitasi jurnal lebih dulu. Model hanya merapikan bahasa jawaban resmi; sumber, aksi, cakupan, dan penolakan tetap milik kode.",
+  },
+  {
+    icon: "sparkles",
+    title: "Bukan LangGraph, tool calling, atau RAG",
+    body:
+      "Tidak ada graph orkestrasi, tools, embedding, atau vector store. “Agen” adalah pipeline parse → klasifikasi → cocokkan → draf; LLM dipanggil satu kali (frasa) atau untuk saran kategori saat aturan ragu.",
+  },
+  {
+    icon: "layers",
+    title: "Mock dulu, Go lengkap",
+    body:
+      "Mode default berjalan di browser dengan localStorage. API Go + PostgreSQL kini mencakup seluruh kontrak — termasuk /api/compliance/* — dan berjalan di Docker Compose (compose.yaml) bersama web Next.js mode API + container Postgres bervolume kenshi-pg. Data demo fiktif untuk satu perusahaan; belum ada login atau multi-tenant.",
+  },
+  {
+    icon: "lock",
+    title: "Kunci tetap di server",
+    body:
+      "KENSHI_LLM_API_KEY hanya dibaca route server /llm/chat dan /llm/ocr, tidak pernah memakai prefiks NEXT_PUBLIC_. Permintaan tulis atau di luar cakupan ditolak deterministik tanpa pernah mencapai LLM; gambar OCR tidak disimpan.",
+  },
+];
