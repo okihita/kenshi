@@ -1,5 +1,5 @@
 // Curated, code-backed map from HTTP handlers → service functions → domain →
-// screens. The card on /cara-kerja renders this data; test/code-map.test.mts
+// screens. The card on /system-design renders this data; test/code-map.test.mts
 // verifies every file/symbol exists and every Go route is covered.
 
 export type CodeMapLayer = "HTTP" | "APP" | "AGENT" | "STORE" | "ROUTE";
@@ -987,7 +987,8 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
       { method: "POST", path: "/api/demo/seed" },
     ],
     ui: [
-      { href: "/cara-kerja", label: "Cara kerja", detail: "halaman ini · diagram, peta kode, dan Docker" },
+      { href: "/system-design", label: "System Design", detail: "diagram arsitektur, peta kode, evaluasi, dan Docker" },
+      { href: "/bantuan", label: "Bantuan", detail: "panduan pengguna, alur akuntansi, dan FAQ" },
       { href: "/settings", label: "Pengaturan · Data demo", detail: "indikator Mode API/Server & jumlah data tersimpan" },
     ],
   },
