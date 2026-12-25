@@ -683,9 +683,10 @@ export default function DashboardPage() {
             <div className="mt-2 space-y-3">
               {groupAuditByDay(recent_audit.slice(0, 5), timeZone, todayISO).map((group) => (
                 <div key={group.key}>
-                  <p className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">
-                    {group.label}
-                  </p>
+                  <div className="flex items-center gap-2.5 pt-1">
+                    <span className="text-[11.5px] font-semibold text-ink-soft">{group.label}</span>
+                    <span className="h-px flex-1 bg-line" aria-hidden="true" />
+                  </div>
                   <ul className="mt-1 divide-y divide-line/80">
                     {group.items.map((e) => {
                       const meta = actionMeta(e.action);
