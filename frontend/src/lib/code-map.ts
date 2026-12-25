@@ -572,13 +572,28 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
         does: "baca state + snapshot; status draft/final mengikuti periode",
       },
       {
+        layer: "HTTP",
+        file: "backend/internal/httpapi/compliance.go",
+        symbol: "exportReportPDF",
+        does: "GET /api/reports/export.pdf (Typst PDF atau ?format=typ, rate-limited)",
+      },
+      {
+        layer: "APP",
+        file: "backend/internal/app/report_export.go",
+        symbol: "ExportReportPayload",
+        does: "agregasi laporan, pajak, dan CALK ke payload data.json",
+      },
+      {
         layer: "APP",
         file: "backend/internal/app/compliance_compute.go",
         symbol: "buildStatements",
         does: "laba rugi, posisi keuangan, perubahan ekuitas, arus kas, validasi & tie-out",
       },
     ],
-    endpoints: [{ method: "GET", path: "/api/compliance/statements" }],
+    endpoints: [
+      { method: "GET", path: "/api/compliance/statements" },
+      { method: "GET", path: "/api/reports/export.pdf" },
+    ],
     ui: [
       { href: "/laporan?tab=profit_loss", label: "Laporan · Laba rugi", detail: "laba rugi + penghasilan komprehensif lain" },
       { href: "/laporan?tab=financial_position", label: "Laporan · Posisi keuangan", detail: "aset = liabilitas + ekuitas" },

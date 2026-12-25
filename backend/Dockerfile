@@ -12,7 +12,17 @@ RUN go build -trimpath -ldflags="-s -w" -o /out/kenshi-server ./cmd/server \
 
 # ---- runtime -------------------------------------------------------------
 FROM alpine:3.22 AS runtime
-RUN addgroup -S -g 10001 kenshi \
+ARG TYPST_VERSION=0.15.1
+RUN apk add --no-cache font-liberation font-dejavu curl xz \
+ && arch="$(uname -m)" \
+ && case "$arch" in x86_64) tarch="x86_64-unknown-linux-musl" ;; aarch64) tarch="aarch64-unknown-linux-musl" ;; *) echo "unsupported arch: $arch" >&2; exit 1 ;; esac \
+ && curl -fsSL "https://github.com/typst/typst/releases/download/v${TYPST_VERSION}/typst-${tarch}.tar.xz" -o /tmp/typst.tar.xz \
+ && tar -xJf /tmp/typst.tar.xz -C /tmp \
+ && mv "/tmp/typst-${tarch}/typst" /usr/local/bin/typst \
+ && chmod +x /usr/local/bin/typst \
+ && rm -rf /tmp/typst.tar.xz "/tmp/typst-${tarch}" \
+ && apk del curl xz \
+ && addgroup -S -g 10001 kenshi \
  && adduser -S -u 10001 -G kenshi kenshi
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /out/kenshi-server /app/kenshi-server
