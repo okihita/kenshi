@@ -1,27 +1,42 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Icon } from "./icons";
 import {
   Badge,
+  Button,
   ConfidenceTag,
   Drawer,
   ErrorBox,
   Kicker,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
   cx,
 } from "./ui";
+import { useToast } from "./toast";
 import { ArtifactViewerModal } from "./ArtifactViewerModal";
-import { useApi } from "@/lib/hooks";
+import { notifyDataChanged, useApi } from "@/lib/hooks";
 import { formatDate, formatDateTime, formatIDR } from "@/lib/format";
 import { statusMeta } from "@/lib/labels";
 import { artifactFormatLabel, shortHash } from "@/lib/artifact-store";
+import { uploadJournalEvidence } from "@/lib/api";
 import { ACCOUNTS } from "@/lib/mock/catalog";
-import type { Journal, JournalSource } from "@/lib/api";
+import type { Account, Journal, JournalSource } from "@/lib/api";
 
-const accountName = (code: string): string => ACCOUNTS.find((a) => a.code === code)?.name ?? "Akun";
+const resolveAccountName = (code: string, map?: Record<string, string>): string =>
+  map?.[code] ?? ACCOUNTS.find((a) => a.code === code)?.name ?? "Akun";
 
-export function JournalLines({ journal }: { journal: Journal }) {
+export function JournalLines({
+  journal,
+  accountsMap,
+}: {
+  journal: Journal;
+  accountsMap?: Record<string, string>;
+}) {
   const totalDebit = journal.lines.reduce((s, l) => s + l.debit, 0);
   const totalCredit = journal.lines.reduce((s, l) => s + l.credit, 0);
   return (
@@ -42,7 +57,7 @@ export function JournalLines({ journal }: { journal: Journal }) {
                   <span className="rounded-md border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px] text-ink-soft">
                     {l.account_code}
                   </span>
-                  <span className="font-medium text-ink">{accountName(l.account_code)}</span>
+                  <span className="font-medium text-ink">{resolveAccountName(l.account_code, accountsMap)}</span>
                 </div>
                 {l.memo ? <p className="mt-1 line-clamp-2 text-[11.5px] leading-snug text-muted">{l.memo}</p> : null}
               </td>
@@ -148,8 +163,43 @@ export function JournalSources({
 }
 
 /** Full detail blocks used inside the drawer (Review, Ledger, Tanya). */
-export function JournalDetail({ journal }: { journal: Journal }) {
+export function JournalDetail({
+  journal,
+  accountsMap,
+  onReload,
+}: {
+  journal: Journal;
+  accountsMap?: Record<string, string>;
+  onReload?: () => void;
+}) {
+  const toast = useToast();
   const meta = statusMeta(journal.status);
+  const isManual = journal.entry_mode === "manual";
+  const requiredDocs = journal.required_docs ?? [];
+  const missingDocs = journal.missing_docs ?? [];
+  const attachedTypes = new Set(journal.attached_doc_types ?? []);
+  const canAttach = (journal.status === "draft" || journal.status === "posted") && isManual && requiredDocs.length > 0;
+  const [docType, setDocType] = useState(missingDocs[0]?.key ?? requiredDocs[0]?.key ?? "general");
+  const [uploading, setUploading] = useState(false);
+  const lockRef = useRef(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const attach = async (file: File | undefined) => {
+    if (!file || lockRef.current || uploading) return;
+    lockRef.current = true;
+    setUploading(true);
+    try {
+      await uploadJournalEvidence(journal.id, file, docType || "general");
+      notifyDataChanged();
+      onReload?.();
+      toast.push({ tone: "success", title: "Bukti pendukung dilampirkan", description: `${journal.id} diperbarui.` });
+    } catch (e) {
+      toast.push({ tone: "error", title: "Gagal melampirkan bukti", description: e instanceof Error ? e.message : "Terjadi kesalahan." });
+    } finally {
+      lockRef.current = false;
+      setUploading(false);
+    }
+  };
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
@@ -219,8 +269,59 @@ export function JournalDetail({ journal }: { journal: Journal }) {
           <Kicker>Baris jurnal</Kicker>
           <span className="text-[11.5px] text-muted">{journal.lines.length} baris</span>
         </div>
-        <JournalLines journal={journal} />
+        <JournalLines journal={journal} accountsMap={accountsMap} />
       </div>
+
+      {canAttach ? (
+        <div className="rounded-lg border border-line bg-paper/45 p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <Kicker>Bukti pendukung manual</Kicker>
+            <Badge tone={missingDocs.length === 0 ? "mint" : "amber"}>
+              {missingDocs.length === 0 ? "Lengkap" : `Kurang ${missingDocs.length}`}
+            </Badge>
+          </div>
+          <ul className="mt-2 space-y-1 text-[12px]">
+            {requiredDocs.map((d) => {
+              const done = attachedTypes.has(d.key);
+              return (
+                <li key={d.key} className="flex items-center gap-2">
+                  <Icon
+                    name={done ? "check-circle" : "clock"}
+                    className={cx("h-3.5 w-3.5 shrink-0", done ? "text-mint-ink" : "text-amber-ink")}
+                  />
+                  <span className={done ? "text-mint-ink" : "text-ink-soft"}>{d.label}</span>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+            <Select value={docType} onValueChange={setDocType}>
+              <SelectTrigger aria-label="Pilih jenis bukti" className="h-8 w-[200px] text-[11.5px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {requiredDocs.map((d) => (
+                  <SelectItem key={d.key} value={d.key}>{d.label}</SelectItem>
+                ))}
+                <SelectItem value="general">Bukti pendukung lain</SelectItem>
+              </SelectContent>
+            </Select>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx"
+              className="hidden"
+              onChange={(e) => {
+                void attach(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <Button variant="secondary" size="sm" icon="upload" loading={uploading} onClick={() => fileRef.current?.click()}>
+              Lampirkan bukti
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       <div>
         <div className="mb-2 flex items-center justify-between">
@@ -242,6 +343,12 @@ export function JournalDrawer({
   onClose: () => void;
 }) {
   const { data, error, loading, reload } = useApi<Journal>(journalId ? `/api/journals/${encodeURIComponent(journalId)}` : null);
+  const accountsApi = useApi<{ accounts: Account[] }>(journalId ? "/api/accounts" : null);
+  const accountsMap = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const a of accountsApi.data?.accounts ?? []) m[a.code] = a.name;
+    return m;
+  }, [accountsApi.data]);
 
   return (
     <Drawer
@@ -269,7 +376,7 @@ export function JournalDrawer({
           <Skeleton className="h-24 rounded-lg" />
         </div>
       ) : data ? (
-        <JournalDetail journal={data} />
+        <JournalDetail journal={data} accountsMap={accountsMap} onReload={reload} />
       ) : (
         <div className={cx("text-sm text-muted")}>Pilih jurnal untuk melihat rinciannya.</div>
       )}

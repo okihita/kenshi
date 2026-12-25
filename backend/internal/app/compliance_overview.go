@@ -229,6 +229,33 @@ func buildChecks(cs complianceState, snap complianceSnapshot) []ComplianceCheck 
 			Status: map[bool]string{true: "pass", false: "warn"}[transitionDone == len(cs.TransitionSteps)], Blocking: false, Area: "transisi", Link: "/transisi",
 		})
 	}
+	missingManualCount := 0
+	for _, j := range snap.Journals {
+		if j.EntryMode != "manual" || j.Status == "rejected" || j.Status == "reversed" || len(j.RequiredDocs) == 0 {
+			continue
+		}
+		attached := make(map[string]bool, len(j.AttachedDocTypes))
+		for _, k := range j.AttachedDocTypes {
+			attached[k] = true
+		}
+		for _, reqDoc := range j.RequiredDocs {
+			if !attached[reqDoc.Key] {
+				missingManualCount++
+				break
+			}
+		}
+	}
+	if missingManualCount > 0 {
+		checks = append(checks, ComplianceCheck{
+			ID:       "manual-evidence",
+			Label:    "Bukti transaksi manual belum lengkap",
+			Detail:   fmt.Sprintf("%d transaksi manual masih kekurangan dokumen pendukung", missingManualCount),
+			Status:   "warn",
+			Blocking: false,
+			Area:     "jurnal",
+			Link:     "/review",
+		})
+	}
 	return checks
 }
 

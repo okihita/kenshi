@@ -145,9 +145,9 @@ func (a *App) IngestDocument(ctx context.Context, filename, content string) (Ing
 	return IngestResult{Document: doc, Items: items}, nil
 }
 
-// ListDocuments returns documents newest first.
+// ListDocuments returns ingested AI Box documents newest first (excluding journal-only evidence blobs).
 func (a *App) ListDocuments(ctx context.Context) ([]Document, error) {
-	rows, err := a.db.QueryContext(ctx, `SELECT id, kind, filename, uploaded_at, item_count, artifact_url, artifact_mime, artifact_sha256 FROM documents ORDER BY uploaded_at DESC, id DESC`)
+	rows, err := a.db.QueryContext(ctx, `SELECT id, kind, filename, uploaded_at, item_count, artifact_url, artifact_mime, artifact_sha256 FROM documents WHERE kind <> 'evidence' ORDER BY uploaded_at DESC, id DESC`)
 	if err != nil {
 		return nil, err
 	}
