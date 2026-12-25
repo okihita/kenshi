@@ -181,14 +181,20 @@ func (a *App) journalsOnAccounts(ctx context.Context, q execer, accounts []strin
 	return out, rows.Err()
 }
 
-// Ask answers a natural-language question strictly from the posted books.
-// Every number comes from a query; sources cite the journals behind it.
-// Deterministic and offline; the optional LLM is not needed for grounding.
+// Ask answers a natural-language question strictly from the posted books,
+// without screen context. Kept for callers and tests; HTTP uses AskWithContext.
 func (a *App) Ask(ctx context.Context, question string) (AskResult, error) {
+	return a.AskWithContext(ctx, question, AskContext{})
+}
+
+// AskWithContext answers a question and attaches read-only guardrails,
+// deep-link actions, the computed scope line and a context-aware audit event.
+func (a *App) AskWithContext(ctx context.Context, question string, rawCtx AskContext) (AskResult, error) {
 	question = strings.TrimSpace(question)
 	if question == "" {
 		return AskResult{}, fmt.Errorf("%w: pertanyaan wajib diisi", ErrInvalid)
 	}
+	context := sanitizeAskContext(rawCtx)
 	q := strings.ToLower(question)
 	res := AskResult{Question: question, Sources: []AnswerSource{}}
 
@@ -201,8 +207,55 @@ func (a *App) Ask(ctx context.Context, question string) (AskResult, error) {
 		return AskResult{}, err
 	}
 	note := pendingNote(pendingCount, pendingTotal)
+	postedCount, err := a.count(ctx, `SELECT COUNT(*) FROM journals WHERE status IN ('posted', 'reversed')`)
+	if err != nil {
+		return AskResult{}, err
+	}
+	labels := make([]string, 0, len(months))
+	for _, m := range months {
+		labels = append(labels, m.Label)
+	}
+	res.ScopeLabel = formatScopeLabel(postedCount, labels)
+
+	auditAnswer := func() error {
+		return audit(ctx, a.db, a.nowISO(), "user", "question.asked", "question", res.Intent,
+			fmt.Sprintf("Pertanyaan dijawab (%s): %s", res.Intent, truncateRunes(question, 120)),
+			askAuditDetail(res.Intent, context))
+	}
+	if guard := guardQuestion(question); guard != nil {
+		res.Intent, res.Answer = guard.Intent, guard.Answer
+		res.Actions = guard.Actions
+		if err := auditAnswer(); err != nil {
+			return AskResult{}, err
+		}
+		return res, nil
+	}
 
 	switch {
+	case containsAny(q, "draf", "menunggu", "persetujuan", "pending", "antrean", "antrian", "approval", "setujui", "disetujui"):
+		res.Intent = "pending"
+		if pendingCount == 0 {
+			res.Answer = "Tidak ada draf yang menunggu persetujuan — antrean bersih. Semua dokumen yang sudah diproses telah diposting ke buku besar."
+		} else {
+			drafts, err := a.ListJournals(ctx, "draft")
+			if err != nil {
+				return AskResult{}, err
+			}
+			lines := make([]string, 0, 3)
+			for i, j := range drafts {
+				if i >= 3 {
+					break
+				}
+				lines = append(lines, fmt.Sprintf("• %s — %s — %s (keyakinan %.0f%%)", j.ID, j.Description, FormatIDR(j.Amount), j.Confidence*100))
+			}
+			more := ""
+			if len(drafts) > 3 {
+				more = fmt.Sprintf("\n…dan %d draf lain.", len(drafts)-3)
+			}
+			res.Answer = fmt.Sprintf("Ada %d draf senilai %s yang menunggu persetujuan dan belum masuk buku besar:\n%s%s\nBuka halaman Persetujuan untuk menyetujui atau menolak draf.",
+				pendingCount, FormatIDR(pendingTotal), strings.Join(lines, "\n"), more)
+		}
+
 	case containsAny(q, "ringkas", "ringkasan", "kondisi bisnis", "overview", "summary", "gambaran umum"):
 		res.Intent = "summary"
 		a.answerSummary(ctx, &res, months, note)
@@ -244,9 +297,11 @@ func (a *App) Ask(ctx context.Context, question string) (AskResult, error) {
 		res.Intent = "summary"
 		a.answerSummary(ctx, &res, months, note)
 	}
-	if err := audit(ctx, a.db, a.nowISO(), "user", "question.asked", "question", res.Intent,
-		fmt.Sprintf("Pertanyaan dijawab (%s): %s", res.Intent, truncateRunes(question, 120)),
-		map[string]any{"intent": res.Intent}); err != nil {
+	if res.Sources == nil {
+		res.Sources = []AnswerSource{}
+	}
+	res.Actions = actionsForIntent(res.Intent, pendingCount)
+	if err := auditAnswer(); err != nil {
 		return AskResult{}, err
 	}
 	return res, nil

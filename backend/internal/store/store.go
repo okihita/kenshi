@@ -102,6 +102,11 @@ var migrations = []string{
 		summary TEXT NOT NULL,
 		detail TEXT NOT NULL DEFAULT '{}'
 	)`,
+	`CREATE TABLE IF NOT EXISTS compliance_state (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		data TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	)`,
 }
 
 // Open opens (and creates if needed) the SQLite database at path and applies

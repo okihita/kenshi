@@ -119,6 +119,14 @@ func (a *App) bootstrap(ctx context.Context) error {
 			return fmt.Errorf("bootstrap akun %s: %w", acc.Code, err)
 		}
 	}
+	defaults, err := json.Marshal(defaultComplianceState())
+	if err != nil {
+		return fmt.Errorf("bootstrap compliance: %w", err)
+	}
+	if _, err := a.db.ExecContext(ctx,
+		`INSERT OR IGNORE INTO compliance_state (id, data, updated_at) VALUES (1, ?, ?)`, string(defaults), now); err != nil {
+		return fmt.Errorf("bootstrap compliance: %w", err)
+	}
 	return nil
 }
 
