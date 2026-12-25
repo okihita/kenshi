@@ -27,7 +27,7 @@ Built as proof-of-work for the **Software Engineer (6-month contract)** role at 
 - **Deterministic core, AI at the edge:** Ledger balance invariants (`debits == credits`), idempotency, 24-hour journal reversals, PPN splitting (`1-1400` / `2-2000`), and audit trails are enforced strictly in Go + PostgreSQL. Real binary artifacts (PDF/JPG/DOCX/XLSX) are stored in **Google Cloud Storage** (`KENSHI_GCS_BUCKET`) on Cloud Run or **IndexedDB** in mock mode, validated with **magic-byte sniffing** + SHA-256 checksums + per-IP upload rate limits (`10/min`), and compared side-by-side against AI extraction on `/review` and `/box` (`ArtifactViewerModal`, with `DOMPurify`-sanitized `mammoth` DOCX previews). Optional LLM phrasing (`/llm/chat`) and vision OCR (`/llm/ocr`) run server-side only (never `NEXT_PUBLIC_*`) and are protected by per-IP sliding-window rate limits (`15/min` chat, `6/min` OCR).
 - **Full-stack parity (13 routes, 38 Go endpoints + 2 Next LLM routes):** Every screen works both in **API mode** (`NEXT_PUBLIC_USE_API=1`, live on `kenshi-ai.web.app` with 9 realistic PDF/JPG/DOCX seed artifacts and 31 journals covering Okt–Nov 2026) and zero-setup **browser mock mode** (25 documents and 83 journals covering Jun–Nov 2026 in `localStorage` + `IndexedDB`).
 - **Verification & Evals:**
-  - **69 Go test functions** across 5 packages (`go vet` + PostgreSQL 18 integration tests).
+  - **71 Go test functions** across 5 packages (`go vet` + PostgreSQL 18 integration tests).
   - **Reconciliation eval harness** (`make eval`, 25 golden Indonesian SMB cases): `25/25 (100.0%)` classification accuracy, `25/25 (100.0%)` direction-valid accounts, `25/25 (100.0%)` balanced drafts, `2/2 (100.0%)` PPN split accuracy, `2/2 (100.0%)` low-confidence fallback calibration.
   - Detailed browser, responsive, and API smoke logs live in [docs/VERIFICATION.md](docs/VERIFICATION.md).
 
@@ -55,22 +55,39 @@ Built as proof-of-work for the **Software Engineer (6-month contract)** role at 
 
 ## Quick Start
 
-Prerequisites: **Node.js 20+** (`npm test` requires Node ≥22.18). Optional: **Go 1.27+** and **Docker Desktop**.
+Prerequisites: **Node.js 20+** (`npm test` requires Node ≥22.18), **Go 1.27+**, and **Docker Desktop** (for local PostgreSQL).
 
 ```bash
-# 1. Zero-setup mock mode (in-browser localStorage)
-cd frontend && npm install && npm run dev   # http://localhost:3000
+git clone https://github.com/okihita/kenshi.git && cd kenshi
+make setup
+```
 
-# 2. Full stack: Next.js (API mode) + Go API + PostgreSQL 18
-make docker-up                              # http://localhost:3000
+### Choose a Local Mode
+
+| Mode | Command | Database | Raw Uploaded Files | Use Case |
+|---|---|---|---|---|
+| **Blank state (recommended for testing)** | `make dev-blank` | Disposable local Postgres 18 (`:5433`, empty ledger, no `-seed`) | `/tmp/kenshi-blank-artifacts` | Test first-run onboarding, uploads, OCR, and empty states safely |
+| **Demo / Prod DB** | `make dev-demo` | `KENSHI_DATABASE_URL` in `backend/.env.local` (no `-seed`) | `/tmp/kenshi-demo-artifacts` (or `KENSHI_GCS_BUCKET`) | Inspect or test against a Neon branch (or live demo DB — use care) |
+| **Full Docker Compose** | `make docker-up` | Local Postgres 18 container (`kenshi-pg` volume, auto-seeded) | `kenshi-artifacts` Docker volume | Self-contained full-stack containers on `:3000` |
+| **Browser mock (no Go/DB)** | `cd frontend && npm run dev` | Browser `localStorage` | Browser `IndexedDB` | Offline UI preview only |
+
+On startup, the Go API logs a credential-free target banner so you always know which database and artifact store are active:
+
+```text
+=== KENSHI API TARGET: LOCAL POSTGRES (127.0.0.1:5433/kenshi_blank) | seed=false | artifacts=local:/tmp/kenshi-blank-artifacts ===
 ```
 
 | Command | Purpose |
 |---|---|
+| `make dev-blank` | Start blank Postgres (`:5433`) + Go API (no `-seed`) + Next.js (API mode) on `:3000` |
+| `make reset-blank` | Delete `kenshi-blank-pg` and `/tmp/kenshi-blank-artifacts` so the next `make dev-blank` starts fresh |
+| `make dev-demo` | Start Go API against `backend/.env.local` (no `-seed`) + Next.js (API mode) on `:3000` |
 | `make eval` | Run the 25-case golden classification, PPN split, and double-entry eval harness |
 | `make test` | Start disposable PostgreSQL (`:55432`), run `go test ./...`, frontend node tests, and ESLint |
 | `make check` | Full gate: `go vet`, `go test ./...`, `make eval`, node tests, ESLint, and `next build` |
 | `make docker-up` / `make docker-down` | Start / stop `web` → `api` → `postgres` Compose stack |
+
+> **Safety tip for `make dev-demo`:** Point `backend/.env.local` at a **Neon dev branch** forked from `main` rather than the live database serving `https://kenshi-ai.web.app`. If `KENSHI_GCS_BUCKET` is unset locally, uploaded binary files stay in `/tmp/kenshi-demo-artifacts` on your machine while DB rows go to `KENSHI_DATABASE_URL`.
 
 ### Optional Server-Side LLM & OCR
 
