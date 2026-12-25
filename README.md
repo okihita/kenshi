@@ -79,9 +79,10 @@ On startup, the Go API logs a credential-free target banner so you always know w
 
 | Command | Purpose |
 |---|---|
-| `make dev-blank` | Start blank Postgres (`:5433`) + Go API (no `-seed`) + Next.js (API mode) on `:3000` |
+| `make dev-blank` | Start blank Postgres (`:5433`) + Go API (`:8081`, no `-seed`) + Next.js (API mode) on `:3100` |
+| `make free-ports` | Stop orphaned processes listening on `:3100` and `:8081` |
 | `make reset-blank` | Delete `kenshi-blank-pg` and `/tmp/kenshi-blank-artifacts` so the next `make dev-blank` starts fresh |
-| `make dev-demo` | Start Go API against `backend/.env.local` (no `-seed`) + Next.js (API mode) on `:3000` |
+| `make dev-demo` | Start Go API against `backend/.env.local` (`:8081`, no `-seed`) + Next.js (API mode) on `:3100` |
 | `make eval` | Run the 25-case golden classification, PPN split, and double-entry eval harness |
 | `make test` | Start disposable PostgreSQL (`:55432`), run `go test ./...`, frontend node tests, and ESLint |
 | `make check` | Full gate: `go vet`, `go test ./...`, `make eval`, node tests, ESLint, and `next build` |
