@@ -729,29 +729,20 @@ export default function DashboardPage() {
 }
 
 function ComplianceStrip({ data, className }: { data: ComplianceOverview; className?: string }) {
-  const { checks_fail: checksFail, checks_pass: checksPass, checks_total: checksTotal, blockers, disclosures_pending: pendingNotes } = data.status;
+  const { checks_fail: checksFail, blockers, disclosures_pending: pendingNotes } = data.status;
   const hasFailure = checksFail > 0;
   const frameworkShort = data.framework === "SAK_EP" ? "SAK EP" : "SAK EMKM";
 
   const summaryParts = hasFailure
-    ? [
-        `Periode ${data.period.label}`,
-        `${checksFail} pemeriksaan gagal`,
-        `${checksPass}/${checksTotal} cek lulus`,
-      ]
+    ? [`Pembukuan ${data.period.label}`, `${checksFail} pemeriksaan gagal`]
     : pendingNotes > 0
       ? [
-          `${data.period.label} terbuka`,
-          `${pendingNotes} catatan menunggu`,
-          `${checksPass}/${checksTotal} cek lulus`,
+          `Pembukuan ${data.period.label} seimbang`,
+          `${pendingNotes} catatan laporan belum dikonfirmasi`,
         ]
       : blockers > 0
-        ? [
-            `${data.period.label} terbuka`,
-            `${blockers} hambatan`,
-            `${checksPass}/${checksTotal} cek lulus`,
-          ]
-        : [`${data.period.label} siap ditutup`, `${checksPass}/${checksTotal} cek lulus`];
+        ? [`Pembukuan ${data.period.label} seimbang`, `${blockers} langkah tutup buku tersisa`]
+        : [`Pembukuan ${data.period.label} siap ditutup`];
 
   return (
     <section
@@ -784,10 +775,12 @@ function ComplianceStrip({ data, className }: { data: ComplianceOverview; classN
         />
         <p className="min-w-0 leading-snug">
           <span className={cx("font-medium", hasFailure ? "text-rust-ink" : "text-ink")}>{summaryParts[0]}</span>
-          <span className={hasFailure ? "text-rust-ink/85" : "text-muted"}>
-            {" · "}
-            {summaryParts.slice(1).join(" · ")}
-          </span>
+          {summaryParts.length > 1 ? (
+            <span className={hasFailure ? "text-rust-ink/85" : "text-muted"}>
+              {" · "}
+              {summaryParts.slice(1).join(" · ")}
+            </span>
+          ) : null}
         </p>
       </div>
       <Link
