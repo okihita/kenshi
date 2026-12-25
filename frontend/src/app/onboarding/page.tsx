@@ -451,12 +451,18 @@ export default function OnboardingPage() {
                     Opsi lanjutan{" "}
                     <span className="font-normal text-muted">(opsional · bisa diubah nanti di Pengaturan)</span>
                   </p>
-                  <p className="mt-0.5 truncate text-[11.5px] text-muted">
-                    Mulai {startDate || "hari ini"} · Akhir tahun{" "}
-                    {YEAR_ENDS.find((y) => y.value === yearEnd)?.label.replace(" (standar kalender)", "") ?? yearEnd} ·{" "}
-                    {PURPOSES.find((p) => p.value === purpose)?.label ?? purpose} ·{" "}
-                    {taxRegime === "pp23_final" ? "PP 23/2018" : "PPh Badan 31E"} · {pkp ? "PKP" : "Non-PKP"}
-                  </p>
+                  {!advancedOpen ? (
+                    <p className="mt-0.5 truncate text-[11.5px] text-muted">
+                      Mulai {startDate || "hari ini"} · Tahun buku{" "}
+                      {YEAR_ENDS.find((y) => y.value === yearEnd)?.label
+                        .replace(" (standar kalender)", "")
+                        .replace("Desember", "Des")
+                        .replace("September", "Sep")
+                        .replace("Maret", "Mar")
+                        .replace("Juni", "Jun") ?? yearEnd}{" "}
+                      · {pkp ? "PKP" : "Non-PKP"}
+                    </p>
+                  ) : null}
                 </div>
                 <Icon
                   name="chevron-down"
