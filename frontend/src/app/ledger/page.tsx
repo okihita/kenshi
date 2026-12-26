@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Icon } from "@/components/icons";
 import { usePageAskContext } from "@/components/AssistantProvider";
 import {
@@ -87,7 +88,16 @@ function SortHeader({
 }
 
 export default function LedgerPage() {
+  return (
+    <Suspense fallback={<Skeleton className="h-[520px] rounded-2xl" />}>
+      <LedgerPageInner />
+    </Suspense>
+  );
+}
+
+function LedgerPageInner() {
   const toast = useToast();
+  const searchParams = useSearchParams();
   const [manualOpen, setManualOpen] = useState(false);
   const plApi = useApi<{ months: MonthPL[] }>("/api/reports/income-statement");
   const tbApi = useApi<TrialBalance>("/api/reports/trial-balance");
@@ -105,17 +115,21 @@ export default function LedgerPage() {
 
   usePageAskContext(useMemo(() => ({ tab }), [tab]));
 
-  // Deep links: /ledger?tab=pl|tb|ledger|tax|recon&q=... — also the target of assistant actions.
+  // Deep links: /ledger?tab=pl|tb|ledger|tax|recon&q=... — stays synced on intra-page navigation.
+  const urlTab = searchParams.get("tab");
+  const urlQ = searchParams.get("q");
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      const sp = new URLSearchParams(window.location.search);
-      const raw = sp.get("tab");
-      if (raw && ["pl", "tb", "ledger", "tax", "recon"].includes(raw)) setTab(raw as Tab);
-      const rawQ = sp.get("q");
-      if (rawQ) setQ(rawQ);
+      if (urlTab && ["pl", "tb", "ledger", "tax", "recon"].includes(urlTab)) {
+        setTab(urlTab as Tab);
+      }
+      if (urlQ !== null) {
+        setQ(urlQ);
+        setVisible(60);
+      }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [urlTab, urlQ]);
 
   const changeTab = (next: Tab) => {
     setTab(next);
