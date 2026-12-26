@@ -124,13 +124,8 @@ func loadComplianceSnapshot(ctx context.Context, q execer, cs complianceState) (
 		return complianceSnapshot{}, err
 	}
 	jRows.Close()
-	for i := range journals {
-		if journals[i].Lines, err = loadJournalLines(ctx, q, journals[i].ID); err != nil {
-			return complianceSnapshot{}, err
-		}
-		if journals[i].Sources, err = loadJournalSources(ctx, q, journals[i].ID); err != nil {
-			return complianceSnapshot{}, err
-		}
+	if err := attachJournalChildren(ctx, q, journals); err != nil {
+		return complianceSnapshot{}, err
 	}
 	return complianceSnapshot{Journals: journals, Accounts: accounts, CashAccounts: cashAccs, CompanyName: company.Name}, nil
 }

@@ -156,6 +156,83 @@ func (a *App) GetJournal(ctx context.Context, id string) (Journal, error) {
 	return j, nil
 }
 
+// attachJournalChildren batch-loads lines and sources for all given journals
+// in two SQL queries instead of 2*N sequential round-trips.
+func attachJournalChildren(ctx context.Context, q execer, journals []Journal) error {
+	if len(journals) == 0 {
+		return nil
+	}
+	idxByID := make(map[string]int, len(journals))
+	placeholders := make([]string, len(journals))
+	args := make([]any, len(journals))
+	for i := range journals {
+		id := journals[i].ID
+		idxByID[id] = i
+		journals[i].Lines = []ledger.Line{}
+		journals[i].Sources = []JournalSource{}
+		placeholders[i] = fmt.Sprintf("$%d", i+1)
+		args[i] = id
+	}
+	inClause := strings.Join(placeholders, ", ")
+
+	lineRows, err := q.QueryContext(ctx,
+		`SELECT journal_id, account_code, debit, credit, memo
+		 FROM journal_lines
+		 WHERE journal_id IN (`+inClause+`)
+		 ORDER BY journal_id, line_no`,
+		args...,
+	)
+	if err != nil {
+		return err
+	}
+	for lineRows.Next() {
+		var jid string
+		var l ledger.Line
+		if err := lineRows.Scan(&jid, &l.AccountCode, &l.Debit, &l.Credit, &l.Memo); err != nil {
+			lineRows.Close()
+			return err
+		}
+		if idx, ok := idxByID[jid]; ok {
+			journals[idx].Lines = append(journals[idx].Lines, l)
+		}
+	}
+	if err := lineRows.Err(); err != nil {
+		lineRows.Close()
+		return err
+	}
+	lineRows.Close()
+
+	srcRows, err := q.QueryContext(ctx,
+		`SELECT js.journal_id, js.document_id, COALESCE(d.filename, ''), js.quote,
+		        COALESCE(d.artifact_url, ''), COALESCE(d.artifact_mime, ''), COALESCE(d.artifact_sha256, '')
+		 FROM journal_sources js
+		 LEFT JOIN documents d ON d.id = js.document_id
+		 WHERE js.journal_id IN (`+inClause+`)
+		 ORDER BY js.journal_id, js.id`,
+		args...,
+	)
+	if err != nil {
+		return err
+	}
+	for srcRows.Next() {
+		var jid string
+		var s JournalSource
+		if err := srcRows.Scan(&jid, &s.DocumentID, &s.Filename, &s.Quote, &s.ArtifactURL, &s.ArtifactMime, &s.ArtifactSHA256); err != nil {
+			srcRows.Close()
+			return err
+		}
+		if idx, ok := idxByID[jid]; ok {
+			journals[idx].Sources = append(journals[idx].Sources, s)
+		}
+	}
+	if err := srcRows.Err(); err != nil {
+		srcRows.Close()
+		return err
+	}
+	srcRows.Close()
+	return nil
+}
+
 // ListJournals returns journals, newest first. status may be "" or "all" for
 // everything, or draft/posted/rejected/reversed.
 func (a *App) ListJournals(ctx context.Context, status string) ([]Journal, error) {
@@ -183,15 +260,12 @@ func (a *App) ListJournals(ctx context.Context, status string) ([]Journal, error
 		rows.Close()
 		return nil, err
 	}
-	// Close before issuing nested queries: the pool has a single connection.
+	// Close before issuing follow-up queries: the pool may hold a single connection.
 	rows.Close()
+	if err := attachJournalChildren(ctx, a.db, out); err != nil {
+		return nil, err
+	}
 	for i := range out {
-		if out[i].Lines, err = loadJournalLines(ctx, a.db, out[i].ID); err != nil {
-			return nil, err
-		}
-		if out[i].Sources, err = loadJournalSources(ctx, a.db, out[i].ID); err != nil {
-			return nil, err
-		}
 		a.decorateJournal(&out[i])
 	}
 	return out, nil
