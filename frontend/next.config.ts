@@ -23,6 +23,14 @@ const nextConfig: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
         ],
       },
+      {
+        // Prevent CDN/Firebase Hosting from pinning prerendered HTML for 1 year
+        // (s-maxage=31536000) across standalone Cloud Run deploys.
+        source: "/((?!_next/static|_next/image|api/|llm/|samples/|.*\\..*).*)",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=0, s-maxage=60, must-revalidate" },
+        ],
+      },
     ];
   },
   // Keep the demo viewport clean (no floating dev badge over the mobile tab bar).
