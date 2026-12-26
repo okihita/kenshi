@@ -12,6 +12,7 @@ import {
   EmptyState,
   ErrorBox,
   IconTile,
+  Input,
   Kicker,
   Modal,
   PageHeader,
@@ -36,7 +37,7 @@ import { notifyDataChanged, useApi } from "@/lib/hooks";
 import { formatDate, formatDateTime, formatIDR, timeLeft } from "@/lib/format";
 import { sendJSON, uploadJournalEvidence } from "@/lib/api";
 import { reviewTabFromParam, reviewTabHref, type ReviewTab } from "@/lib/review-view";
-import type { Account, Company, Journal } from "@/lib/api";
+import type { Account, BatchApproveResult, Company, Journal } from "@/lib/api";
 
 type Tab = ReviewTab;
 
@@ -75,6 +76,11 @@ export default function ReviewPage() {
   const [reverseTarget, setReverseTarget] = useState<Journal | null>(null);
   const [reversing, setReversing] = useState(false);
   const [postedLimit, setPostedLimit] = useState(8);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [monthFilter, setMonthFilter] = useState("all");
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
+  const [batchApproving, setBatchApproving] = useState(false);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
 
   // Deep links: /review?tab=drafts|posted|reversed|rejected keeps the queue tab
   // across refresh/back and makes shared links land on the right table.
@@ -93,16 +99,83 @@ export default function ReviewPage() {
     }
   };
 
-  const journals = journalsApi.data?.journals ?? [];
+  const journals = useMemo(() => journalsApi.data?.journals ?? [], [journalsApi.data]);
+  const allAccounts = useMemo(() => accountsApi.data?.accounts ?? [], [accountsApi.data]);
   const company = companyApi.data;
+
+  const availableMonths = useMemo(() => {
+    const set = new Set<string>();
+    for (const j of journals) {
+      if (j.date && j.date.length >= 7) set.add(j.date.slice(0, 7));
+    }
+    return [...set].sort().reverse();
+  }, [journals]);
+
+  const matchesFilter = (j: Journal): boolean => {
+    if (monthFilter !== "all" && j.date.slice(0, 7) !== monthFilter) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      j.id.toLowerCase().includes(q) ||
+      j.description.toLowerCase().includes(q) ||
+      j.lines.some((l) => l.account_code.toLowerCase().includes(q) || (l.memo ?? "").toLowerCase().includes(q))
+    );
+  };
 
   const drafts = journals.filter((j) => j.status === "draft");
   const posted = journals.filter((j) => j.status === "posted");
   const reversed = journals.filter((j) => j.status === "reversed");
   const rejected = journals.filter((j) => j.status === "rejected");
 
+  const filteredDrafts = drafts.filter(matchesFilter);
+  const filteredPosted = posted.filter(matchesFilter);
+  const filteredReversed = reversed.filter(matchesFilter);
+  const filteredRejected = rejected.filter(matchesFilter);
+
+  const highConfEligible = drafts.filter(
+    (j) => j.confidence >= 0.95 && !(j.entry_mode === "manual" && (j.missing_docs?.length ?? 0) > 0),
+  );
+
   const draftTotal = drafts.reduce((sum, j) => sum + j.amount, 0);
   const reversibleCount = posted.filter((j) => j.can_reverse).length;
+
+  const runBatchApprove = async () => {
+    if (batchApproving) return;
+    setBatchApproving(true);
+    try {
+      const res = await sendJSON<BatchApproveResult>("/api/journals/approve-batch", "POST", { min_confidence: 0.95 });
+      setBatchModalOpen(false);
+      notifyDataChanged();
+      toast.push({
+        tone: "success",
+        title: `${res.approved_count} draf disetujui massal`,
+        description: res.skipped_count > 0 ? `${res.skipped_count} draf dilewati (kurang bukti atau periode tertutup).` : "Semua draf memenuhi syarat telah diposting.",
+      });
+    } catch (e) {
+      toast.push({ tone: "error", title: "Gagal persetujuan massal", description: e instanceof Error ? e.message : "Terjadi kesalahan." });
+    } finally {
+      setBatchApproving(false);
+    }
+  };
+
+  const duplicateJournal = async (j: Journal) => {
+    if (duplicatingId) return;
+    setDuplicatingId(j.id);
+    try {
+      const created = await sendJSON<Journal>(`/api/journals/${j.id}/duplicate`, "POST");
+      notifyDataChanged();
+      toast.push({
+        tone: "success",
+        title: `Disalin sebagai draf ${created.id}`,
+        description: "Tinjau tanggal dan nominal sebelum menyetujui.",
+      });
+      changeTab("drafts");
+    } catch (e) {
+      toast.push({ tone: "error", title: "Gagal menduplikasi jurnal", description: e instanceof Error ? e.message : "Terjadi kesalahan." });
+    } finally {
+      setDuplicatingId(null);
+    }
+  };
 
   const openReject = (j: Journal) => {
     setRejectTarget(j);
@@ -219,18 +292,47 @@ export default function ReviewPage() {
         </span>
       </div>
 
-      {/* Tabs */}
+      {/* Tabs + Search / Month Filter */}
       <div>
-        <Segmented<Tab>
-          value={tab}
-          onChange={changeTab}
-          options={[
-            { value: "drafts", label: "Menunggu", count: drafts.length },
-            { value: "posted", label: "Diposting", count: posted.length },
-            { value: "reversed", label: "Dibatalkan", count: reversed.length },
-            { value: "rejected", label: "Ditolak", count: rejected.length || undefined },
-          ]}
-        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Segmented<Tab>
+            value={tab}
+            onChange={changeTab}
+            options={[
+              { value: "drafts", label: "Menunggu", count: drafts.length },
+              { value: "posted", label: "Diposting", count: posted.length },
+              { value: "reversed", label: "Dibatalkan", count: reversed.length },
+              { value: "rejected", label: "Ditolak", count: rejected.length || undefined },
+            ]}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              aria-label="Cari jurnal"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari ID / deskripsi…"
+              className="h-9 w-[200px] text-[12.5px]"
+            />
+            <Select value={monthFilter} onValueChange={setMonthFilter}>
+              <SelectTrigger aria-label="Filter bulan" className="h-9 w-[140px] text-[12.5px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua bulan</SelectItem>
+                {availableMonths.map((m) => (
+                  <SelectItem key={m} value={m}>
+                    {m}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {tab === "drafts" && highConfEligible.length >= 2 ? (
+              <Button variant="secondary" size="sm" icon="check" onClick={() => setBatchModalOpen(true)}>
+                Setujui {highConfEligible.length} (≥95%)
+              </Button>
+            ) : null}
+          </div>
+        </div>
         <p className="mt-2 hidden text-[12px] text-muted sm:block">
           {tab === "drafts"
             ? "Draf di sini belum memenuhi aturan otomatis — keputusannya ada di tombol di samping."
@@ -256,12 +358,12 @@ export default function ReviewPage() {
         <div className="mt-5 space-y-4">
           {/* ---------------------------------------------------- Drafts */}
           {tab === "drafts" ? (
-            drafts.length === 0 ? (
+            filteredDrafts.length === 0 ? (
               <div data-review-empty>
                 <EmptyState
                   icon="check-circle"
-                  title="Antrean bersih — tidak ada yang menunggu."
-                  description="Semua draf sudah Anda putuskan. Masukkan dokumen baru ke AI Box untuk memulai putaran berikutnya, atau periksa hasilnya di buku besar."
+                  title={drafts.length === 0 ? "Antrean bersih — tidak ada yang menunggu." : "Tidak ada draf cocok dengan filter."}
+                  description={drafts.length === 0 ? "Semua draf sudah Anda putuskan. Masukkan dokumen baru ke AI Box untuk memulai putaran berikutnya, atau periksa hasilnya di buku besar." : "Ubah kata kunci pencarian atau pilih bulan lain."}
                   action={
                     <div className="flex flex-wrap items-center justify-center gap-2">
                       <Link href="/box" className={buttonStyles("primary", "md")}>
@@ -279,11 +381,12 @@ export default function ReviewPage() {
             ) : (
               <>
                 <h2 className="sr-only">Draf menunggu persetujuan</h2>
-                {drafts.map((j) => (
+                {filteredDrafts.map((j) => (
                   <DraftCard
                     key={j.id}
                     journal={j}
                     company={company}
+                    accounts={allAccounts}
                     accountsMap={accountsMap}
                     approving={busyId === j.id}
                     disabled={busyId !== null}
@@ -297,29 +400,31 @@ export default function ReviewPage() {
 
           {/* ---------------------------------------------------- Posted */}
           {tab === "posted" ? (
-            posted.length === 0 ? (
-              <EmptyState title="Belum ada jurnal diposting" description="Jurnal yang disetujui atau diposting otomatis akan tampil di sini." />
+            filteredPosted.length === 0 ? (
+              <EmptyState title="Belum ada jurnal diposting" description={posted.length === 0 ? "Jurnal yang disetujui atau diposting otomatis akan tampil di sini." : "Tidak ada jurnal cocok dengan filter."} />
             ) : (
               <Card className="overflow-hidden">
                 <div className="flex flex-col items-start gap-1.5 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                   <SectionTitle>Jurnal diposting</SectionTitle>
-                  <span className="text-[12px] text-muted">{posted.length} jurnal · {reversibleCount} masih bisa dibatalkan</span>
+                  <span className="text-[12px] text-muted">{filteredPosted.length} jurnal · {reversibleCount} masih bisa dibatalkan</span>
                 </div>
                 <ul className="divide-y divide-line/80">
-                  {posted.slice(0, postedLimit).map((j) => (
+                  {filteredPosted.slice(0, postedLimit).map((j) => (
                     <HistoryRow
                       key={j.id}
                       journal={j}
                       variant="posted"
+                      duplicating={duplicatingId === j.id}
                       onOpen={() => setDetailId(j.id)}
                       onReverse={() => setReverseTarget(j)}
+                      onDuplicate={() => void duplicateJournal(j)}
                     />
                   ))}
                 </ul>
-                {postedLimit < posted.length ? (
+                {postedLimit < filteredPosted.length ? (
                   <div className="flex justify-center border-t border-line bg-paper/40 px-5 py-4">
                     <Button variant="ghost" size="sm" onClick={() => setPostedLimit((n) => n + 10)}>
-                      Tampilkan {Math.min(10, posted.length - postedLimit)} lagi
+                      Tampilkan {Math.min(10, filteredPosted.length - postedLimit)} lagi
                       <Icon name="chevron-down" className="h-3.5 w-3.5" />
                     </Button>
                   </div>
@@ -330,16 +435,16 @@ export default function ReviewPage() {
 
           {/* -------------------------------------------------- Reversed */}
           {tab === "reversed" ? (
-            reversed.length === 0 ? (
+            filteredReversed.length === 0 ? (
               <EmptyState icon="rotate" title="Belum ada yang dibatalkan" description="Pembatalan dilakukan lewat jurnal balik — jejak aslinya tidak dihapus." />
             ) : (
               <Card className="overflow-hidden">
                 <div className="flex flex-col items-start gap-1.5 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                   <SectionTitle>Dibatalkan lewat jurnal balik</SectionTitle>
-                  <span className="text-[12px] text-muted">{reversed.length} jurnal</span>
+                  <span className="text-[12px] text-muted">{filteredReversed.length} jurnal</span>
                 </div>
                 <ul className="divide-y divide-line/80">
-                  {reversed.map((j) => (
+                  {filteredReversed.map((j) => (
                     <HistoryRow key={j.id} journal={j} variant="reversed" onOpen={() => setDetailId(j.id)} />
                   ))}
                 </ul>
@@ -349,16 +454,16 @@ export default function ReviewPage() {
 
           {/* --------------------------------------------------- Rejected */}
           {tab === "rejected" ? (
-            rejected.length === 0 ? (
+            filteredRejected.length === 0 ? (
               <EmptyState icon="x" title="Belum ada draf yang ditolak" description="Kalau ada yang keliru, tolak dengan alasan supaya agen tidak mengulanginya." />
             ) : (
               <Card className="overflow-hidden">
                 <div className="flex flex-col items-start gap-1.5 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                   <SectionTitle>Ditolak</SectionTitle>
-                  <span className="text-[12px] text-muted">{rejected.length} draf</span>
+                  <span className="text-[12px] text-muted">{filteredRejected.length} draf</span>
                 </div>
                 <ul className="divide-y divide-line/80">
-                  {rejected.map((j) => (
+                  {filteredRejected.map((j) => (
                     <HistoryRow key={j.id} journal={j} variant="rejected" onOpen={() => setDetailId(j.id)} />
                   ))}
                 </ul>
@@ -498,6 +603,27 @@ export default function ReviewPage() {
         </p>
       </Modal>
 
+      <Modal
+        open={batchModalOpen}
+        onClose={() => setBatchModalOpen(false)}
+        title="Setujui draf keyakinan tinggi?"
+        subtitle={`${highConfEligible.length} draf dengan keyakinan ≥ 95% dan bukti lengkap`}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setBatchModalOpen(false)} disabled={batchApproving}>
+              Batal
+            </Button>
+            <Button variant="primary" icon="check" loading={batchApproving} onClick={() => void runBatchApprove()}>
+              Setujui {highConfEligible.length} draf
+            </Button>
+          </>
+        }
+      >
+        <p className="text-[13px] leading-relaxed text-muted">
+          Semua draf manual yang masih kurang bukti pendukung dan draf di periode tertutup otomatis dilewati. Setiap posting tetap tercatat di jejak audit dan dapat dibatalkan dalam 24 jam.
+        </p>
+      </Modal>
+
       <JournalDrawer journalId={detailId} onClose={() => setDetailId(null)} />
     </div>
   );
@@ -508,6 +634,7 @@ export default function ReviewPage() {
 function DraftCard({
   journal,
   company,
+  accounts,
   accountsMap,
   approving,
   disabled,
@@ -516,6 +643,7 @@ function DraftCard({
 }: {
   journal: Journal;
   company: Company | null;
+  accounts: Account[];
   accountsMap?: Record<string, string>;
   approving: boolean;
   disabled: boolean;
@@ -530,8 +658,39 @@ function DraftCard({
   const attachedTypes = new Set(journal.attached_doc_types ?? []);
   const [uploadDocType, setUploadDocType] = useState(missingDocs[0]?.key ?? requiredDocs[0]?.key ?? "general");
   const [uploadingEvidence, setUploadingEvidence] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editDate, setEditDate] = useState(journal.date);
+  const [editDesc, setEditDesc] = useState(journal.description);
+  const [editLines, setEditLines] = useState(journal.lines);
+  const [savingEdit, setSavingEdit] = useState(false);
   const evidenceLockRef = useRef(false);
   const evidenceInputRef = useRef<HTMLInputElement>(null);
+
+  const openEdit = () => {
+    setEditDate(journal.date);
+    setEditDesc(journal.description);
+    setEditLines(journal.lines.map((l) => ({ ...l })));
+    setEditing(true);
+  };
+
+  const saveEdit = async () => {
+    if (savingEdit) return;
+    setSavingEdit(true);
+    try {
+      await sendJSON<Journal>(`/api/journals/${journal.id}`, "PATCH", {
+        date: editDate,
+        description: editDesc.trim(),
+        lines: editLines,
+      });
+      setEditing(false);
+      notifyDataChanged();
+      toast.push({ tone: "success", title: "Draf diperbarui", description: `${journal.id} siap ditinjau ulang.` });
+    } catch (e) {
+      toast.push({ tone: "error", title: "Gagal menyimpan draf", description: e instanceof Error ? e.message : "Terjadi kesalahan." });
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const handleAttachEvidence = async (file: File | undefined) => {
     if (!file || evidenceLockRef.current || uploadingEvidence) return;
@@ -625,11 +784,90 @@ function DraftCard({
           ) : null}
 
           <div className="mt-4">
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-2 flex items-center justify-between gap-2">
               <p className="text-[11.5px] font-semibold text-ink">Usulan baris jurnal</p>
-              <span className="text-[11.5px] text-muted">{journal.lines.length} baris</span>
+              <div className="flex items-center gap-2">
+                <span className="text-[11.5px] text-muted">{journal.lines.length} baris</span>
+                {!editing ? (
+                  <button
+                    type="button"
+                    onClick={openEdit}
+                    className="cursor-pointer rounded-md border border-line bg-card px-2 py-0.5 text-[11px] font-medium text-ink-soft transition-colors hover:border-line-strong hover:bg-paper hover:text-ink"
+                  >
+                    Ubah draf
+                  </button>
+                ) : null}
+              </div>
             </div>
-            <JournalLines journal={journal} accountsMap={accountsMap} />
+            {editing ? (
+              <div className="space-y-3 rounded-lg border border-forest/30 bg-paper/50 p-3.5">
+                <div className="grid gap-2.5 sm:grid-cols-[160px_minmax(0,1fr)]">
+                  <div>
+                    <label htmlFor={`edit-date-${journal.id}`} className="block text-[11px] font-medium text-muted">
+                      Tanggal
+                    </label>
+                    <Input
+                      id={`edit-date-${journal.id}`}
+                      type="date"
+                      value={editDate}
+                      onChange={(e) => setEditDate(e.target.value)}
+                      className="mt-1 h-8 bg-card text-[12px]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor={`edit-desc-${journal.id}`} className="block text-[11px] font-medium text-muted">
+                      Deskripsi
+                    </label>
+                    <Input
+                      id={`edit-desc-${journal.id}`}
+                      value={editDesc}
+                      onChange={(e) => setEditDesc(e.target.value)}
+                      maxLength={200}
+                      className="mt-1 h-8 bg-card text-[12px]"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {editLines.map((line, idx) => (
+                    <div key={idx} className="grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_120px_120px]">
+                      <Select
+                        value={line.account_code}
+                        onValueChange={(nextCode) =>
+                          setEditLines((cur) => cur.map((l, i) => (i === idx ? { ...l, account_code: nextCode } : l)))
+                        }
+                      >
+                        <SelectTrigger aria-label={`Akun baris ${idx + 1}`} className="h-8 bg-card text-[12px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {accounts.map((a) => (
+                            <SelectItem key={a.code} value={a.code}>
+                              {a.code} — {a.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <span className="tnum text-right font-mono text-[11.5px] text-ink-soft">
+                        {line.debit > 0 ? `Dr ${formatIDR(line.debit)}` : "—"}
+                      </span>
+                      <span className="tnum text-right font-mono text-[11.5px] text-ink-soft">
+                        {line.credit > 0 ? `Cr ${formatIDR(line.credit)}` : "—"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center justify-end gap-2 border-t border-line pt-2.5">
+                  <Button variant="secondary" size="sm" onClick={() => setEditing(false)} disabled={savingEdit}>
+                    Batal
+                  </Button>
+                  <Button variant="primary" size="sm" icon="check" loading={savingEdit} onClick={() => void saveEdit()}>
+                    Simpan perubahan
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <JournalLines journal={journal} accountsMap={accountsMap} />
+            )}
           </div>
 
           {isManual && requiredDocs.length > 0 ? (
@@ -816,13 +1054,17 @@ function DraftCard({
 function HistoryRow({
   journal,
   variant,
+  duplicating,
   onOpen,
   onReverse,
+  onDuplicate,
 }: {
   journal: Journal;
   variant: "posted" | "reversed" | "rejected";
+  duplicating?: boolean;
   onOpen: () => void;
   onReverse?: () => void;
+  onDuplicate?: () => void;
 }) {
   const icon = variant === "rejected" ? "x" : journal.reverse_of ? "rotate" : journal.auto_posted ? "zap" : "check-circle";
   const tone: "rust" | "clay" | "lime" | "mint" =
@@ -874,22 +1116,29 @@ function HistoryRow({
         </span>
         <span className="flex shrink-0 items-center justify-end gap-1.5 sm:min-w-[132px]">
           {variant === "posted" ? (
-            journal.can_reverse ? (
-              <>
-                <Badge tone="amber" icon="clock" className="hidden xl:inline-flex">
-                  {timeLeft(journal.reversible_until)}
-                </Badge>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon="rotate"
-                  onClick={onReverse}
-                  className="border-clay-line text-clay-ink hover:border-clay hover:bg-clay-soft"
-                >
-                  Batalkan
+            <>
+              {onDuplicate ? (
+                <Button size="sm" variant="secondary" loading={duplicating} onClick={onDuplicate}>
+                  Catat ulang
                 </Button>
-              </>
-            ) : null
+              ) : null}
+              {journal.can_reverse ? (
+                <>
+                  <Badge tone="amber" icon="clock" className="hidden xl:inline-flex">
+                    {timeLeft(journal.reversible_until)}
+                  </Badge>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="rotate"
+                    onClick={onReverse}
+                    className="border-clay-line text-clay-ink hover:border-clay hover:bg-clay-soft"
+                  >
+                    Batalkan
+                  </Button>
+                </>
+              ) : null}
+            </>
           ) : variant === "reversed" ? (
             <Badge tone="clay" icon="rotate">
               Dibatalkan

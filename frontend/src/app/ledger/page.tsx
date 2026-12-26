@@ -33,9 +33,11 @@ import {
   type LedgerSort,
   type LedgerSortKey,
 } from "@/lib/ledger-view";
-import type { LedgerRow, MonthPL, TaxReport, TrialBalance } from "@/lib/api";
+import { isMockData } from "@/lib/api";
+import type { LedgerRow, MonthPL, ReconciliationView, TaxReport, TrialBalance } from "@/lib/api";
 
-type Tab = "pl" | "tb" | "ledger" | "tax";
+type Tab = "pl" | "tb" | "ledger" | "tax" | "recon";
+type ReconFilter = "all" | "unmatched" | "matched";
 
 const TYPE_ORDER = ["asset", "liability", "equity", "revenue", "expense"];
 
@@ -91,9 +93,11 @@ export default function LedgerPage() {
   const tbApi = useApi<TrialBalance>("/api/reports/trial-balance");
   const ledgerApi = useApi<{ lines: LedgerRow[] }>("/api/ledger?limit=600");
   const taxApi = useApi<TaxReport>("/api/reports/tax");
+  const reconApi = useApi<ReconciliationView>("/api/reconciliation");
   const monthFromClock = useJakartaMonth();
 
   const [tab, setTab] = useState<Tab>("pl");
+  const [reconFilter, setReconFilter] = useState<ReconFilter>("all");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<LedgerSort>(LEDGER_DEFAULT_SORT);
   const [visible, setVisible] = useState(60);
@@ -101,11 +105,14 @@ export default function LedgerPage() {
 
   usePageAskContext(useMemo(() => ({ tab }), [tab]));
 
-  // Deep links: /ledger?tab=pl|tb|ledger|tax — also the target of assistant actions.
+  // Deep links: /ledger?tab=pl|tb|ledger|tax|recon&q=... — also the target of assistant actions.
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      const raw = new URLSearchParams(window.location.search).get("tab");
-      if (raw && ["pl", "tb", "ledger", "tax"].includes(raw)) setTab(raw as Tab);
+      const sp = new URLSearchParams(window.location.search);
+      const raw = sp.get("tab");
+      if (raw && ["pl", "tb", "ledger", "tax", "recon"].includes(raw)) setTab(raw as Tab);
+      const rawQ = sp.get("q");
+      if (rawQ) setQ(rawQ);
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
@@ -121,6 +128,15 @@ export default function LedgerPage() {
   const tb = tbApi.data ?? null;
   const lines = useMemo(() => ledgerApi.data?.lines ?? [], [ledgerApi.data]);
   const tax = taxApi.data ?? null;
+  const recon = reconApi.data ?? null;
+  const reconItems = useMemo(() => {
+    const all = recon?.items ?? [];
+    const isMatched = (it: (typeof all)[number]) =>
+      it.match_status !== "unmatched" && it.journal_status !== "rejected" && Boolean(it.journal_id);
+    if (reconFilter === "all") return all;
+    if (reconFilter === "matched") return all.filter(isMatched);
+    return all.filter((it) => !isMatched(it));
+  }, [recon, reconFilter]);
 
   const currentMonth = monthFromClock ?? "9999-12";
   const closedMonths = months.filter((m) => m.month < currentMonth);
@@ -150,9 +166,40 @@ export default function LedgerPage() {
     setVisible(60);
   };
 
-  const exportCsv = () => {
+  const exportCsv = async (kind: "ledger" | "trial-balance" | "income-statement" = "ledger") => {
+    if (!isMockData()) {
+      try {
+        const res = await fetch(`/api/reports/export.csv?kind=${kind}`);
+        if (!res.ok) {
+          throw new Error((await res.text()) || `HTTP ${res.status}`);
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `kenshi-${kind}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        toast.push({
+          tone: "success",
+          title: "CSV diunduh",
+          description: `kenshi-${kind}.csv`,
+        });
+        return;
+      } catch (e) {
+        toast.push({
+          tone: "error",
+          title: "Gagal mengekspor CSV",
+          description: e instanceof Error ? e.message : "Terjadi kesalahan.",
+        });
+        return;
+      }
+    }
     const esc = (v: string | number): string => {
-      const s = String(v);
+      let s = String(v);
+      if (/^[\t\r\n]|^\s*[=+\-@]/.test(s)) s = `'${s}`;
       return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
     const header = ["Diposting", "Tanggal", "Jurnal", "Keterangan", "Kode akun", "Akun", "Debit", "Kredit"];
@@ -204,6 +251,7 @@ export default function LedgerPage() {
             { value: "tb", label: "Neraca saldo" },
             { value: "ledger", label: "Buku besar", count: lines.length },
             { value: "tax", label: "PPN" },
+            { value: "recon", label: "Rekonsiliasi", count: recon?.unmatched_count || undefined },
           ]}
         />
         <p className="mt-2 hidden text-[12px] text-muted lg:block">
@@ -215,7 +263,9 @@ export default function LedgerPage() {
               ? "Neraca saldo selalu seimbang setelah jurnal valid"
               : tab === "ledger"
                 ? "Setiap baris bisa dilacak ke jurnal dan dokumen sumbernya"
-                : "Hanya PPN yang tertulis di dokumen — bukan tarif otomatis"}
+                : tab === "recon"
+                  ? "Baris mutasi bank yang belum memiliki pasangan jurnal di buku besar"
+                  : "Hanya PPN yang tertulis di dokumen — bukan tarif otomatis"}
         </p>
       </div>
 
@@ -320,7 +370,12 @@ export default function LedgerPage() {
                     <SectionTitle>Laba rugi bulanan</SectionTitle>
                     <p className="mt-1 text-[12px] text-muted">Disusun dari jurnal posted · dalam Rupiah</p>
                   </div>
-                  <Badge tone="neutral">{months.length} bulan</Badge>
+                  <div className="flex items-center gap-2">
+                    <Badge tone="neutral">{months.length} bulan</Badge>
+                    <Button variant="secondary" size="sm" icon="download" onClick={() => void exportCsv("income-statement")}>
+                      Ekspor CSV
+                    </Button>
+                  </div>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[820px] text-[12.5px]">
@@ -396,11 +451,14 @@ export default function LedgerPage() {
                     <SectionTitle>Neraca saldo</SectionTitle>
                     <p className="mt-1 text-[12px] text-muted">Seluruh akun dengan pergerakan · dari jurnal yang sudah diposting</p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Badge tone={tb.balanced ? "mint" : "rust"} icon={tb.balanced ? "shield" : "alert"}>
                       {tb.balanced ? "Seimbang" : "Tidak seimbang"}
                     </Badge>
                     <Badge tone="neutral">{tb.rows.filter((r) => r.debit || r.credit).length} akun</Badge>
+                    <Button variant="secondary" size="sm" icon="download" onClick={() => void exportCsv("trial-balance")}>
+                      Ekspor CSV
+                    </Button>
                   </div>
                 </div>
                 <div
@@ -500,7 +558,7 @@ export default function LedgerPage() {
                       </button>
                     ) : null}
                   </div>
-                  <Button variant="secondary" size="md" icon="download" onClick={exportCsv} disabled={filteredLines.length === 0}>
+                  <Button variant="secondary" size="md" icon="download" onClick={() => void exportCsv("ledger")} disabled={filteredLines.length === 0}>
                     Ekspor CSV
                   </Button>
                 </div>
@@ -666,6 +724,167 @@ export default function LedgerPage() {
                   </p>
                 </div>
               )}
+            </div>
+          ) : null
+        ) : null}
+
+        {/* ------------------------------------------------------ Rekonsiliasi */}
+        {tab === "recon" ? (
+          reconApi.error && !reconApi.data ? (
+            <ErrorBox message={reconApi.error} onRetry={reconApi.reload} />
+          ) : reconApi.loading && !reconApi.data ? (
+            <div className="space-y-4">
+              <Skeleton className="h-28 rounded-2xl" />
+              <Skeleton className="h-[360px] rounded-2xl" />
+            </div>
+          ) : recon ? (
+            <div className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Card className="p-5">
+                  <Kicker>Tercatat</Kicker>
+                  <p className="tnum mt-2 text-[26px] font-semibold leading-none tracking-[-0.01em] text-mint-ink">
+                    {recon.matched_count}
+                  </p>
+                  <p className="mt-2 text-[11.5px] text-muted">Baris bank sudah tertaut ke jurnal</p>
+                </Card>
+                <Card className="p-5">
+                  <Kicker>Belum tercatat</Kicker>
+                  <p
+                    className={cx(
+                      "tnum mt-2 text-[26px] font-semibold leading-none tracking-[-0.01em]",
+                      recon.unmatched_count > 0 ? "text-amber-ink" : "text-ink",
+                    )}
+                  >
+                    {recon.unmatched_count}
+                  </p>
+                  <p className="mt-2 text-[11.5px] text-muted">Baris mutasi bank tanpa pasangan jurnal</p>
+                </Card>
+                <Card className="p-5">
+                  <Kicker>Total belum tercatat</Kicker>
+                  <p className="tnum mt-2 text-[26px] font-semibold leading-none tracking-[-0.01em] text-ink">
+                    {formatIDR(recon.unmatched_total)}
+                  </p>
+                  <p className="mt-2 text-[11.5px] text-muted">Nilai absolut dari baris yang belum dipasangkan</p>
+                </Card>
+              </div>
+
+              <Card className="overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
+                  <div>
+                    <SectionTitle>Rekonsiliasi mutasi bank</SectionTitle>
+                    <p className="mt-1 text-[12px] text-muted">
+                      {recon.total_count} baris mutasi bank terbaca · cocokkan atau catat yang belum tertaut
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Segmented<ReconFilter>
+                      value={reconFilter}
+                      onChange={setReconFilter}
+                      options={[
+                        { value: "all", label: "Semua", count: recon.total_count },
+                        { value: "unmatched", label: "Belum tercatat", count: recon.unmatched_count },
+                        { value: "matched", label: "Tercatat", count: recon.matched_count },
+                      ]}
+                    />
+                  </div>
+                </div>
+
+                {reconItems.length === 0 ? (
+                  <div className="p-5 sm:p-6">
+                    <EmptyState
+                      icon="check-circle"
+                      title={reconFilter === "unmatched" ? "Semua mutasi sudah tercatat" : "Belum ada mutasi bank"}
+                      description={
+                        reconFilter === "unmatched"
+                          ? "Tidak ada baris mutasi bank yang belum memiliki pasangan jurnal."
+                          : "Unggah mutasi bank di AI Box untuk mulai merekonsiliasi."
+                      }
+                      action={
+                        reconFilter !== "unmatched" ? (
+                          <Link href="/box" className={buttonStyles("primary", "sm")}>
+                            Buka AI Box
+                          </Link>
+                        ) : undefined
+                      }
+                    />
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[760px] text-[12.5px]">
+                      <thead>
+                        <tr className="border-b border-line bg-paper/60">
+                          <th className="px-5 py-3 text-left font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted sm:px-6">Tanggal</th>
+                          <th className="px-3 py-3 text-left font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Keterangan</th>
+                          <th className="px-3 py-3 text-left font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Arah</th>
+                          <th className="px-3 py-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Nominal</th>
+                          <th className="px-3 py-3 text-left font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Status</th>
+                          <th className="px-5 py-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted sm:px-6">Tindakan</th>
+                        </tr>
+                      </thead>
+                      <tbody className="tnum divide-y divide-line/70">
+                        {reconItems.map((it) => {
+                          const matched =
+                            it.match_status !== "unmatched" &&
+                            it.journal_status !== "rejected" &&
+                            Boolean(it.journal_id);
+                          return (
+                            <tr key={it.source_item_id} className="transition-colors hover:bg-paper/60">
+                              <td className="whitespace-nowrap px-5 py-3 text-[11.5px] text-muted sm:px-6">
+                                {formatDate(it.date)}
+                              </td>
+                              <td className="max-w-[280px] truncate px-3 py-3 text-ink-soft" title={it.description}>
+                                <span className="font-medium text-ink">{it.description}</span>
+                                {it.reference ? (
+                                  <span className="ml-1.5 font-mono text-[10.5px] text-muted">{it.reference}</span>
+                                ) : null}
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-3">
+                                <Badge tone={it.direction === "in" ? "mint" : "clay"}>
+                                  {it.direction === "in" ? "Masuk" : "Keluar"}
+                                </Badge>
+                              </td>
+                              <td
+                                className={cx(
+                                  "whitespace-nowrap px-3 py-3 text-right font-medium",
+                                  it.direction === "in" ? "text-mint-ink" : "text-clay-ink",
+                                )}
+                              >
+                                {formatIDR(it.amount)}
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-3">
+                                {matched ? (
+                                  <Badge tone="mint" dot>
+                                    {it.journal_status === "draft" ? "Draf" : "Tercatat"}
+                                  </Badge>
+                                ) : (
+                                  <Badge tone="amber" dot>
+                                    Belum tercatat
+                                  </Badge>
+                                )}
+                              </td>
+                              <td className="whitespace-nowrap px-5 py-3 text-right sm:px-6">
+                                {matched && it.journal_id ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setDetailId(it.journal_id ?? null)}
+                                    className="cursor-pointer rounded-md border border-forest/15 bg-lime-soft px-2 py-0.5 font-mono text-[11px] font-medium text-forest transition-colors hover:border-forest/40"
+                                  >
+                                    {it.journal_id}
+                                  </button>
+                                ) : (
+                                  <Link href="/box" className="text-[12px] font-medium text-forest hover:underline">
+                                    Catat di AI Box
+                                  </Link>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Card>
             </div>
           ) : null
         ) : null}

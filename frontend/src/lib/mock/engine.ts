@@ -1169,6 +1169,38 @@ export async function mockGet<T>(pathWithQuery: string): Promise<T> {
     const limit = Number(params.get("limit") ?? "300") || 300;
     return { lines: ledgerRows(s, limit) } as T;
   }
+  if (path === "/api/reconciliation") {
+    const items = s.sourceItems
+      .filter((it) => it.kind === "bank")
+      .slice()
+      .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+      .map((it) => {
+        const j = it.journal_id ? s.journals.find((x) => x.id === it.journal_id) : undefined;
+        const isMatched = Boolean(it.journal_id) && j?.status !== "rejected";
+        return {
+          source_item_id: it.id,
+          document_id: it.document_id,
+          date: it.date,
+          description: it.description,
+          amount: it.amount,
+          direction: it.direction,
+          reference: it.reference || undefined,
+          match_status: isMatched ? it.match_status || "matched" : "unmatched",
+          journal_id: it.journal_id || undefined,
+          journal_status: j?.status,
+        };
+      });
+    const matchedCount = items.filter((it) => it.match_status !== "unmatched").length;
+    const unmatchedItems = items.filter((it) => it.match_status === "unmatched");
+    const unmatchedTotal = unmatchedItems.reduce((sum, it) => sum + it.amount, 0);
+    return {
+      total_count: items.length,
+      matched_count: matchedCount,
+      unmatched_count: unmatchedItems.length,
+      unmatched_total: unmatchedTotal,
+      items,
+    } as T;
+  }
   if (path === "/api/reports/trial-balance") return trialBalance(s) as T;
   if (path === "/api/reports/income-statement") return { months: monthlyPL(s) } as T;
   if (path === "/api/reports/tax") return taxReport(s) as T;
@@ -1454,10 +1486,18 @@ export async function mockSend<T>(pathWithQuery: string, method: Method, bodyInp
     }
     const lines = rawLines.map((rl) => {
       const l = rl as Record<string, unknown>;
+      const debit = Number(l.debit ?? 0);
+      const credit = Number(l.credit ?? 0);
+      if (!Number.isSafeInteger(debit) || !Number.isSafeInteger(credit) || debit < 0 || credit < 0) {
+        throw new Error("Nominal debit/kredit harus bilangan bulat tidak negatif.");
+      }
+      if (debit > 0 && credit > 0) {
+        throw new Error("Satu baris jurnal tidak boleh memiliki debit dan kredit sekaligus.");
+      }
       return {
         account_code: String(l.account_code ?? ""),
-        debit: Number(l.debit ?? 0),
-        credit: Number(l.credit ?? 0),
+        debit,
+        credit,
         memo: String(l.memo ?? ""),
       };
     });
@@ -1507,6 +1547,115 @@ export async function mockSend<T>(pathWithQuery: string, method: Method, bodyInp
     save();
     await delay(380 + Math.random() * 180);
     return result as T;
+  }
+  const journalPatch = path.match(/^\/api\/journals\/([^/]+)$/);
+  if (method === "PATCH" && journalPatch) {
+    const id = decodeURIComponent(journalPatch[1]);
+    const j = findJournal(s, id);
+    if (j.status !== "draft") {
+      throw new Error(`Hanya draf yang dapat diubah (status saat ini: ${j.status}).`);
+    }
+    if (s.compliance.period.status === "closed") {
+      throw new Error(`Periode ${s.compliance.period.label} sudah ditutup.`);
+    }
+    const date = String(body.date ?? "").trim();
+    const description = String(body.description ?? "").trim();
+    const rawLines = Array.isArray(body.lines) ? body.lines : [];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !description || rawLines.length < 2) {
+      throw new Error("Lengkapi tanggal, deskripsi, dan minimal dua baris.");
+    }
+    const lines = rawLines.map((rl) => {
+      const l = rl as Record<string, unknown>;
+      const debit = Number(l.debit ?? 0);
+      const credit = Number(l.credit ?? 0);
+      if (!Number.isSafeInteger(debit) || !Number.isSafeInteger(credit) || debit < 0 || credit < 0) {
+        throw new Error("Nominal debit/kredit harus bilangan bulat tidak negatif.");
+      }
+      if (debit > 0 && credit > 0) {
+        throw new Error("Satu baris jurnal tidak boleh memiliki debit dan kredit sekaligus.");
+      }
+      return {
+        account_code: String(l.account_code ?? ""),
+        debit,
+        credit,
+        memo: String(l.memo ?? ""),
+      };
+    });
+    const deb = lines.reduce((sum, l) => sum + l.debit, 0);
+    const cred = lines.reduce((sum, l) => sum + l.credit, 0);
+    if (deb <= 0 || deb !== cred) {
+      throw new Error("Jurnal tidak seimbang: total debit harus sama dengan total kredit.");
+    }
+    j.date = date;
+    j.description = description;
+    j.lines = lines;
+    j.amount = deb;
+    pushAudit(s, new Date().toISOString(), "user", "journal.draft_updated", "journal", id, `Draf ${id} diperbarui: ${description}`);
+    save();
+    await delay(140);
+    return decorate(s, j) as T;
+  }
+  const journalDup = path.match(/^\/api\/journals\/([^/]+)\/duplicate$/);
+  if (method === "POST" && journalDup) {
+    const id = decodeURIComponent(journalDup[1]);
+    const src = findJournal(s, id);
+    if (s.compliance.period.status === "closed") {
+      throw new Error(`Periode ${s.compliance.period.label} sudah ditutup.`);
+    }
+    const seq = s.journals.reduce((max, x) => Math.max(max, x.seq), 0) + 1;
+    const newId = `JR-${pad4(seq)}`;
+    const now = new Date().toISOString();
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Jakarta",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const dup: Journal = {
+      id: newId,
+      seq,
+      date: today,
+      description: src.description,
+      status: "draft",
+      confidence: 1,
+      reasoning: `Duplikat dari ${src.id} (mode demo).`,
+      auto_posted: false,
+      created_at: now,
+      can_reverse: false,
+      amount: src.lines.reduce((sum, l) => sum + l.debit, 0),
+      entry_mode: "manual",
+      intent: src.intent,
+      lines: src.lines.map((l) => ({ ...l })),
+      sources: [],
+    };
+    s.journals.push(dup);
+    pushAudit(s, now, "user", "journal.duplicated", "journal", newId, `Duplikat ${src.id} → draf ${newId}`);
+    save();
+    await delay(140);
+    return decorate(s, dup) as T;
+  }
+  if (method === "POST" && path === "/api/journals/approve-batch") {
+    if (s.compliance.period.status === "closed") {
+      throw new Error(`Periode ${s.compliance.period.label} sudah ditutup.`);
+    }
+    const minConfidence = typeof body.min_confidence === "number" ? body.min_confidence : 0.95;
+    const drafts = s.journals.filter((j) => j.status === "draft");
+    const approvedIds: string[] = [];
+    const skippedIds: string[] = [];
+    for (const d of drafts) {
+      if (d.confidence < minConfidence || (d.entry_mode === "manual" && d.missing_docs && d.missing_docs.length > 0)) {
+        skippedIds.push(d.id);
+        continue;
+      }
+      await approve(d.id);
+      approvedIds.push(d.id);
+    }
+    return {
+      approved_count: approvedIds.length,
+      approved_ids: approvedIds,
+      skipped_count: skippedIds.length,
+      skipped_ids: skippedIds,
+    } as T;
   }
   const journalAction = path.match(/^\/api\/journals\/([^/]+)\/(approve|reject|reverse)$/);
   if (method === "POST" && journalAction) {
