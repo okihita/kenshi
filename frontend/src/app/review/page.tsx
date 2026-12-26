@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
+import { AccountCombobox } from "@/components/AccountCombobox";
 import {
   Badge,
   Button,
@@ -825,23 +826,15 @@ function DraftCard({
                 <div className="space-y-2">
                   {editLines.map((line, idx) => (
                     <div key={idx} className="grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_120px_120px]">
-                      <Select
+                      <AccountCombobox
                         value={line.account_code}
                         onValueChange={(nextCode) =>
                           setEditLines((cur) => cur.map((l, i) => (i === idx ? { ...l, account_code: nextCode } : l)))
                         }
-                      >
-                        <SelectTrigger aria-label={`Akun baris ${idx + 1}`} className="h-8 bg-card text-[12px]">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {accounts.map((a) => (
-                            <SelectItem key={a.code} value={a.code}>
-                              {a.code} — {a.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                        accounts={accounts}
+                        ariaLabel={`Akun baris ${idx + 1}`}
+                        className="h-8 bg-card text-[12px]"
+                      />
                       <span className="tnum text-right font-mono text-[11.5px] text-ink-soft">
                         {line.debit > 0 ? `Dr ${formatIDR(line.debit)}` : "—"}
                       </span>

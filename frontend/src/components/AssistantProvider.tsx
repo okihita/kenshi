@@ -61,6 +61,16 @@ export const ASSISTANT_GREETING =
  * covering it. Below 1280 it is an overlay drawer/sheet (see docs/ASK_PANEL.md §6.2 / §8).
  */
 export const ASSISTANT_DOCK_QUERY = "(min-width: 1280px)";
+const ASSISTANT_OPEN_STORAGE_KEY = "kenshi.assistant.open";
+
+function persistAssistantOpen(next: boolean) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(ASSISTANT_OPEN_STORAGE_KEY, next ? "1" : "0");
+  } catch {
+    // private mode / storage disabled: keep in-memory state
+  }
+}
 
 function persistAssistantPanelWidth(width: number) {
   if (typeof window === "undefined") return;
@@ -220,11 +230,20 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       const next = stored ?? ASSISTANT_PANEL_DEFAULT_WIDTH;
       panelWidthPreferenceRef.current = next;
       setPanelWidthPreference(next);
+      try {
+        const savedOpen = window.localStorage.getItem(ASSISTANT_OPEN_STORAGE_KEY) === "1";
+        if (savedOpen && window.matchMedia(ASSISTANT_DOCK_QUERY).matches && railVisibleForPath(pathname)) {
+          setOpen(true);
+        }
+      } catch {
+        // storage disabled: stay closed
+      }
     }, 0);
     return () => {
       window.removeEventListener("resize", readViewport);
       window.clearTimeout(id);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Track the dock threshold (1280px) — above it the panel pushes the content.
@@ -337,28 +356,33 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
     if (!railVisibleForPath(pathname)) return;
     setPanelModeState("ask");
     setOpen(true);
+    persistAssistantOpen(true);
   }, [pathname]);
 
   const openGuide = useCallback(() => {
     if (!railVisibleForPath(pathname)) return;
     setPanelModeState("guide");
     setOpen(true);
+    persistAssistantOpen(true);
   }, [pathname]);
 
   const closePanel = useCallback(() => {
     setOpen(false);
     setPanelModeState("ask");
+    persistAssistantOpen(false);
   }, []);
 
   const togglePanel = useCallback(() => {
     if (open) {
       setOpen(false);
       setPanelModeState("ask");
+      persistAssistantOpen(false);
       return;
     }
     if (!railVisibleForPath(pathname)) return;
     setPanelModeState("ask");
     setOpen(true);
+    persistAssistantOpen(true);
   }, [open, pathname]);
 
   const setPanelMode = useCallback((mode: AssistantPanelMode) => setPanelModeState(mode), []);
