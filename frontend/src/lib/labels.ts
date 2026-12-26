@@ -50,10 +50,20 @@ export function actionMeta(action: string): ActionMeta {
       return { label: "Agen berjalan", tone: "violet", icon: "sparkles" };
     case "journal.drafted":
       return { label: "Draf dibuat", tone: "amber", icon: "file-text" };
+    case "journal.manual_created":
+      return { label: "Jurnal manual dibuat", tone: "sky", icon: "plus" };
+    case "journal.draft_updated":
+      return { label: "Draf diperbarui", tone: "amber", icon: "file-text" };
+    case "journal.duplicated":
+      return { label: "Jurnal diduplikasi", tone: "neutral", icon: "layers" };
+    case "journal.evidence_attached":
+      return { label: "Bukti dilampirkan", tone: "sky", icon: "upload" };
     case "journal.auto_posted":
       return { label: "Diposting otomatis", tone: "lime", icon: "zap" };
     case "journal.approved":
       return { label: "Disetujui", tone: "mint", icon: "check-circle" };
+    case "journal.batch_approved":
+      return { label: "Disetujui massal", tone: "mint", icon: "check-circle" };
     case "journal.rejected":
       return { label: "Ditolak", tone: "rust", icon: "x" };
     case "journal.reversed":
@@ -62,10 +72,40 @@ export function actionMeta(action: string): ActionMeta {
       return { label: "Jurnal diposting", tone: "mint", icon: "book" };
     case "journal.opening":
       return { label: "Jurnal pembuka", tone: "neutral", icon: "book" };
+    case "account.created":
+      return { label: "Akun dibuat", tone: "neutral", icon: "plus" };
+    case "cash_account.created":
+      return { label: "Rekening dibuat", tone: "sky", icon: "bank" };
+    case "cash_account.updated":
+      return { label: "Rekening diubah", tone: "neutral", icon: "bank" };
+    case "onboarding.completed":
+      return { label: "Setup selesai", tone: "mint", icon: "check-circle" };
+    case "compliance.profile_updated":
+      return { label: "Profil kepatuhan diubah", tone: "neutral", icon: "shield" };
+    case "policy.updated":
+      return { label: "Kebijakan diubah", tone: "neutral", icon: "shield" };
+    case "disclosure.ai_drafted":
+      return { label: "Draf catatan AI", tone: "violet", icon: "sparkles" };
+    case "disclosure.confirmed":
+      return { label: "Catatan dikonfirmasi", tone: "mint", icon: "check-circle" };
+    case "disclosure.not_applicable":
+      return { label: "Catatan tidak berlaku", tone: "neutral", icon: "info" };
+    case "period.closed":
+      return { label: "Periode ditutup", tone: "mint", icon: "lock" };
+    case "period.reopened":
+      return { label: "Periode dibuka kembali", tone: "amber", icon: "rotate" };
+    case "period.rolled_over":
+      return { label: "Periode baru dibuka", tone: "sky", icon: "arrow-right" };
+    case "transition.step_completed":
+      return { label: "Langkah transisi selesai", tone: "mint", icon: "check-circle" };
+    case "transition.step_reopened":
+      return { label: "Langkah transisi dibuka", tone: "amber", icon: "rotate" };
     case "settings.updated":
       return { label: "Pengaturan diubah", tone: "neutral", icon: "settings" };
     case "question.asked":
       return { label: "Pertanyaan dijawab", tone: "violet", icon: "chat" };
+    case "report.question_asked":
+      return { label: "Tanya laporan dijawab", tone: "violet", icon: "chat" };
     default:
       return { label: action, tone: "neutral", icon: "info" };
   }

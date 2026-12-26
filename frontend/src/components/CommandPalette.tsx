@@ -15,13 +15,59 @@ import {
 } from "./shadcn/command";
 
 interface Command {
-  group: "Halaman" | "Tanya cepat";
+  group: "Aksi cepat" | "Halaman" | "Tanya cepat";
   label: string;
   hint: string;
   icon: IconName;
   href: string;
   keywords: string;
+  external?: boolean;
 }
+
+const QUICK_ACTIONS: Command[] = [
+  {
+    group: "Aksi cepat",
+    label: "Catat transaksi manual",
+    hint: "Buka form manual",
+    icon: "plus",
+    href: "/box?mode=manual",
+    keywords: "catat manual tambah transaksi jurnal baru",
+  },
+  {
+    group: "Aksi cepat",
+    label: "Masukkan dokumen",
+    hint: "Unggah ke AI Box",
+    icon: "upload",
+    href: "/box",
+    keywords: "upload unggah dokumen pdf struk faktur mutasi",
+  },
+  {
+    group: "Aksi cepat",
+    label: "Rekonsiliasi bank",
+    hint: "Cocokkan mutasi",
+    icon: "bank",
+    href: "/ledger?tab=recon",
+    keywords: "rekonsiliasi bank mutasi cocokkan unmatched",
+  },
+  {
+    group: "Aksi cepat",
+    label: "Ekspor PDF laporan keuangan",
+    hint: "Unduh PDF",
+    icon: "download",
+    href: "/api/reports/export.pdf",
+    keywords: "ekspor export pdf laporan keuangan typst unduh",
+    external: true,
+  },
+  {
+    group: "Aksi cepat",
+    label: "Ekspor CSV buku besar",
+    hint: "Unduh CSV",
+    icon: "download",
+    href: "/api/reports/export.csv?kind=ledger",
+    keywords: "ekspor export csv buku besar ledger unduh",
+    external: true,
+  },
+];
 
 const QUICK_QUESTIONS: Array<{ label: string; q: string; icon: IconName }> = [
   { label: "Kenapa margin bulan terakhir berubah?", q: "Kenapa margin bulan terakhir berubah?", icon: "trending-down" },
@@ -67,14 +113,20 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [activeValue, setActiveValue] = useState("");
 
-  const { pages, asks } = useMemo(() => {
+  const { actions, pages, asks } = useMemo(() => {
     const q = query.trim().toLowerCase();
     const matches = (c: Command) =>
       !q || `${c.label} ${c.hint} ${c.keywords}`.toLowerCase().includes(q);
-    return { pages: PAGES.filter(matches), asks: ASKS.filter(matches) };
+    return {
+      actions: QUICK_ACTIONS.filter(matches),
+      pages: PAGES.filter(matches),
+      asks: ASKS.filter(matches),
+    };
   }, [query]);
 
-  const firstValue = (pages[0] ?? asks[0])?.href ?? "";
+  const commandValue = (c: Command) => `${c.group}:${c.href}`;
+  const firstCmd = actions[0] ?? pages[0] ?? asks[0];
+  const firstValue = firstCmd ? commandValue(firstCmd) : "";
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -86,6 +138,10 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
 
   const go = (cmd: Command) => {
     onClose();
+    if (cmd.external) {
+      window.open(cmd.href, "_blank", "noopener,noreferrer");
+      return;
+    }
     // Quick questions ask in the global panel (or in the shared thread on /ask).
     if (cmd.group === "Tanya cepat") {
       openPanel();
@@ -97,8 +153,8 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
 
   const renderItem = (cmd: Command) => (
     <CommandItem
-      key={cmd.href}
-      value={cmd.href}
+      key={commandValue(cmd)}
+      value={commandValue(cmd)}
       keywords={[cmd.label, cmd.hint, cmd.keywords]}
       onSelect={() => go(cmd)}
     >
@@ -131,7 +187,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
         aria-label="Tutup pencarian"
         tabIndex={-1}
         onClick={onClose}
-        className="absolute inset-0 cursor-default animate-fade-in bg-ink/40 backdrop-blur-[3px]"
+        className="absolute inset-0 cursor-default animate-fade-in bg-ink/45"
       />
       <div className="relative w-full max-w-xl animate-scale-in overflow-hidden rounded-lg border border-line-strong bg-card shadow-[0_28px_70px_-28px_rgba(8,28,47,0.55)]">
         <Command
@@ -162,7 +218,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
           </CommandInput>
 
           <CommandList className="max-h-[52vh] overflow-y-auto px-2 py-2.5">
-            {pages.length === 0 && asks.length === 0 ? (
+            {actions.length === 0 && pages.length === 0 && asks.length === 0 ? (
               <div className="px-4 py-10 text-center" data-slot="command-empty">
                 <p className="text-[17px] font-semibold text-ink">Tidak ada yang cocok</p>
                 <p className="mt-1 text-sm text-muted">
@@ -171,6 +227,9 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
               </div>
             ) : (
               <>
+                {actions.length > 0 ? (
+                  <CommandGroup heading="Aksi cepat">{actions.map(renderItem)}</CommandGroup>
+                ) : null}
                 {pages.length > 0 ? (
                   <CommandGroup heading="Halaman">{pages.map(renderItem)}</CommandGroup>
                 ) : null}

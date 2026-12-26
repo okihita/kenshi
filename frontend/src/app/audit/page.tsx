@@ -1,7 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/icons";
+import { ActorAvatar } from "@/components/ActorAvatar";
+import { Pagination } from "@/components/Pagination";
+import { useToast } from "@/components/toast";
 import {
   Badge,
   Button,
@@ -13,6 +16,11 @@ import {
   Modal,
   PageHeader,
   Segmented,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
   cx,
 } from "@/components/ui";
@@ -24,18 +32,22 @@ import type { AuditEvent } from "@/lib/api";
 
 type ActorFilter = "all" | "user" | "agent" | "system";
 
-const JAKARTA = "Asia/Jakarta";
+const AUDIT_PAGE_SIZE_KEY = "kenshi.audit.pageSize";
+const ALLOWED_PAGE_SIZES = [10, 25, 50];
 
-function dayKey(iso: string): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: JAKARTA, year: "numeric", month: "2-digit", day: "2-digit" }).format(
-    new Date(iso),
-  );
+function dayKey(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(iso));
 }
 
-function dayTitle(key: string, now: Date | null): { label: string; sub: string } {
+function dayTitle(key: string, now: Date | null, timeZone: string): { label: string; sub: string } {
   if (now) {
-    const today = dayKey(now.toISOString());
-    const yesterday = dayKey(new Date(now.getTime() - 86_400_000).toISOString());
+    const today = dayKey(now.toISOString(), timeZone);
+    const yesterday = dayKey(new Date(now.getTime() - 86_400_000).toISOString(), timeZone);
     if (key === today) {
       const [y, m, d] = key.split("-").map(Number);
       return {
@@ -69,14 +81,38 @@ function dayTitle(key: string, now: Date | null): { label: string; sub: string }
 }
 
 export default function AuditPage() {
+  const toast = useToast();
   const { data, error, loading, reload } = useApi<{ events: AuditEvent[] }>("/api/audit?limit=400");
 
   const [q, setQ] = useState("");
   const [actor, setActor] = useState<ActorFilter>("all");
-  const [visible, setVisible] = useState(60);
+  const [pageSize, setPageSize] = useState<number>(10);
+  const [page, setPage] = useState<number>(1);
   const [selected, setSelected] = useState<AuditEvent | null>(null);
   const [timeZone] = useTimezone();
   const now = useClientNow();
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = Number(window.localStorage.getItem(AUDIT_PAGE_SIZE_KEY));
+        if (ALLOWED_PAGE_SIZES.includes(saved)) setPageSize(saved);
+      } catch {
+        // ignore storage errors
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const changePageSize = (next: number) => {
+    setPageSize(next);
+    setPage(1);
+    try {
+      window.localStorage.setItem(AUDIT_PAGE_SIZE_KEY, String(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const events = useMemo(() => data?.events ?? [], [data]);
 
@@ -89,18 +125,21 @@ export default function AuditPage() {
     });
   }, [events, q, actor]);
 
-  const shown = filtered.slice(0, visible);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, pageCount);
+  const startIdx = (safePage - 1) * pageSize;
+  const shown = filtered.slice(startIdx, startIdx + pageSize);
 
   const grouped = useMemo(() => {
     const out: Array<{ key: string; items: AuditEvent[] }> = [];
     for (const e of shown) {
-      const key = dayKey(e.at);
+      const key = dayKey(e.at, timeZone);
       const last = out[out.length - 1];
       if (last && last.key === key) last.items.push(e);
       else out.push({ key, items: [e] });
     }
     return out;
-  }, [shown]);
+  }, [shown, timeZone]);
 
   const counts = useMemo(() => {
     return {
@@ -111,11 +150,56 @@ export default function AuditPage() {
     };
   }, [events]);
 
+  const exportAuditCsv = () => {
+    const esc = (v: string | number): string => {
+      let s = String(v);
+      if (/^[\t\r\n]|^\s*[=+\-@]/.test(s)) s = `'${s}`;
+      return /[",\r\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const header = ["ID", "Waktu", "Aktor", "Label", "Aksi", "Entitas", "Entity ID", "Ringkasan"];
+    const body = filtered.map((e) => [
+      e.id,
+      formatDateTime(e.at, timeZone),
+      actorLabel(e.actor),
+      actionMeta(e.action).label,
+      e.action,
+      e.entity,
+      e.entity_id,
+      e.summary,
+    ]);
+    const csv = `\uFEFF${[header, ...body].map((r) => r.map(esc).join(",")).join("\n")}`;
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "jejak-audit-kenshi.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast.push({
+      tone: "success",
+      title: "CSV jejak audit diunduh",
+      description: `${filtered.length} peristiwa diekspor.`,
+    });
+  };
+
   return (
     <div>
       <PageHeader
         title="Jejak audit"
         description="Siapa melakukan apa, kapan, pada data mana. Setiap perubahan tercatat dalam transaksi yang sama dengan datanya — tidak ada perubahan diam-diam."
+        actions={
+          <Button
+            variant="secondary"
+            size="md"
+            icon="download"
+            disabled={filtered.length === 0}
+            onClick={exportAuditCsv}
+          >
+            Ekspor CSV
+          </Button>
+        }
       />
 
       {error && !data ? (
@@ -133,7 +217,7 @@ export default function AuditPage() {
             value={actor}
             onChange={(v) => {
               setActor(v);
-              setVisible(60);
+              setPage(1);
             }}
             options={[
               { value: "all", label: "Semua", count: counts.all },
@@ -150,7 +234,7 @@ export default function AuditPage() {
                 value={q}
                 onChange={(e) => {
                   setQ(e.target.value);
-                  setVisible(60);
+                  setPage(1);
                 }}
                 placeholder="Cari aktivitas, entitas, ID…"
                 aria-label="Cari jejak audit"
@@ -161,7 +245,7 @@ export default function AuditPage() {
                   type="button"
                   onClick={() => {
                     setQ("");
-                    setVisible(60);
+                    setPage(1);
                   }}
                   aria-label="Hapus pencarian"
                   className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-paper hover:text-ink"
@@ -178,7 +262,7 @@ export default function AuditPage() {
                   onClick={() => {
                     setQ("");
                     setActor("all");
-                    setVisible(60);
+                    setPage(1);
                   }}
                 >
                   Reset filter
@@ -212,7 +296,7 @@ export default function AuditPage() {
           ) : (
             <div className="mt-4 space-y-4">
               {grouped.map((group) => {
-                const title = dayTitle(group.key, now);
+                const title = dayTitle(group.key, now, timeZone);
                 return (
                   <Card key={group.key} className="overflow-hidden">
                     <div className="flex flex-wrap items-center gap-3 border-b border-line bg-paper/50 px-4 py-3 sm:px-5">
@@ -231,12 +315,15 @@ export default function AuditPage() {
                             <button
                               type="button"
                               onClick={() => setSelected(e)}
-                              className="-mx-2 grid w-[calc(100%+16px)] cursor-pointer grid-cols-[44px_64px_minmax(0,1fr)_16px] items-start gap-3 rounded-md px-2 py-3 text-left transition-colors hover:bg-paper/60 active:translate-y-px sm:grid-cols-[52px_76px_minmax(0,1fr)_20px]"
+                              className="-mx-2 grid w-[calc(100%+16px)] cursor-pointer grid-cols-[44px_76px_minmax(0,1fr)_16px] items-start gap-3 rounded-md px-2 py-3 text-left transition-colors hover:bg-paper/60 active:translate-y-px sm:grid-cols-[52px_88px_minmax(0,1fr)_20px]"
                             >
                               <span className="tnum pt-0.5 font-mono text-[11px] text-muted" title={timezoneShortLabel(timeZone)}>
                                 {formatTime(e.at, { timeZone })}
                               </span>
-                              <span className="pt-0.5 text-[11.5px] text-ink-soft">{actorLabel(e.actor)}</span>
+                              <span className="flex items-center gap-1.5 text-[11.5px] text-ink-soft">
+                                <ActorAvatar actor={e.actor} size="xs" />
+                                <span className="truncate">{actorLabel(e.actor)}</span>
+                              </span>
                               <span className="min-w-0">
                                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                   <Badge tone={meta.tone} dot>
@@ -245,7 +332,7 @@ export default function AuditPage() {
                                   <span className="text-[12.5px] leading-snug text-ink-soft">{e.summary}</span>
                                 </span>
                                 <span className="mt-1 block font-mono text-[10.5px] text-muted">
-                                  {e.action} · {e.entity}/{e.entity_id}
+                                  {e.entity}/{e.entity_id}
                                 </span>
                               </span>
                               <Icon name="chevron-right" className="mt-0.5 h-4 w-4 text-muted/50" />
@@ -258,32 +345,65 @@ export default function AuditPage() {
                 );
               })}
 
-              {visible < filtered.length ? (
-                <div className="flex flex-col items-center gap-2 pt-1">
-                  <Button variant="secondary" onClick={() => setVisible((v) => v + 60)}>
-                    Tampilkan 60 peristiwa lagi
-                    <Icon name="chevron-down" className="h-4 w-4" />
-                  </Button>
-                  <span className="text-[11.5px] text-muted">
-                    Menampilkan {Math.min(visible, filtered.length)} dari {filtered.length} peristiwa terbaru
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-2.5 text-[11.5px] text-muted">
+                  <span className="tnum">
+                    Menampilkan {startIdx + 1}–{Math.min(startIdx + pageSize, filtered.length)} dari {filtered.length} peristiwa
                   </span>
+                  <span aria-hidden="true">·</span>
+                  <div className="flex items-center gap-1.5">
+                    <span>Per halaman</span>
+                    <Select
+                      value={String(pageSize)}
+                      onValueChange={(v) => changePageSize(Number(v))}
+                    >
+                      <SelectTrigger
+                        aria-label="Jumlah peristiwa per halaman"
+                        className="h-7 w-[68px] px-2 text-[11.5px]"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ALLOWED_PAGE_SIZES.map((n) => (
+                          <SelectItem key={n} value={String(n)}>
+                            {n}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
-              ) : (
-                <p className="pb-1 text-center text-[11.5px] text-muted">
-                  Akhir jejak — {filtered.length} peristiwa ditampilkan.
-                </p>
-              )}
+                <Pagination
+                  page={safePage}
+                  pageCount={pageCount}
+                  onPageChange={(next) => {
+                    setPage(next);
+                    if (typeof window !== "undefined") {
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }
+                  }}
+                  label="Paginasi jejak audit"
+                />
+              </div>
             </div>
           )}
         </>
       )}
 
-      <AuditDetailModal event={selected} onClose={() => setSelected(null)} />
+      <AuditDetailModal event={selected} timeZone={timeZone} onClose={() => setSelected(null)} />
     </div>
   );
 }
 
-function AuditDetailModal({ event, onClose }: { event: AuditEvent | null; onClose: () => void }) {
+function AuditDetailModal({
+  event,
+  timeZone,
+  onClose,
+}: {
+  event: AuditEvent | null;
+  timeZone: string;
+  onClose: () => void;
+}) {
   if (!event) return null;
   const meta = actionMeta(event.action);
   return (
@@ -291,7 +411,7 @@ function AuditDetailModal({ event, onClose }: { event: AuditEvent | null; onClos
       open
       onClose={onClose}
       title={meta.label}
-      subtitle={`${formatDateTime(event.at)} · oleh ${actorLabel(event.actor)}`}
+      subtitle={`${formatDateTime(event.at, timeZone)} · oleh ${actorLabel(event.actor)}`}
       width="max-w-lg"
       footer={
         <Button variant="secondary" onClick={onClose}>
@@ -310,7 +430,10 @@ function AuditDetailModal({ event, onClose }: { event: AuditEvent | null; onClos
         <dl className="grid grid-cols-2 gap-2.5 text-[12.5px]">
           <div className="rounded-lg border border-line bg-card px-3.5 py-3">
             <dt className="text-[11px] font-medium text-muted">Aktor</dt>
-            <dd className="mt-1 font-medium text-ink">{actorLabel(event.actor)}</dd>
+            <dd className="mt-1 flex items-center gap-1.5 font-medium text-ink">
+              <ActorAvatar actor={event.actor} size="xs" />
+              {actorLabel(event.actor)}
+            </dd>
           </div>
           <div className="rounded-lg border border-line bg-card px-3.5 py-3">
             <dt className="text-[11px] font-medium text-muted">Aksi</dt>
@@ -324,7 +447,7 @@ function AuditDetailModal({ event, onClose }: { event: AuditEvent | null; onClos
           </div>
           <div className="rounded-lg border border-line bg-card px-3.5 py-3">
             <dt className="text-[11px] font-medium text-muted">Waktu</dt>
-            <dd className="mt-1 font-medium text-ink">{formatDateTime(event.at)}</dd>
+            <dd className="mt-1 font-medium text-ink">{formatDateTime(event.at, timeZone)}</dd>
           </div>
         </dl>
 
