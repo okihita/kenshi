@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -175,12 +176,31 @@ func (a *App) CreateManualIntentJournal(ctx context.Context, req ManualIntentReq
 		if fromCode == catCode {
 			return Journal{}, fmt.Errorf("%w: akun asal dan kategori tidak boleh sama", ErrInvalid)
 		}
-		reqCode = catCode
-		lines = []ledger.Line{
-			{AccountCode: catCode, Debit: req.Amount, Memo: desc},
-			{AccountCode: fromCode, Credit: req.Amount, Memo: "Uang keluar — " + desc},
+		if req.InterestAmount < 0 {
+			return Journal{}, fmt.Errorf("%w: nominal bunga tidak boleh negatif", ErrInvalid)
 		}
-		reasoning = fmt.Sprintf("Dicatat manual sebagai uang keluar (%s → %s).", fromCode, catAcc.Name)
+		if req.InterestAmount > 0 && catCode != ledger.AccountLoans {
+			return Journal{}, fmt.Errorf("%w: pemisahan bunga hanya berlaku untuk kategori Utang Bank & Pinjaman (2-3000)", ErrInvalid)
+		}
+		if req.InterestAmount > 0 && math.MaxInt64-req.Amount < req.InterestAmount {
+			return Journal{}, fmt.Errorf("%w: gabungan pokok dan bunga melebihi batas angka", ErrInvalid)
+		}
+		reqCode = catCode
+		if req.InterestAmount > 0 {
+			totalOut := req.Amount + req.InterestAmount
+			lines = []ledger.Line{
+				{AccountCode: ledger.AccountLoans, Debit: req.Amount, Memo: "Pokok pinjaman — " + desc},
+				{AccountCode: ledger.AccountBankFees, Debit: req.InterestAmount, Memo: "Bunga pinjaman — " + desc},
+				{AccountCode: fromCode, Credit: totalOut, Memo: "Cicilan pinjaman — " + desc},
+			}
+			reasoning = fmt.Sprintf("Dicatat manual sebagai cicilan pinjaman (%s → pokok %s + bunga %s).", fromCode, ledger.AccountLoans, ledger.AccountBankFees)
+		} else {
+			lines = []ledger.Line{
+				{AccountCode: catCode, Debit: req.Amount, Memo: desc},
+				{AccountCode: fromCode, Credit: req.Amount, Memo: "Uang keluar — " + desc},
+			}
+			reasoning = fmt.Sprintf("Dicatat manual sebagai uang keluar (%s → %s).", fromCode, catAcc.Name)
+		}
 
 	case "in":
 		if toCode == "" || catCode == "" {
@@ -233,7 +253,11 @@ func (a *App) CreateManualIntentJournal(ctx context.Context, req ManualIntentReq
 	if err := validateLinesDB(ctx, tx, lines); err != nil {
 		return Journal{}, err
 	}
-	reqs := agent.RequiredDocsFor(intent, reqCode, req.Amount, comp.PKP)
+	reqAmount := req.Amount
+	if intent == "out" && catCode == ledger.AccountLoans && req.InterestAmount > 0 {
+		reqAmount = req.Amount + req.InterestAmount
+	}
+	reqs := agent.RequiredDocsFor(intent, reqCode, reqAmount, comp.PKP)
 	reqDocsJSON, _ := json.Marshal(reqs.RequiredDocs)
 	taxMemosJSON, _ := json.Marshal(reqs.TaxMemos)
 

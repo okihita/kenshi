@@ -328,9 +328,29 @@ export default function DashboardPage() {
             <p className="tnum mt-1.5 text-[clamp(26px,3.2vw,38px)] font-semibold leading-none tracking-[-0.02em]">
               <CountMoney key={metrics.bank_balance + metrics.cash_balance} value={metrics.bank_balance + metrics.cash_balance} />
             </p>
-            <p className="tnum mt-2 font-mono text-[11px] text-white/55">
-              Kas {formatIDR(metrics.cash_balance)} · Bank {formatIDR(metrics.bank_balance)}
-            </p>
+            {data.cash_balances && data.cash_balances.length > 0 ? (
+              <div className="mt-3 space-y-1">
+                {data.cash_balances.map((acc) => (
+                  <Link
+                    key={acc.account_code}
+                    href={`/ledger?tab=ledger&q=${encodeURIComponent(acc.account_code)}`}
+                    className="flex items-center justify-between gap-2 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11.5px] transition-colors hover:bg-white/[0.09]"
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5 text-white/80">
+                      <span className="truncate">{acc.name}</span>
+                      {acc.last4 ? <span className="font-mono text-[10px] text-white/40">••{acc.last4}</span> : null}
+                    </span>
+                    <span className="tnum shrink-0 font-mono font-medium text-white">
+                      {formatIDR(acc.balance)}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <p className="tnum mt-2 font-mono text-[11px] text-white/55">
+                Kas {formatIDR(metrics.cash_balance)} · Bank {formatIDR(metrics.bank_balance)}
+              </p>
+            )}
           </div>
 
           <div className="-mx-1.5 mt-3">
