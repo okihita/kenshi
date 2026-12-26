@@ -3,16 +3,85 @@ package app
 import (
 	"encoding/json"
 
+	"kenshi/internal/agent"
 	"kenshi/internal/ledger"
 )
 
+// CashAccount represents a registered cash or bank account created during onboarding.
+type CashAccount struct {
+	ID             int64  `json:"id"`
+	Name           string `json:"name"`
+	Kind           string `json:"kind"` // cash | bank
+	AccountCode    string `json:"account_code"`
+	Last4          string `json:"last4,omitempty"`
+	OpeningBalance int64  `json:"opening_balance"`
+	Active         bool   `json:"active"`
+	CreatedAt      string `json:"created_at,omitempty"`
+}
+
 // Company is the single tenant profile and its agent settings.
 type Company struct {
-	Name               string  `json:"name"`
-	Currency           string  `json:"currency"`
-	ApprovalLimit      int64   `json:"approval_limit"`
-	AutoPostConfidence float64 `json:"auto_post_confidence"`
-	CreatedAt          string  `json:"created_at,omitempty"`
+	Name                string        `json:"name"`
+	Currency            string        `json:"currency"`
+	ApprovalLimit       int64         `json:"approval_limit"`
+	AutoPostConfidence  float64       `json:"auto_post_confidence"`
+	PKP                 bool          `json:"pkp"`
+	CreatedAt           string        `json:"created_at,omitempty"`
+	OnboardingCompleted bool          `json:"onboarding_completed,omitempty"`
+	CashAccounts        []CashAccount `json:"cash_accounts,omitempty"`
+}
+
+// CompanyPatch updates editable company settings.
+type CompanyPatch struct {
+	Name               *string  `json:"name"`
+	PKP                *bool    `json:"pkp"`
+	ApprovalLimit      *int64   `json:"approval_limit"`
+	AutoPostConfidence *float64 `json:"auto_post_confidence"`
+}
+
+// CashAccountPatch updates an existing cash or bank account.
+type CashAccountPatch struct {
+	Name   *string `json:"name"`
+	Last4  *string `json:"last4"`
+	Active *bool   `json:"active"`
+}
+
+// CreateAccountRequest adds a custom chart-of-accounts entry.
+type CreateAccountRequest struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// ManualIntentRequest creates a guided, intent-first draft journal (never auto-posted).
+type ManualIntentRequest struct {
+	Intent              string `json:"intent"`                // out | in | transfer
+	Date                string `json:"date"`                  // YYYY-MM-DD
+	Amount              int64  `json:"amount"`                // positive integer rupiah
+	FromAccountCode     string `json:"from_account_code"`     // required for out & transfer
+	ToAccountCode       string `json:"to_account_code"`       // required for in & transfer
+	CategoryAccountCode string `json:"category_account_code"` // required for out & in
+	Description         string `json:"description"`
+	Counterparty        string `json:"counterparty,omitempty"`
+}
+
+// ManualRequirementsResponse returns deterministic supporting document requirements and tax memos.
+type ManualRequirementsResponse struct {
+	Intent       string              `json:"intent"`
+	AccountCode  string              `json:"account_code"`
+	Amount       int64               `json:"amount"`
+	PKP          bool                `json:"pkp"`
+	RequiredDocs []agent.RequiredDoc `json:"required_docs"`
+	TaxMemos     []string            `json:"tax_memos"`
+}
+
+// ManualJournalRequest creates a balanced double-entry journal directly (for opening
+// AR/AP/inventory/loans/fixed assets or adjusting entries).
+type ManualJournalRequest struct {
+	Date        string        `json:"date"`
+	Description string        `json:"description"`
+	Lines       []ledger.Line `json:"lines"`
+	Post        *bool         `json:"post"` // defaults to true
 }
 
 // Document is a file that entered the AI Box.
@@ -91,11 +160,18 @@ type Journal struct {
 	RejectReason   string          `json:"reject_reason,omitempty"`
 	ReverseOf      *string         `json:"reverse_of,omitempty"`
 	ReversedBy     *string         `json:"reversed_by,omitempty"`
-	CanReverse     bool            `json:"can_reverse"`
-	ReversibleTill *string         `json:"reversible_until,omitempty"`
-	Amount         int64           `json:"amount"`
-	Lines          []ledger.Line   `json:"lines"`
-	Sources        []JournalSource `json:"sources"`
+	CanReverse       bool                `json:"can_reverse"`
+	ReversibleTill   *string             `json:"reversible_until,omitempty"`
+	Amount           int64               `json:"amount"`
+	EntryMode        string              `json:"entry_mode,omitempty"` // agent | manual
+	Intent           string              `json:"intent,omitempty"`     // out | in | transfer
+	RequiredDocs     []agent.RequiredDoc `json:"required_docs,omitempty"`
+	TaxMemos         []string            `json:"tax_memos,omitempty"`
+	AttachedDocTypes []string            `json:"attached_doc_types,omitempty"`
+	MissingDocs      []agent.RequiredDoc `json:"missing_docs,omitempty"`
+	HasEvidence      bool                `json:"has_evidence,omitempty"`
+	Lines            []ledger.Line       `json:"lines"`
+	Sources          []JournalSource     `json:"sources"`
 }
 
 // AuditEvent is one entry of the immutable audit trail.
@@ -122,6 +198,17 @@ type MonthPL struct {
 	NetProfit   int64   `json:"net_profit"`
 	GrossMargin float64 `json:"gross_margin"`
 	NetMargin   float64 `json:"net_margin"`
+}
+
+// DayPL is one calendar day's income statement roll-up from posted ledger
+// lines (reversals net out automatically).
+type DayPL struct {
+	Date      string `json:"date"` // YYYY-MM-DD
+	Day       int    `json:"day"`  // 1..31
+	Revenue   int64  `json:"revenue"`
+	COGS      int64  `json:"cogs"`
+	Opex      int64  `json:"opex"`
+	NetProfit int64  `json:"net_profit"`
 }
 
 // TrialBalanceRow is one account's movement across the posted ledger.
@@ -208,6 +295,8 @@ type Overview struct {
 	Company          Company      `json:"company"`
 	Metrics          Metrics      `json:"metrics"`
 	Months           []MonthPL    `json:"months"`
+	DailyMonth       string       `json:"daily_month"`
+	DailyPL          []DayPL      `json:"daily_pl"`
 	Pending          []Journal    `json:"pending"`
 	RecentAudit      []AuditEvent `json:"recent_audit"`
 	Documents        int          `json:"documents"`
@@ -216,6 +305,7 @@ type Overview struct {
 	Reversed         int          `json:"reversed"`
 	PendingCount     int          `json:"pending_count"`
 	UnprocessedItems int          `json:"unprocessed_items"`
+	NeedsOnboarding  bool         `json:"needs_onboarding"`
 }
 
 // SeedSummary describes what SeedDemo produced.

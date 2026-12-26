@@ -37,11 +37,18 @@ export const REPORTING_ITEMS: NavItem[] = [
   },
 ];
 
+export const HELP_ITEM: NavItem = {
+  href: "/bantuan",
+  label: "Bantuan",
+  icon: "book",
+  keywords: "bantuan help panduan faq pkp jurnal bukti cara pakai",
+};
+
 export const SYSTEM_ITEM: NavItem = {
-  href: "/cara-kerja",
-  label: "Cara kerja",
+  href: "/system-design",
+  label: "System Design",
   icon: "layers",
-  keywords: "cara kerja sistem alur akuntansi arsitektur mermaid desain diagram",
+  keywords: "system design cara kerja arsitektur mermaid peta kode docker interview",
 };
 
 export const SETTINGS_ITEM: NavItem = {

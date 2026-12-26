@@ -1,27 +1,42 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Icon } from "./icons";
 import {
   Badge,
+  Button,
   ConfidenceTag,
   Drawer,
   ErrorBox,
   Kicker,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
   cx,
 } from "./ui";
+import { useToast } from "./toast";
 import { ArtifactViewerModal } from "./ArtifactViewerModal";
-import { useApi } from "@/lib/hooks";
+import { notifyDataChanged, useApi } from "@/lib/hooks";
 import { formatDate, formatDateTime, formatIDR } from "@/lib/format";
 import { statusMeta } from "@/lib/labels";
 import { artifactFormatLabel, shortHash } from "@/lib/artifact-store";
+import { uploadJournalEvidence } from "@/lib/api";
 import { ACCOUNTS } from "@/lib/mock/catalog";
-import type { Journal, JournalSource } from "@/lib/api";
+import type { Account, Journal, JournalSource } from "@/lib/api";
 
-const accountName = (code: string): string => ACCOUNTS.find((a) => a.code === code)?.name ?? "Akun";
+const resolveAccountName = (code: string, map?: Record<string, string>): string =>
+  map?.[code] ?? ACCOUNTS.find((a) => a.code === code)?.name ?? "Akun";
 
-export function JournalLines({ journal }: { journal: Journal }) {
+export function JournalLines({
+  journal,
+  accountsMap,
+}: {
+  journal: Journal;
+  accountsMap?: Record<string, string>;
+}) {
   const totalDebit = journal.lines.reduce((s, l) => s + l.debit, 0);
   const totalCredit = journal.lines.reduce((s, l) => s + l.credit, 0);
   return (
@@ -42,7 +57,7 @@ export function JournalLines({ journal }: { journal: Journal }) {
                   <span className="rounded-md border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px] text-ink-soft">
                     {l.account_code}
                   </span>
-                  <span className="font-medium text-ink">{accountName(l.account_code)}</span>
+                  <span className="font-medium text-ink">{resolveAccountName(l.account_code, accountsMap)}</span>
                 </div>
                 {l.memo ? <p className="mt-1 line-clamp-2 text-[11.5px] leading-snug text-muted">{l.memo}</p> : null}
               </td>
@@ -74,37 +89,62 @@ function SourceCard({
   index: number;
   onInspect: (s: JournalSource) => void;
 }) {
+  const [imgFailed, setImgFailed] = useState(false);
   const format = artifactFormatLabel(source.artifact_mime, source.filename);
   const hasBinary = Boolean(source.artifact_url);
+  const isImage = Boolean(hasBinary && source.artifact_mime?.startsWith("image/") && !imgFailed);
+
   return (
-    <div className="rounded-lg border border-line bg-paper/40 px-3.5 py-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] bg-forest font-mono text-[10px] font-semibold text-white">
-          {index + 1}
-        </span>
-        <span className="rounded border border-line-strong bg-card px-1.5 py-0.5 font-mono text-[10px] font-semibold text-forest">
-          {format}
-        </span>
-        <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] font-medium text-ink-soft">
-          {source.filename ?? source.document_id}
-        </span>
-        {source.artifact_sha256 ? (
-          <span className="hidden font-mono text-[10px] text-muted sm:inline">
-            #{shortHash(source.artifact_sha256)}
+    <div className="flex gap-3 rounded-lg border border-line bg-paper/40 p-3">
+      <button
+        type="button"
+        onClick={() => onInspect(source)}
+        aria-label={`Lihat bukti ${source.filename ?? source.document_id}`}
+        className="group relative flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-md border border-line bg-card transition-colors hover:border-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35"
+      >
+        {isImage ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={source.artifact_url}
+            alt={source.filename ?? source.document_id}
+            loading="lazy"
+            onError={() => setImgFailed(true)}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <span className="flex flex-col items-center justify-center gap-0.5 text-forest">
+            <Icon name="file-text" className="h-4 w-4 text-muted transition-colors group-hover:text-forest" />
+            <span className="font-mono text-[9.5px] font-semibold leading-none">{format}</span>
           </span>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => onInspect(source)}
-          className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-forest/25 bg-card px-2.5 text-[11.5px] font-semibold text-forest shadow-[0_1px_1px_rgba(13,33,55,0.04)] transition-colors hover:border-forest hover:bg-forest hover:text-white active:translate-y-px"
-        >
-          <Icon name="file-text" className="h-3 w-3" />
-          {hasBinary ? "Lihat dokumen asli" : "Bandingkan"}
-        </button>
+        )}
+      </button>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] bg-forest font-mono text-[10px] font-semibold text-white">
+            {index + 1}
+          </span>
+          <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] font-medium text-ink-soft">
+            {source.filename ?? source.document_id}
+          </span>
+          {source.artifact_sha256 ? (
+            <span className="hidden font-mono text-[10px] text-muted sm:inline">
+              #{shortHash(source.artifact_sha256)}
+            </span>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => onInspect(source)}
+            className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-forest/25 bg-card px-2.5 text-[11.5px] font-semibold text-forest shadow-[0_1px_1px_rgba(13,33,55,0.04)] transition-colors hover:border-forest hover:bg-forest hover:text-white active:translate-y-px"
+          >
+            <Icon name="file-text" className="h-3 w-3" />
+            Lihat bukti
+          </button>
+        </div>
+        <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-[11.5px] leading-relaxed text-ink-soft">
+          {source.quote}
+        </pre>
       </div>
-      <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-[11.5px] leading-relaxed text-ink-soft">
-        {source.quote}
-      </pre>
     </div>
   );
 }
@@ -115,23 +155,26 @@ export function JournalSources({
   onApprove,
   onReject,
 }: {
-  sources: JournalSource[];
+  sources: JournalSource[] | null | undefined;
   journal?: Journal;
   onApprove?: (j: Journal) => void;
   onReject?: (j: Journal) => void;
 }) {
   const [activeSource, setActiveSource] = useState<JournalSource | null>(null);
-  if (sources.length === 0) {
+  const list = sources ?? [];
+  if (list.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-line-strong bg-paper/40 px-4 py-4 text-[12.5px] text-muted">
-        Tanpa sumber dokumen — jurnal pembuka atau jurnal balik.
+        {journal?.entry_mode === "manual"
+          ? "Tanpa dokumen bukti — lampirkan bukti pendukung di atas."
+          : "Tanpa sumber dokumen — jurnal pembuka atau jurnal balik."}
       </div>
     );
   }
   return (
     <>
       <div className="space-y-2.5">
-        {sources.map((s, i) => (
+        {list.map((s, i) => (
           <SourceCard key={`${s.document_id}-${i}`} source={s} index={i} onInspect={setActiveSource} />
         ))}
       </div>
@@ -148,8 +191,43 @@ export function JournalSources({
 }
 
 /** Full detail blocks used inside the drawer (Review, Ledger, Tanya). */
-export function JournalDetail({ journal }: { journal: Journal }) {
+export function JournalDetail({
+  journal,
+  accountsMap,
+  onReload,
+}: {
+  journal: Journal;
+  accountsMap?: Record<string, string>;
+  onReload?: () => void;
+}) {
+  const toast = useToast();
   const meta = statusMeta(journal.status);
+  const isManual = journal.entry_mode === "manual";
+  const requiredDocs = journal.required_docs ?? [];
+  const missingDocs = journal.missing_docs ?? [];
+  const attachedTypes = new Set(journal.attached_doc_types ?? []);
+  const canAttach = (journal.status === "draft" || journal.status === "posted") && isManual && requiredDocs.length > 0;
+  const [docType, setDocType] = useState(missingDocs[0]?.key ?? requiredDocs[0]?.key ?? "general");
+  const [uploading, setUploading] = useState(false);
+  const lockRef = useRef(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const attach = async (file: File | undefined) => {
+    if (!file || lockRef.current || uploading) return;
+    lockRef.current = true;
+    setUploading(true);
+    try {
+      await uploadJournalEvidence(journal.id, file, docType || "general");
+      notifyDataChanged();
+      onReload?.();
+      toast.push({ tone: "success", title: "Bukti pendukung dilampirkan", description: `${journal.id} diperbarui.` });
+    } catch (e) {
+      toast.push({ tone: "error", title: "Gagal melampirkan bukti", description: e instanceof Error ? e.message : "Terjadi kesalahan." });
+    } finally {
+      lockRef.current = false;
+      setUploading(false);
+    }
+  };
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
@@ -219,13 +297,64 @@ export function JournalDetail({ journal }: { journal: Journal }) {
           <Kicker>Baris jurnal</Kicker>
           <span className="text-[11.5px] text-muted">{journal.lines.length} baris</span>
         </div>
-        <JournalLines journal={journal} />
+        <JournalLines journal={journal} accountsMap={accountsMap} />
       </div>
+
+      {canAttach ? (
+        <div className="rounded-lg border border-line bg-paper/45 p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <Kicker>Bukti pendukung manual</Kicker>
+            <Badge tone={missingDocs.length === 0 ? "mint" : "amber"}>
+              {missingDocs.length === 0 ? "Lengkap" : `Kurang ${missingDocs.length}`}
+            </Badge>
+          </div>
+          <ul className="mt-2 space-y-1 text-[12px]">
+            {requiredDocs.map((d) => {
+              const done = attachedTypes.has(d.key);
+              return (
+                <li key={d.key} className="flex items-center gap-2">
+                  <Icon
+                    name={done ? "check-circle" : "clock"}
+                    className={cx("h-3.5 w-3.5 shrink-0", done ? "text-mint-ink" : "text-amber-ink")}
+                  />
+                  <span className={done ? "text-mint-ink" : "text-ink-soft"}>{d.label}</span>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+            <Select value={docType} onValueChange={setDocType}>
+              <SelectTrigger aria-label="Pilih jenis bukti" className="h-8 w-[200px] text-[11.5px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {requiredDocs.map((d) => (
+                  <SelectItem key={d.key} value={d.key}>{d.label}</SelectItem>
+                ))}
+                <SelectItem value="general">Bukti pendukung lain</SelectItem>
+              </SelectContent>
+            </Select>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx"
+              className="hidden"
+              onChange={(e) => {
+                void attach(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <Button variant="secondary" size="sm" icon="upload" loading={uploading} onClick={() => fileRef.current?.click()}>
+              Lampirkan bukti
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       <div>
         <div className="mb-2 flex items-center justify-between">
           <Kicker>Sumber angka</Kicker>
-          <span className="text-[11.5px] text-muted">{journal.sources.length} dokumen</span>
+          <span className="text-[11.5px] text-muted">{(journal.sources ?? []).length} dokumen</span>
         </div>
         <JournalSources sources={journal.sources} journal={journal} />
       </div>
@@ -242,6 +371,12 @@ export function JournalDrawer({
   onClose: () => void;
 }) {
   const { data, error, loading, reload } = useApi<Journal>(journalId ? `/api/journals/${encodeURIComponent(journalId)}` : null);
+  const accountsApi = useApi<{ accounts: Account[] }>(journalId ? "/api/accounts" : null);
+  const accountsMap = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const a of accountsApi.data?.accounts ?? []) m[a.code] = a.name;
+    return m;
+  }, [accountsApi.data]);
 
   return (
     <Drawer
@@ -269,7 +404,7 @@ export function JournalDrawer({
           <Skeleton className="h-24 rounded-lg" />
         </div>
       ) : data ? (
-        <JournalDetail journal={data} />
+        <JournalDetail journal={data} accountsMap={accountsMap} onReload={reload} />
       ) : (
         <div className={cx("text-sm text-muted")}>Pilih jurnal untuk melihat rinciannya.</div>
       )}

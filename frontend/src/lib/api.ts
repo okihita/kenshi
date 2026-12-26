@@ -8,12 +8,56 @@ import { clearLocalArtifacts, inferArtifactMime, putLocalArtifact, sha256Hex } f
 export type Direction = "in" | "out";
 export type JournalStatus = "draft" | "posted" | "rejected" | "reversed";
 
+export interface CashAccount {
+  id: number;
+  name: string;
+  kind: "cash" | "bank";
+  account_code: string;
+  last4?: string;
+  opening_balance: number;
+  active?: boolean;
+  created_at?: string;
+}
+
 export interface Company {
   name: string;
   currency: string;
   approval_limit: number;
   auto_post_confidence: number;
+  pkp?: boolean;
   created_at?: string;
+  onboarding_completed?: boolean;
+  cash_accounts?: CashAccount[];
+}
+
+export interface OnboardingAccountInput {
+  name: string;
+  kind: "cash" | "bank";
+  last4?: string;
+  opening_balance: number;
+}
+
+export interface OnboardingSetupRequest {
+  company_name: string;
+  framework: "SAK_EMKM" | "SAK_EP";
+  start_date?: string;
+  year_end?: string;
+  purpose?: ReportingPurpose;
+  preparer?: string;
+  approver?: string;
+  tax_regime?: "pp23_final" | "badan_31e";
+  pkp?: boolean;
+  approval_limit?: number;
+  auto_post_confidence?: number;
+  accounts: OnboardingAccountInput[];
+}
+
+export interface OnboardingSetupResult {
+  company: Company;
+  framework: string;
+  opening_journal_id?: string;
+  opening_total: number;
+  accounts: CashAccount[];
 }
 
 export interface Account {
@@ -38,6 +82,21 @@ export interface JournalSource {
   artifact_sha256?: string;
 }
 
+export interface RequiredDoc {
+  key: string;
+  label: string;
+  hint?: string;
+}
+
+export interface ManualRequirementsResponse {
+  intent: "out" | "in" | "transfer";
+  account_code: string;
+  amount: number;
+  pkp: boolean;
+  required_docs: RequiredDoc[];
+  tax_memos: string[];
+}
+
 export interface Journal {
   id: string;
   seq: number;
@@ -57,6 +116,13 @@ export interface Journal {
   can_reverse: boolean;
   reversible_until?: string;
   amount: number;
+  entry_mode?: "agent" | "manual";
+  intent?: "out" | "in" | "transfer";
+  required_docs?: RequiredDoc[];
+  tax_memos?: string[];
+  attached_doc_types?: string[];
+  missing_docs?: RequiredDoc[];
+  has_evidence?: boolean;
   lines: JournalLine[];
   sources: JournalSource[];
 }
@@ -112,6 +178,15 @@ export interface MonthPL {
   net_profit: number;
   gross_margin: number;
   net_margin: number;
+}
+
+export interface DayPL {
+  date: string;
+  day: number;
+  revenue: number;
+  cogs: number;
+  opex: number;
+  net_profit: number;
 }
 
 export interface TrialBalanceRow {
@@ -197,6 +272,8 @@ export interface Overview {
   company: Company;
   metrics: Metrics;
   months: MonthPL[];
+  daily_month?: string;
+  daily_pl?: DayPL[];
   pending: Journal[];
   recent_audit: AuditEvent[];
   documents: number;
@@ -205,6 +282,7 @@ export interface Overview {
   reversed: number;
   pending_count: number;
   unprocessed_items: number;
+  needs_onboarding?: boolean;
 }
 
 export interface IngestResult {
@@ -271,6 +349,7 @@ export interface ComplianceProfile {
 export interface ComplianceProfilePatch {
   framework?: AccountingFramework;
   purpose?: ReportingPurpose;
+  year_end?: string;
   transition_date?: string;
   preparer?: string;
   approver?: string;
@@ -316,6 +395,7 @@ export interface ComplianceStatusSummary {
 export interface ComplianceOverview {
   profile: ComplianceProfile;
   period: CompliancePeriod;
+  closed_periods?: CompliancePeriod[];
   framework: AccountingFramework;
   framework_label: string;
   status: ComplianceStatusSummary;
@@ -595,6 +675,33 @@ export async function uploadDocumentArtifact(docId: string, file: File): Promise
   const form = new FormData();
   form.append("file", file);
   return request<Document>(`/api/documents/${encodeURIComponent(docId)}/artifact`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+/** Attach supporting binary proof directly onto a manual/existing journal without triggering OCR parsing. */
+export async function uploadJournalEvidence(journalId: string, file: File, docType: string): Promise<Journal> {
+  const mime = inferArtifactMime(file);
+  if (!mime || file.size === 0 || file.size > 5 * 1024 * 1024) {
+    throw new Error("Gunakan file PDF, JPG, PNG, WebP, DOCX, atau XLSX (maks 5 MB).");
+  }
+  if (USE_MOCK_DATA) {
+    const docId = `DOC-EV-${Date.now().toString(36).toUpperCase()}`;
+    await putLocalArtifact(docId, file);
+    const sha = await sha256Hex(file);
+    return mockSend<Journal>(`/api/journals/${encodeURIComponent(journalId)}/evidence`, "POST", {
+      document_id: docId,
+      filename: file.name,
+      mime,
+      sha256: sha,
+      doc_type: docType,
+    });
+  }
+  const form = new FormData();
+  form.append("file", file);
+  form.append("doc_type", docType);
+  return request<Journal>(`/api/journals/${encodeURIComponent(journalId)}/evidence`, {
     method: "POST",
     body: form,
   });

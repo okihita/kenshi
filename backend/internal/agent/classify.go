@@ -33,14 +33,17 @@ var outRules = []rule{
 	{ledger.AccountMarketing, []string{"iklan", "ads", "promosi", "marketing", "brosur", "sponsor", "endorse"}, 0.92},
 	{ledger.AccountTransport, []string{"ojek", "ojol", "grab", "gojek", "bensin", "pertamax", "pertalite", "kurir", "pengiriman", "parkir", "tol", "transport", "ekspedisi", "grabexpress"}, 0.90},
 	{ledger.AccountMaintenance, []string{"servis", "service", "perbaikan", "maintenance", "reparasi", "tukang", "peralatan", "mesin"}, 0.88},
-	{ledger.AccountBankFees, []string{"biaya admin", "admin bank", "biaya administrasi", "administrasi bank", "biaya bulanan", "bunga pinjaman", "materai"}, 0.90},
+	{ledger.AccountSoftware, []string{"saas", "software", "hosting", "cloud", "aws", "gcp", "vercel", "cloudflare", "domain", "notion", "slack", "zoom", "adobe", "google workspace", "microsoft 365", "langganan software", "langganan cloud", "subscription"}, 0.90},
+	{ledger.AccountProfessional, []string{"notaris", "akuntan", "konsultan", "advokat", "pengacara", "jasa hukum", "jasa legal", "jasa audit"}, 0.89},
+	{ledger.AccountDepreciation, []string{"penyusutan", "depresiasi"}, 0.91},
+	{ledger.AccountBankFees, []string{"biaya admin", "admin bank", "biaya administrasi", "administrasi bank", "biaya transfer", "biaya bulanan", "bunga pinjaman", "materai"}, 0.90},
 	{ledger.AccountTax, []string{"pajak", "ppn", "pph", "retribusi", "pbb"}, 0.90},
 }
 
 var inRules = []rule{
-	{ledger.AccountSales, []string{"gofood", "grabfood", "grab food", "shopeefood", "shopee food", "qris", "settlement", "penjualan", "omzet", "sales", "setoran", "tiktok shop"}, 0.93},
-	{ledger.AccountSales, []string{"transfer masuk", "dana masuk", "penerimaan"}, 0.87},
 	{ledger.AccountOtherIncome, []string{"bunga", "jasa giro", "refund", "cashback", "pengembalian dana"}, 0.85},
+	{ledger.AccountSales, []string{"gofood", "grabfood", "grab food", "shopeefood", "shopee food", "qris", "settlement", "penjualan", "omzet", "sales", "setoran", "tiktok shop", "tokopedia", "shopee", "lazada", "blibli", "midtrans", "xendit", "stripe"}, 0.93},
+	{ledger.AccountSales, []string{"transfer masuk", "dana masuk", "penerimaan"}, 0.87},
 }
 
 const (
@@ -70,10 +73,35 @@ func ClassifySalesInvoice() Suggestion {
 	}
 }
 
+func isWordChar(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+}
+
+func matchesKeyword(text, kw string) bool {
+	if len(kw) <= 3 && !strings.Contains(kw, " ") {
+		offset := 0
+		for {
+			idx := strings.Index(text[offset:], kw)
+			if idx < 0 {
+				return false
+			}
+			pos := offset + idx
+			end := pos + len(kw)
+			leftOK := pos == 0 || !isWordChar(text[pos-1])
+			rightOK := end == len(text) || !isWordChar(text[end])
+			if leftOK && rightOK {
+				return true
+			}
+			offset = pos + 1
+		}
+	}
+	return strings.Contains(text, kw)
+}
+
 func classifyWith(rules []rule, text, fallbackAccount string, fallbackConf float64, fallbackReason string) Suggestion {
 	for _, r := range rules {
 		for _, kw := range r.keywords {
-			if strings.Contains(text, kw) {
+			if matchesKeyword(text, kw) {
 				return suggestionFor(r.account, r.confidence, fmt.Sprintf("Kata kunci %q cocok dengan kategori %s.", kw, accountName(r.account)), "rule")
 			}
 		}

@@ -4,9 +4,9 @@
 import type { AskAction, AskContext } from "./api";
 
 export const DEFAULT_SUGGESTIONS: string[] = [
-  "Kenapa margin November turun?",
+  "Kenapa margin bulan terakhir berubah?",
   "Ke mana uang pergi bulan ini?",
-  "Berapa laba bersih November?",
+  "Berapa laba bersih bulan ini?",
   "Berapa saldo kas dan bank?",
 ];
 
@@ -74,7 +74,7 @@ export function suggestionsForContext(context?: AskContext | null): string[] {
     case "/review":
       return [
         "Berapa draf yang menunggu persetujuan?",
-        "Berapa laba bersih November?",
+        "Berapa laba bersih bulan ini?",
         "Berapa saldo kas dan bank?",
       ];
     case "/ledger":
@@ -87,17 +87,17 @@ export function suggestionsForContext(context?: AskContext | null): string[] {
           return ["Berapa pajak bulan ini?", "Berapa saldo kas dan bank?", "Berapa draf yang menunggu persetujuan?"];
         default:
           return [
-            "Kenapa margin November turun?",
+            "Kenapa margin bulan terakhir berubah?",
             "Ke mana uang pergi bulan ini?",
-            "Berapa laba bersih November?",
+            "Berapa laba bersih bulan ini?",
             "Berapa draf yang menunggu persetujuan?",
           ];
       }
     case "/laporan":
-      return ["Berapa laba bersih November?", "Berapa pajak bulan ini?", "Berapa saldo kas dan bank?"];
+      return ["Berapa laba bersih bulan ini?", "Berapa pajak bulan ini?", "Berapa saldo kas dan bank?"];
     case "/kepatuhan":
     case "/kepatuhan/tutup":
-      return ["Berapa pajak bulan ini?", "Berapa draf yang menunggu persetujuan?", "Berapa laba bersih November?"];
+      return ["Berapa pajak bulan ini?", "Berapa draf yang menunggu persetujuan?", "Berapa laba bersih bulan ini?"];
     default:
       return DEFAULT_SUGGESTIONS;
   }

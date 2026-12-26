@@ -106,9 +106,17 @@ func findDisclosureByID(disclosures []Disclosure, id string) *Disclosure {
 
 func ensurePeriodOpen(cs complianceState) error {
 	if cs.Period.Status == "closed" {
-		return fmt.Errorf("%w: periode sudah ditutup. Buka kembali periode tidak tersedia di demo — reset data demo bila perlu.", ErrConflict)
+		return fmt.Errorf("%w: periode %s sudah ditutup. Lanjut ke periode berikutnya atau buka kembali periode dengan alasan di halaman Tutup periode.", ErrConflict, cs.Period.Label)
 	}
 	return nil
+}
+
+func validMonthDay(mmdd string) bool {
+	if len(mmdd) != 5 || mmdd[2] != '-' {
+		return false
+	}
+	_, err := time.Parse("2006-01-02", "2024-"+mmdd)
+	return err == nil
 }
 
 func (a *App) UpdateComplianceProfile(ctx context.Context, patch ComplianceProfilePatch) (ComplianceProfile, error) {
@@ -135,6 +143,12 @@ func (a *App) UpdateComplianceProfile(ctx context.Context, patch ComplianceProfi
 				return nil, false, fmt.Errorf("%w: format tanggal transisi harus YYYY-MM-DD.", ErrInvalid)
 			}
 			next.TransitionDate = *patch.TransitionDate
+		}
+		if patch.YearEnd != nil {
+			if !validMonthDay(*patch.YearEnd) {
+				return nil, false, fmt.Errorf("%w: format akhir tahun buku harus MM-DD (contoh: 12-31, 03-31, 06-30, 09-30).", ErrInvalid)
+			}
+			next.YearEnd = *patch.YearEnd
 		}
 		if patch.Preparer != nil {
 			next.Preparer = trimSpace(*patch.Preparer)
@@ -468,6 +482,71 @@ func (a *App) CloseCompliancePeriod(ctx context.Context) (ComplianceOverview, er
 				"disclosures_confirmed": overview.Status.DisclosuresConfirmed,
 				"checks_pass":           overview.Status.ChecksPass, "warnings": overview.Status.Warnings,
 			},
+		}, true, nil
+	})
+	if err != nil {
+		return ComplianceOverview{}, err
+	}
+	return buildOverview(cs, snap), nil
+}
+
+// RolloverCompliancePeriod archives the current closed period and opens the
+// next calendar month so day-to-day operations can continue.
+func (a *App) RolloverCompliancePeriod(ctx context.Context) (ComplianceOverview, error) {
+	cs, snap, err := a.mutateCompliance(ctx, func(cs *complianceState, snap complianceSnapshot) (*complianceAudit, bool, error) {
+		if cs.Period.Status != "closed" {
+			return nil, false, fmt.Errorf("%w: tutup periode %s terlebih dahulu sebelum lanjut ke periode berikutnya.", ErrConflict, cs.Period.Label)
+		}
+		prev := cs.Period
+		endTime, err := time.Parse("2006-01-02", prev.End)
+		if err != nil {
+			endTime = a.now().UTC()
+		}
+		nextStart := time.Date(endTime.Year(), endTime.Month()+1, 1, 0, 0, 0, 0, time.UTC)
+		cs.ClosedPeriods = append(cs.ClosedPeriods, prev)
+		cs.Period = monthPeriod(nextStart)
+		for i := range cs.Disclosures {
+			d := &cs.Disclosures[i]
+			d.Status = "needs_human"
+			if d.ID != "kas-setara-kas" && d.ID != "pendapatan" {
+				d.Origin = "template"
+			}
+			d.Text = nil
+			d.Draft = nil
+			d.AiMeta = nil
+			d.ConfirmedAt = nil
+			d.ConfirmedBy = nil
+			d.Reason = nil
+		}
+		return &complianceAudit{
+			Actor: "user", Action: "period.rolled_over", Entity: "compliance_period", EntityID: cs.Period.Key,
+			Summary: fmt.Sprintf("Periode %s diarsipkan; periode baru %s dibuka", prev.Label, cs.Period.Label),
+			Detail:  map[string]any{"closed_period": prev.Key, "new_period": cs.Period.Key},
+		}, true, nil
+	})
+	if err != nil {
+		return ComplianceOverview{}, err
+	}
+	return buildOverview(cs, snap), nil
+}
+
+// ReopenCompliancePeriod unlocks a closed period with a mandatory audit reason.
+func (a *App) ReopenCompliancePeriod(ctx context.Context, reason string) (ComplianceOverview, error) {
+	trimmed := trimSpace(reason)
+	if len([]rune(trimmed)) < 5 {
+		return ComplianceOverview{}, fmt.Errorf("%w: alasan membuka kembali periode wajib diisi (minimal 5 karakter).", ErrInvalid)
+	}
+	cs, snap, err := a.mutateCompliance(ctx, func(cs *complianceState, snap complianceSnapshot) (*complianceAudit, bool, error) {
+		if cs.Period.Status != "closed" {
+			return nil, false, fmt.Errorf("%w: periode %s masih terbuka.", ErrConflict, cs.Period.Label)
+		}
+		cs.Period.Status = "open"
+		cs.Period.ClosedAt = ""
+		cs.Period.ClosedBy = ""
+		return &complianceAudit{
+			Actor: "user", Action: "period.reopened", Entity: "compliance_period", EntityID: cs.Period.Key,
+			Summary: fmt.Sprintf("Periode %s dibuka kembali: %s", cs.Period.Label, trimmed),
+			Detail:  map[string]any{"period": cs.Period.Key, "reason": trimmed},
 		}, true, nil
 	})
 	if err != nil {

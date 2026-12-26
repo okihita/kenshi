@@ -5,6 +5,7 @@ package ledger
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -25,9 +26,13 @@ const (
 	AccountReceivable   = "1-1200"
 	AccountInventory    = "1-1300"
 	AccountVATIn        = "1-1400" // PPN Masukan (input VAT, an asset)
+	AccountFixedAssets  = "1-2000"
+	AccountAccumDepr    = "1-2100" // Contra-asset (credit-normal)
 	AccountPayable      = "2-1000"
 	AccountVATOut       = "2-2000" // PPN Keluaran (output VAT, a liability)
+	AccountLoans        = "2-3000"
 	AccountEquity       = "3-1000"
+	AccountOwnerDraw    = "3-2000" // Prive / distribusi pemilik (debit-normal)
 	AccountSales        = "4-1000"
 	AccountOtherIncome  = "4-9000"
 	AccountCOGS         = "5-1000"
@@ -41,6 +46,9 @@ const (
 	AccountBankFees     = "6-8000"
 	AccountTax          = "6-8100"
 	AccountOtherExpense = "6-9000"
+	AccountSoftware     = "6-9100"
+	AccountProfessional = "6-9200"
+	AccountDepreciation = "6-9300"
 )
 
 // Account is a line in the chart of accounts.
@@ -56,13 +64,17 @@ var ErrInvalid = errors.New("jurnal tidak valid")
 
 var chart = []Account{
 	{AccountCash, "Kas", TypeAsset},
-	{AccountBank, "Bank BCA", TypeAsset},
+	{AccountBank, "Rekening Bank", TypeAsset},
 	{AccountReceivable, "Piutang Usaha", TypeAsset},
 	{AccountInventory, "Persediaan", TypeAsset},
 	{AccountVATIn, "PPN Masukan", TypeAsset},
+	{AccountFixedAssets, "Aset Tetap", TypeAsset},
+	{AccountAccumDepr, "Akumulasi Penyusutan", TypeAsset},
 	{AccountPayable, "Utang Usaha", TypeLiability},
 	{AccountVATOut, "PPN Keluaran", TypeLiability},
+	{AccountLoans, "Utang Bank & Pinjaman", TypeLiability},
 	{AccountEquity, "Modal Pemilik", TypeEquity},
+	{AccountOwnerDraw, "Prive / Distribusi Pemilik", TypeEquity},
 	{AccountSales, "Penjualan", TypeRevenue},
 	{AccountOtherIncome, "Pendapatan Lain-lain", TypeRevenue},
 	{AccountCOGS, "HPP Bahan Baku", TypeExpense},
@@ -76,6 +88,9 @@ var chart = []Account{
 	{AccountBankFees, "Biaya Bank & Administrasi", TypeExpense},
 	{AccountTax, "Pajak & Retribusi", TypeExpense},
 	{AccountOtherExpense, "Biaya Lain-lain", TypeExpense},
+	{AccountSoftware, "Perangkat Lunak & Langganan", TypeExpense},
+	{AccountProfessional, "Jasa Profesional & Legal", TypeExpense},
+	{AccountDepreciation, "Beban Penyusutan", TypeExpense},
 }
 
 var accountByCode = func() map[string]Account {
@@ -105,6 +120,21 @@ func IsCOGS(code string) bool {
 	return strings.HasPrefix(code, "5-")
 }
 
+// IsCashCode reports whether the account is a cash-on-hand GL account (1-10xx).
+func IsCashCode(code string) bool {
+	return strings.HasPrefix(code, "1-10")
+}
+
+// IsBankCode reports whether the account is a bank GL account (1-11xx).
+func IsBankCode(code string) bool {
+	return strings.HasPrefix(code, "1-11")
+}
+
+// IsCashOrBankCode reports whether the account belongs to cash or bank (1-10xx / 1-11xx).
+func IsCashOrBankCode(code string) bool {
+	return IsCashCode(code) || IsBankCode(code)
+}
+
 // Line is one debit or credit leg of a journal. Exactly one of Debit/Credit
 // is non-zero for a valid line.
 type Line struct {
@@ -114,15 +144,20 @@ type Line struct {
 	Memo        string `json:"memo,omitempty"`
 }
 
-// ValidateLines enforces double-entry: at least two lines, known accounts,
-// non-negative integer rupiah, one-sided lines, and total debits == credits.
+// ValidateLines enforces double-entry against the built-in chart of accounts.
 func ValidateLines(lines []Line) error {
+	return ValidateLinesWithLookup(lines, AccountByCode)
+}
+
+// ValidateLinesWithLookup enforces double-entry using a caller-supplied account lookup
+// (for example, PostgreSQL's accounts table including custom and bank sub-accounts).
+func ValidateLinesWithLookup(lines []Line, lookup func(string) (Account, bool)) error {
 	if len(lines) < 2 {
 		return fmt.Errorf("%w: jurnal harus memiliki minimal dua baris", ErrInvalid)
 	}
 	var debit, credit int64
 	for i, l := range lines {
-		if _, ok := accountByCode[l.AccountCode]; !ok {
+		if _, ok := lookup(l.AccountCode); !ok {
 			return fmt.Errorf("%w: baris %d: akun %q tidak dikenal", ErrInvalid, i+1, l.AccountCode)
 		}
 		if l.Debit < 0 || l.Credit < 0 {
@@ -130,6 +165,9 @@ func ValidateLines(lines []Line) error {
 		}
 		if (l.Debit > 0) == (l.Credit > 0) {
 			return fmt.Errorf("%w: baris %d: isi tepat satu sisi (debit atau kredit)", ErrInvalid, i+1)
+		}
+		if l.Debit > math.MaxInt64-debit || l.Credit > math.MaxInt64-credit {
+			return fmt.Errorf("%w: total nominal melebihi batas maksimum", ErrInvalid)
 		}
 		debit += l.Debit
 		credit += l.Credit
@@ -143,10 +181,13 @@ func ValidateLines(lines []Line) error {
 	return nil
 }
 
-// JournalAmount returns the journal's value (total debit side).
+// JournalAmount returns the journal's value (total debit side), saturating at MaxInt64.
 func JournalAmount(lines []Line) int64 {
 	var total int64
 	for _, l := range lines {
+		if l.Debit > math.MaxInt64-total {
+			return math.MaxInt64
+		}
 		total += l.Debit
 	}
 	return total

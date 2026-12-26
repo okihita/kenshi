@@ -12,9 +12,9 @@ import { useApi } from "@/lib/hooks";
 import type { Overview } from "@/lib/api";
 
 const PROMPTS = [
-  "Kenapa margin November turun?",
+  "Kenapa margin bulan terakhir berubah?",
   "Ke mana uang pergi bulan ini?",
-  "Berapa laba bersih November?",
+  "Berapa laba bersih bulan ini?",
   "Berapa penjualan bulan ini?",
   "Berapa saldo kas dan bank?",
   "Berapa pajak bulan ini?",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { Button, Card, Kicker, SectionTitle, cx } from "@/components/ui";
 import CountStat from "@/components/reactbits/CountStat";
@@ -14,6 +14,7 @@ import {
   isSupportedDocumentFilename,
 } from "@/lib/document-intake";
 import { summarizeUpload, type UploadSummary } from "@/lib/upload-summary";
+import { consumePendingDroppedFile } from "@/lib/pending-drop";
 import { sendJSON, uploadDocumentArtifact } from "@/lib/api";
 import type { IngestResult, RunResult } from "@/lib/api";
 
@@ -52,6 +53,7 @@ export function BoxWorkbench({
   pending,
   approvalLimit,
   autoPostConfidence,
+  isDemoWorkspace = false,
   runResult,
   onIngested,
   onRunComplete,
@@ -62,6 +64,7 @@ export function BoxWorkbench({
   pending: number;
   approvalLimit?: number;
   autoPostConfidence?: number;
+  isDemoWorkspace?: boolean;
   runResult: RunResult | null;
   onIngested: (documentId: string) => void;
   onRunComplete: (result: RunResult) => void;
@@ -80,6 +83,7 @@ export function BoxWorkbench({
   const [running, setRunning] = useState(false);
   const [stage, setStage] = useState(0);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [samplesOpen, setSamplesOpen] = useState(isDemoWorkspace);
 
   const ingestFile = async (file: File) => {
     setIngesting(true);
@@ -171,6 +175,16 @@ export function BoxWorkbench({
     }
     void ingestFile(file);
   };
+
+  // Pick up a file dragged directly onto the homepage and ingest it immediately.
+  const onPickFileRef = useRef(onPickFile);
+  useEffect(() => {
+    onPickFileRef.current = onPickFile;
+  });
+  useEffect(() => {
+    const staged = consumePendingDroppedFile();
+    if (staged) onPickFileRef.current(staged);
+  }, []);
 
   const handleRun = async () => {
     if (running || unprocessed === 0) return;
@@ -380,21 +394,37 @@ export function BoxWorkbench({
                 ) : null}
               </div>
             )}
-            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="text-[11.5px] text-muted">{lastUpload ? "Coba contoh lain:" : "Coba contoh:"}</span>
-              {SAMPLE_FILES.map((sample) => (
+            {isDemoWorkspace || samplesOpen ? (
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="text-[11.5px] text-muted">
+                  {isDemoWorkspace
+                    ? lastUpload ? "Coba contoh lain:" : "Coba contoh:"
+                    : "Contoh uji (akan masuk ke buku besar aktif):"}
+                </span>
+                {SAMPLE_FILES.map((sample) => (
+                  <button
+                    key={sample.filename}
+                    type="button"
+                    disabled={ingesting}
+                    title={`Unggah contoh ${sample.filename}`}
+                    onClick={() => void ingestSampleFile(sample)}
+                    className="inline-flex min-h-9 cursor-pointer items-center rounded-sm px-0.5 text-[11.5px] font-normal text-muted underline decoration-line-strong/70 underline-offset-[3px] transition-colors hover:text-forest hover:decoration-forest/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-7"
+                  >
+                    {sample.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-3">
                 <button
-                  key={sample.filename}
                   type="button"
-                  disabled={ingesting}
-                  title={`Unggah contoh ${sample.filename}`}
-                  onClick={() => void ingestSampleFile(sample)}
-                  className="inline-flex min-h-9 cursor-pointer items-center rounded-sm px-0.5 text-[11.5px] font-normal text-muted underline decoration-line-strong/70 underline-offset-[3px] transition-colors hover:text-forest hover:decoration-forest/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-7"
+                  onClick={() => setSamplesOpen(true)}
+                  className="cursor-pointer text-[11.5px] text-muted underline decoration-line-strong/70 underline-offset-[3px] hover:text-ink"
                 >
-                  {sample.label}
+                  Tampilkan contoh uji (akan menulis ke buku besar ini)
                 </button>
-              ))}
-            </div>
+              </div>
+            )}
 
             <div
               className={cx(

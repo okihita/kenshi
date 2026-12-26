@@ -16,6 +16,13 @@ const PURPOSES: Array<{ value: ReportingPurpose; label: string }> = [
   { value: "tax", label: "Pelaporan pajak" },
 ];
 
+const YEAR_ENDS: Array<{ value: string; label: string }> = [
+  { value: "12-31", label: "31 Desember" },
+  { value: "03-31", label: "31 Maret" },
+  { value: "06-30", label: "30 Juni" },
+  { value: "09-30", label: "30 September" },
+];
+
 const FRAMEWORKS: Array<{
   value: AccountingFramework;
   label: string;
@@ -54,6 +61,7 @@ export default function ComplianceProfileForm({
 
   const [framework, setFramework] = useState<AccountingFramework>(profile.framework);
   const [purpose, setPurpose] = useState<ReportingPurpose>(profile.purpose);
+  const [yearEnd, setYearEnd] = useState(profile.year_end || "12-31");
   const [transitionDate, setTransitionDate] = useState(profile.transition_date);
   const [preparer, setPreparer] = useState(profile.preparer);
   const [approver, setApprover] = useState(profile.approver);
@@ -63,6 +71,7 @@ export default function ComplianceProfileForm({
   const dirty =
     framework !== profile.framework ||
     purpose !== profile.purpose ||
+    yearEnd !== profile.year_end ||
     transitionDate !== profile.transition_date ||
     preparer.trim() !== profile.preparer ||
     approver.trim() !== profile.approver;
@@ -76,6 +85,7 @@ export default function ComplianceProfileForm({
       const updated = await sendJSON<ComplianceProfile>("/api/compliance/profile", "PATCH", {
         framework,
         purpose,
+        year_end: yearEnd,
         transition_date: transitionDate,
         preparer: preparer.trim(),
         approver: approver.trim(),
@@ -139,8 +149,11 @@ export default function ComplianceProfileForm({
         <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-mint-line bg-mint px-3.5 py-3 text-[12.5px] text-mint-ink">
           <Icon name="lock" className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
-            Periode {overview.period.label} sudah ditutup. Kerangka pelaporan dan kebijakan dikunci. Reset data demo di
-            kartu Data demo untuk membuka kembali.
+            Periode {overview.period.label} sudah ditutup. Kerangka pelaporan dan kebijakan dikunci. Buka halaman{" "}
+            <Link href="/kepatuhan/tutup" className="font-semibold underline">
+              Tutup periode
+            </Link>{" "}
+            untuk lanjut ke periode berikutnya atau membuka kembali dengan alasan audit.
           </p>
         </div>
       ) : null}
@@ -262,16 +275,27 @@ export default function ComplianceProfileForm({
               </div>
         </div>
 
-        <dl className="mt-4 flex flex-wrap gap-x-5 gap-y-0.5 text-[11.5px] text-muted">
-          <div>
-            <dt className="inline">Akhir tahun buku: </dt>
-            <dd className="inline font-medium text-ink">{profile.year_end_label}</dd>
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11.5px] text-muted">
+          <div className="flex items-center gap-2">
+            <label htmlFor="compliance-year-end" className="shrink-0">Akhir tahun buku:</label>
+            <Select value={yearEnd} disabled={closed} onValueChange={setYearEnd}>
+              <SelectTrigger id="compliance-year-end" className="h-9 w-[160px] text-[12.5px] font-medium">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {YEAR_ENDS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div>
-            <dt className="inline">Periode: </dt>
-            <dd className="inline font-medium text-ink">{overview.period.label}</dd>
+            <span>Periode aktif: </span>
+            <span className="font-medium text-ink">{overview.period.label}</span>
           </div>
-        </dl>
+        </div>
         <p className="mt-2 text-[11px] leading-relaxed text-muted">
           Dasar penyusunan, laporan yang diwajibkan, dan catatan mengikuti kerangka yang dipilih. Rencana transisi
           dan pemetaan akun ada di halaman{" "}
@@ -294,7 +318,7 @@ export default function ComplianceProfileForm({
               ? "Ada perubahan belum disimpan. Perubahan dihitung ulang di seluruh laporan dan catatan."
               : profile.updated_at
                 ? `Terakhir diperbarui ${formatDateTime(profile.updated_at)}${profile.updated_by ? ` oleh ${profile.updated_by}` : ""}.`
-                : "Menggunakan nilai awal dari data demo."}
+                : "Menggunakan nilai awal konfigurasi."}
           </p>
           <Button onClick={() => void save()} loading={saving} disabled={!dirty || !valid || closed} icon="check" size="md">
             Simpan kerangka pelaporan

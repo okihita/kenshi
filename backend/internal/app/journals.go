@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -12,7 +13,7 @@ import (
 	"kenshi/internal/ledger"
 )
 
-const journalCols = `id, seq, date, description, status, confidence, reasoning, auto_posted, source_item_id, created_at, posted_at, rejected_at, reject_reason, reverse_of, reversed_by`
+const journalCols = `id, seq, date, description, status, confidence, reasoning, auto_posted, source_item_id, created_at, posted_at, rejected_at, reject_reason, reverse_of, reversed_by, entry_mode, intent, required_docs, tax_memos, attached_doc_types`
 
 func nullStr(ns sql.NullString) *string {
 	if !ns.Valid {
@@ -28,9 +29,11 @@ func scanJournalRow(sc interface{ Scan(...any) error }) (Journal, error) {
 		autoPosted                                  int
 		sourceItemID                                sql.NullInt64
 		postedAt, rejectedAt, reverseOf, reversedBy sql.NullString
+		reqDocsJSON, taxMemosJSON, attachedJSON     string
 	)
 	if err := sc.Scan(&j.ID, &j.Seq, &j.Date, &j.Description, &j.Status, &j.Confidence, &j.Reasoning,
-		&autoPosted, &sourceItemID, &j.CreatedAt, &postedAt, &rejectedAt, &j.RejectReason, &reverseOf, &reversedBy); err != nil {
+		&autoPosted, &sourceItemID, &j.CreatedAt, &postedAt, &rejectedAt, &j.RejectReason, &reverseOf, &reversedBy,
+		&j.EntryMode, &j.Intent, &reqDocsJSON, &taxMemosJSON, &attachedJSON); err != nil {
 		return Journal{}, err
 	}
 	j.AutoPosted = autoPosted != 0
@@ -42,6 +45,15 @@ func scanJournalRow(sc interface{ Scan(...any) error }) (Journal, error) {
 	j.RejectedAt = nullStr(rejectedAt)
 	j.ReverseOf = nullStr(reverseOf)
 	j.ReversedBy = nullStr(reversedBy)
+	if reqDocsJSON != "" && reqDocsJSON != "[]" {
+		_ = json.Unmarshal([]byte(reqDocsJSON), &j.RequiredDocs)
+	}
+	if taxMemosJSON != "" && taxMemosJSON != "[]" {
+		_ = json.Unmarshal([]byte(taxMemosJSON), &j.TaxMemos)
+	}
+	if attachedJSON != "" && attachedJSON != "[]" {
+		_ = json.Unmarshal([]byte(attachedJSON), &j.AttachedDocTypes)
+	}
 	return j, nil
 }
 
@@ -51,7 +63,7 @@ func loadJournalLines(ctx context.Context, q execer, journalID string) ([]ledger
 		return nil, err
 	}
 	defer rows.Close()
-	var lines []ledger.Line
+	lines := []ledger.Line{}
 	for rows.Next() {
 		var l ledger.Line
 		if err := rows.Scan(&l.AccountCode, &l.Debit, &l.Credit, &l.Memo); err != nil {
@@ -68,7 +80,7 @@ func loadJournalSources(ctx context.Context, q execer, journalID string) ([]Jour
 		return nil, err
 	}
 	defer rows.Close()
-	var out []JournalSource
+	out := []JournalSource{}
 	for rows.Next() {
 		var s JournalSource
 		if err := rows.Scan(&s.DocumentID, &s.Filename, &s.Quote, &s.ArtifactURL, &s.ArtifactMime, &s.ArtifactSHA256); err != nil {
@@ -98,7 +110,27 @@ func loadJournal(ctx context.Context, q execer, id string) (Journal, error) {
 }
 
 func (a *App) decorateJournal(j *Journal) {
+	if j.Lines == nil {
+		j.Lines = []ledger.Line{}
+	}
+	if j.Sources == nil {
+		j.Sources = []JournalSource{}
+	}
 	j.Amount = ledger.JournalAmount(j.Lines)
+	j.HasEvidence = len(j.Sources) > 0
+	if len(j.RequiredDocs) > 0 {
+		attached := make(map[string]bool, len(j.AttachedDocTypes))
+		for _, k := range j.AttachedDocTypes {
+			attached[k] = true
+		}
+		missing := make([]agent.RequiredDoc, 0, len(j.RequiredDocs))
+		for _, doc := range j.RequiredDocs {
+			if !attached[doc.Key] {
+				missing = append(missing, doc)
+			}
+		}
+		j.MissingDocs = missing
+	}
 	if j.Status != "posted" || j.PostedAt == nil || j.ReverseOf != nil || j.ReversedBy != nil {
 		return
 	}
@@ -138,7 +170,7 @@ func (a *App) ListJournals(ctx context.Context, status string) ([]Journal, error
 	if err != nil {
 		return nil, err
 	}
-	var out []Journal
+	out := []Journal{}
 	for rows.Next() {
 		j, err := scanJournalRow(rows)
 		if err != nil {
@@ -221,7 +253,7 @@ type journalPlan struct {
 // the ledger when auto-posting applies, marks the source item processed and
 // writes the audit trail — all inside the caller's transaction.
 func createJournalTx(ctx context.Context, tx *sql.Tx, now string, p journalPlan) (string, error) {
-	if err := ledger.ValidateLines(p.Draft.Lines); err != nil {
+	if err := validateLinesDB(ctx, tx, p.Draft.Lines); err != nil {
 		return "", err
 	}
 	seq, err := nextSeq(ctx, tx)
@@ -309,15 +341,21 @@ func (a *App) ApproveJournal(ctx context.Context, id string) (Journal, error) {
 		return Journal{}, err
 	}
 	defer rollback(tx)
+	if err := ensureActivePeriodOpenTx(ctx, tx); err != nil {
+		return Journal{}, err
+	}
 
 	j, err := loadJournal(ctx, tx, id)
 	if err != nil {
 		return Journal{}, err
 	}
+	if err := ensureDateOpenTx(ctx, tx, j.Date); err != nil {
+		return Journal{}, err
+	}
 	if j.Status != "draft" {
 		return Journal{}, fmt.Errorf("%w: jurnal %s berstatus %s, hanya draft yang bisa disetujui", ErrConflict, id, j.Status)
 	}
-	if err := ledger.ValidateLines(j.Lines); err != nil {
+	if err := validateLinesDB(ctx, tx, j.Lines); err != nil {
 		return Journal{}, err
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE journals SET status = 'posted', posted_at = $1, auto_posted = 0 WHERE id = $2 AND status = 'draft'`, now, id)
@@ -356,9 +394,15 @@ func (a *App) RejectJournal(ctx context.Context, id, reason string) (Journal, er
 		return Journal{}, err
 	}
 	defer rollback(tx)
+	if err := ensureActivePeriodOpenTx(ctx, tx); err != nil {
+		return Journal{}, err
+	}
 
 	j, err := loadJournal(ctx, tx, id)
 	if err != nil {
+		return Journal{}, err
+	}
+	if err := ensureDateOpenTx(ctx, tx, j.Date); err != nil {
 		return Journal{}, err
 	}
 	if j.Status != "draft" {
@@ -392,9 +436,15 @@ func (a *App) ReverseJournal(ctx context.Context, id string) (Journal, error) {
 		return Journal{}, err
 	}
 	defer rollback(tx)
+	if err := ensureActivePeriodOpenTx(ctx, tx); err != nil {
+		return Journal{}, err
+	}
 
 	j, err := loadJournal(ctx, tx, id)
 	if err != nil {
+		return Journal{}, err
+	}
+	if err := ensureDateOpenTx(ctx, tx, j.Date); err != nil {
 		return Journal{}, err
 	}
 	switch {
@@ -416,7 +466,7 @@ func (a *App) ReverseJournal(ctx context.Context, id string) (Journal, error) {
 		return Journal{}, ErrUndoExpired
 	}
 	lines := ledger.Reverse(j.Lines)
-	if err := ledger.ValidateLines(lines); err != nil {
+	if err := validateLinesDB(ctx, tx, lines); err != nil {
 		return Journal{}, err
 	}
 	seq, err := nextSeq(ctx, tx)

@@ -111,6 +111,8 @@ export function kindLabel(kind: string): string {
       return "Faktur penjualan";
     case "receipt":
       return "Struk";
+    case "evidence":
+      return "Bukti lampiran";
     default:
       return "Dokumen";
   }

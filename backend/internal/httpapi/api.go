@@ -86,10 +86,15 @@ func New(a *app.App) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /api/health", h.health)
+	mux.HandleFunc("POST /api/onboarding/setup", h.onboardingSetup)
 	mux.HandleFunc("GET /api/overview", h.overview)
 	mux.HandleFunc("GET /api/company", h.company)
 	mux.HandleFunc("PATCH /api/company", h.updateCompany)
+	mux.HandleFunc("GET /api/cash-accounts", h.cashAccounts)
+	mux.HandleFunc("POST /api/cash-accounts", h.createCashAccount)
+	mux.HandleFunc("PATCH /api/cash-accounts/{id}", h.updateCashAccount)
 	mux.HandleFunc("GET /api/accounts", h.accounts)
+	mux.HandleFunc("POST /api/accounts", h.createAccount)
 
 	mux.HandleFunc("POST /api/documents", h.ingest)
 	mux.HandleFunc("GET /api/documents", h.documents)
@@ -99,7 +104,11 @@ func New(a *app.App) http.Handler {
 	mux.HandleFunc("POST /api/agent/run", h.runAgent)
 
 	mux.HandleFunc("GET /api/journals", h.journals)
+	mux.HandleFunc("POST /api/journals", h.createManualJournal)
+	mux.HandleFunc("POST /api/journals/manual", h.createManualIntentJournal)
+	mux.HandleFunc("GET /api/manual/requirements", h.manualRequirements)
 	mux.HandleFunc("GET /api/journals/{id}", h.journal)
+	mux.HandleFunc("POST /api/journals/{id}/evidence", h.uploadJournalEvidence)
 	mux.HandleFunc("POST /api/journals/{id}/approve", h.approve)
 	mux.HandleFunc("POST /api/journals/{id}/reject", h.reject)
 	mux.HandleFunc("POST /api/journals/{id}/reverse", h.reverse)
@@ -108,6 +117,7 @@ func New(a *app.App) http.Handler {
 	mux.HandleFunc("GET /api/reports/trial-balance", h.trialBalance)
 	mux.HandleFunc("GET /api/reports/income-statement", h.incomeStatement)
 	mux.HandleFunc("GET /api/reports/tax", h.taxReport)
+	mux.HandleFunc("GET /api/reports/export.pdf", h.exportReportPDF)
 	mux.HandleFunc("GET /api/audit", h.audit)
 	mux.HandleFunc("POST /api/ask", h.ask)
 	mux.HandleFunc("POST /api/demo/seed", h.seed)
@@ -125,6 +135,8 @@ func New(a *app.App) http.Handler {
 	mux.HandleFunc("POST /api/compliance/disclosures/{id}/confirm", h.complianceDisclosureConfirm)
 	mux.HandleFunc("POST /api/compliance/disclosures/{id}/not-applicable", h.complianceDisclosureNotApplicable)
 	mux.HandleFunc("POST /api/compliance/period/close", h.compliancePeriodClose)
+	mux.HandleFunc("POST /api/compliance/period/rollover", h.compliancePeriodRollover)
+	mux.HandleFunc("POST /api/compliance/period/reopen", h.compliancePeriodReopen)
 	mux.HandleFunc("POST /api/compliance/transition/step", h.complianceTransitionStep)
 	mux.HandleFunc("POST /api/compliance/ask", h.complianceAsk)
 
@@ -240,6 +252,20 @@ func (h *api) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "kenshi-api"})
 }
 
+func (h *api) onboardingSetup(w http.ResponseWriter, r *http.Request) {
+	var body app.OnboardingSetupRequest
+	if err := decodeJSON(r, &body); err != nil {
+		badRequest(w, err)
+		return
+	}
+	res, err := h.app.SetupOnboarding(r.Context(), body)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
 func (h *api) uploadArtifact(w http.ResponseWriter, r *http.Request) {
 	if ok, retrySec := h.uploadLimiter.allow(clientIP(r), 10, time.Minute); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(retrySec))
@@ -247,6 +273,7 @@ func (h *api) uploadArtifact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	docID := r.PathValue("id")
+	r.Body = http.MaxBytesReader(w, r.Body, app.MaxArtifactBytes+(1<<20))
 	if err := r.ParseMultipartForm(app.MaxArtifactBytes + (1 << 20)); err != nil {
 		badRequest(w, fmt.Errorf("gagal membaca unggahan artefak: %v", err))
 		return
@@ -324,32 +351,59 @@ func (h *api) company(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *api) updateCompany(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		ApprovalLimit      *int64   `json:"approval_limit"`
-		AutoPostConfidence *float64 `json:"auto_post_confidence"`
-	}
+	var body app.CompanyPatch
 	if err := decodeJSON(r, &body); err != nil {
 		badRequest(w, err)
 		return
 	}
-	cur, err := h.app.GetCompany(r.Context())
-	if err != nil {
-		h.fail(w, err)
-		return
-	}
-	limit, conf := cur.ApprovalLimit, cur.AutoPostConfidence
-	if body.ApprovalLimit != nil {
-		limit = *body.ApprovalLimit
-	}
-	if body.AutoPostConfidence != nil {
-		conf = *body.AutoPostConfidence
-	}
-	c, err := h.app.UpdateSettings(r.Context(), limit, conf)
+	c, err := h.app.UpdateCompany(r.Context(), body)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, c)
+}
+
+func (h *api) cashAccounts(w http.ResponseWriter, r *http.Request) {
+	accs, err := h.app.ListCashAccounts(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"accounts": accs})
+}
+
+func (h *api) createCashAccount(w http.ResponseWriter, r *http.Request) {
+	var body app.OnboardingAccountInput
+	if err := decodeJSON(r, &body); err != nil {
+		badRequest(w, err)
+		return
+	}
+	acc, err := h.app.CreateCashAccount(r.Context(), body)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, acc)
+}
+
+func (h *api) updateCashAccount(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		badRequest(w, fmt.Errorf("id akun kas/bank tidak valid"))
+		return
+	}
+	var body app.CashAccountPatch
+	if err := decodeJSON(r, &body); err != nil {
+		badRequest(w, err)
+		return
+	}
+	acc, err := h.app.UpdateCashAccount(r.Context(), id, body)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, acc)
 }
 
 func (h *api) accounts(w http.ResponseWriter, r *http.Request) {
@@ -359,6 +413,109 @@ func (h *api) accounts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"accounts": accs})
+}
+
+func (h *api) createAccount(w http.ResponseWriter, r *http.Request) {
+	var body app.CreateAccountRequest
+	if err := decodeJSON(r, &body); err != nil {
+		badRequest(w, err)
+		return
+	}
+	acc, err := h.app.CreateAccount(r.Context(), body)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, acc)
+}
+
+func (h *api) createManualJournal(w http.ResponseWriter, r *http.Request) {
+	var body app.ManualJournalRequest
+	if err := decodeJSON(r, &body); err != nil {
+		badRequest(w, err)
+		return
+	}
+	j, err := h.app.CreateManualJournal(r.Context(), body)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, j)
+}
+
+func (h *api) manualRequirements(w http.ResponseWriter, r *http.Request) {
+	intent := strings.TrimSpace(r.URL.Query().Get("intent"))
+	accountCode := strings.TrimSpace(r.URL.Query().Get("account_code"))
+	rawAmount := strings.TrimSpace(r.URL.Query().Get("amount"))
+	var amount int64
+	if rawAmount != "" {
+		n, err := strconv.ParseInt(rawAmount, 10, 64)
+		if err != nil || n < 0 {
+			badRequest(w, fmt.Errorf("nominal harus berupa angka bulat non-negatif"))
+			return
+		}
+		amount = n
+	}
+	res, err := h.app.ManualRequirements(r.Context(), intent, accountCode, amount)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *api) createManualIntentJournal(w http.ResponseWriter, r *http.Request) {
+	var body app.ManualIntentRequest
+	if err := decodeJSON(r, &body); err != nil {
+		badRequest(w, err)
+		return
+	}
+	j, err := h.app.CreateManualIntentJournal(r.Context(), body)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, j)
+}
+
+func (h *api) uploadJournalEvidence(w http.ResponseWriter, r *http.Request) {
+	if ok, retrySec := h.uploadLimiter.allow(clientIP(r), 10, time.Minute); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(retrySec))
+		writeError(w, http.StatusTooManyRequests, "terlalu banyak unggahan bukti; coba lagi sebentar")
+		return
+	}
+	jID := r.PathValue("id")
+	r.Body = http.MaxBytesReader(w, r.Body, app.MaxArtifactBytes+(1<<20))
+	if err := r.ParseMultipartForm(app.MaxArtifactBytes + (1 << 20)); err != nil {
+		badRequest(w, fmt.Errorf("gagal membaca unggahan bukti: %v", err))
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		badRequest(w, fmt.Errorf("field 'file' wajib diisi"))
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, app.MaxArtifactBytes+1))
+	if err != nil {
+		badRequest(w, fmt.Errorf("gagal membaca file bukti: %v", err))
+		return
+	}
+	if len(data) > app.MaxArtifactBytes {
+		badRequest(w, fmt.Errorf("ukuran file melebihi 5 MB"))
+		return
+	}
+	rawMime := header.Header.Get("Content-Type")
+	if rawMime == "" || rawMime == "application/octet-stream" {
+		rawMime = http.DetectContentType(data)
+	}
+	docType := r.FormValue("doc_type")
+	j, err := h.app.AttachJournalEvidence(r.Context(), jID, docType, header.Filename, rawMime, data)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, j)
 }
 
 const maxUploadBytes = 8 << 20

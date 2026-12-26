@@ -217,18 +217,58 @@ func (a *App) insertOpeningBalance(ctx context.Context, date string, amount int6
 // the production line (ingest → agent run → approvals → one reversal) so the
 // app opens with a realistic history. It refuses to run on a non-empty DB.
 func (a *App) SeedDemo(ctx context.Context) (SeedSummary, error) {
-	docCount, err := a.count(ctx, `SELECT COUNT(*) FROM documents`)
+	// Atomically guard against racing with SetupOnboarding or double-seeding.
+	a.mu.Lock()
+	tx, err := a.db.BeginTx(ctx, nil)
 	if err != nil {
+		a.mu.Unlock()
 		return SeedSummary{}, err
 	}
-	if docCount > 0 {
+	var done int
+	if err := tx.QueryRowContext(ctx, `SELECT onboarding_completed FROM company WHERE id = 1 FOR UPDATE`).Scan(&done); err != nil {
+		rollback(tx)
+		a.mu.Unlock()
+		return SeedSummary{}, err
+	}
+	var docCount, journalCount, cashCount int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM documents`).Scan(&docCount); err != nil {
+		rollback(tx)
+		a.mu.Unlock()
+		return SeedSummary{}, err
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM journals`).Scan(&journalCount); err != nil {
+		rollback(tx)
+		a.mu.Unlock()
+		return SeedSummary{}, err
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM cash_accounts`).Scan(&cashCount); err != nil {
+		rollback(tx)
+		a.mu.Unlock()
+		return SeedSummary{}, err
+	}
+	if done != 0 || docCount > 0 || journalCount > 0 || cashCount > 0 {
+		rollback(tx)
+		a.mu.Unlock()
 		return SeedSummary{}, ErrAlreadySeeded
 	}
+	if _, err := tx.ExecContext(ctx, `UPDATE company SET name = $1, onboarding_completed = 1, pkp = 0 WHERE id = 1`, SeedCompanyName); err != nil {
+		rollback(tx)
+		a.mu.Unlock()
+		return SeedSummary{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE accounts SET name = 'Bank BCA' WHERE code = $1`, ledger.AccountBank); err != nil {
+		rollback(tx)
+		a.mu.Unlock()
+		return SeedSummary{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		a.mu.Unlock()
+		return SeedSummary{}, err
+	}
+	a.mu.Unlock()
+
 	if err := a.resetComplianceState(ctx, a.db, a.nowISO()); err != nil {
 		return SeedSummary{}, fmt.Errorf("seed compliance: %w", err)
-	}
-	if _, err := a.db.ExecContext(ctx, `UPDATE company SET name = $1 WHERE id = 1`, SeedCompanyName); err != nil {
-		return SeedSummary{}, err
 	}
 	if _, err := a.UpdateSettings(ctx, 1_000_000, 0.90); err != nil {
 		return SeedSummary{}, err

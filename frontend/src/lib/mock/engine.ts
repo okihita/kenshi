@@ -11,6 +11,7 @@ import type {
   Company,
   ComplianceProfile,
   ComplianceProfilePatch,
+  DayPL,
   Document,
   IngestResult,
   Journal,
@@ -39,6 +40,8 @@ import {
   draftDisclosure,
   notApplicableDisclosure,
   profileView,
+  reopenPeriod,
+  rolloverPeriod,
   setTransitionStep,
   updateComplianceProfile,
   updatePolicy,
@@ -1031,8 +1034,46 @@ async function updateSettings(patch: { approval_limit?: number; auto_post_confid
   return { ...s.company };
 }
 
+function dailyPL(s: SeedState, month: string): DayPL[] {
+  if (!/^\d{4}-\d{2}$/.test(month)) return [];
+  const [y, m] = month.split("-").map(Number);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const byDate = new Map<string, { revenue: number; cogs: number; opex: number }>();
+  for (const j of posted(s)) {
+    if (j.date.slice(0, 7) !== month) continue;
+    const agg = byDate.get(j.date) ?? { revenue: 0, cogs: 0, opex: 0 };
+    for (const l of j.lines) {
+      const acc = ACCOUNTS.find((a) => a.code === l.account_code);
+      if (!acc) continue;
+      if (acc.type === "revenue") agg.revenue += l.credit - l.debit;
+      else if (acc.type === "expense") {
+        const v = l.debit - l.credit;
+        if (l.account_code.startsWith("5-")) agg.cogs += v;
+        else agg.opex += v;
+      }
+    }
+    byDate.set(j.date, agg);
+  }
+  const out: DayPL[] = [];
+  for (let day = 1; day <= daysInMonth; day++) {
+    const date = `${month}-${String(day).padStart(2, "0")}`;
+    const agg = byDate.get(date) ?? { revenue: 0, cogs: 0, opex: 0 };
+    out.push({
+      date,
+      day,
+      revenue: agg.revenue,
+      cogs: agg.cogs,
+      opex: agg.opex,
+      net_profit: agg.revenue - agg.cogs - agg.opex,
+    });
+  }
+  return out;
+}
+
 function buildOverview(s: SeedState): Overview {
   const months = monthlyPL(s);
+  const dailyMonth = months.length > 0 ? months[months.length - 1].month : "";
+  const daily = dailyMonth ? dailyPL(s, dailyMonth) : [];
   const balances = ledgerBalances(s);
   const pendingAll = s.journals.filter((j) => j.status === "draft").map((j) => decorate(s, j)).sort((a, b) => b.seq - a.seq);
   const recent = [...s.audit].sort((a, b) => b.id - a.id).slice(0, 10);
@@ -1057,6 +1098,8 @@ function buildOverview(s: SeedState): Overview {
       margin_delta_pts: latest && prev ? round((latest.gross_margin - prev.gross_margin) * 100, 2) : 0,
     },
     months,
+    daily_month: dailyMonth,
+    daily_pl: daily,
     pending: pendingAll.slice(0, 6),
     recent_audit: recent,
     documents: s.documents.length,
@@ -1158,6 +1201,40 @@ export async function mockGet<T>(pathWithQuery: string): Promise<T> {
   if (path === "/api/compliance/transition") {
     return buildTransitionPlan(s.compliance, complianceSnapshot(s)) as T;
   }
+  if (path === "/api/manual/requirements") {
+    const intent = (params.get("intent") ?? "out") as "out" | "in" | "transfer";
+    const accountCode = params.get("account_code") ?? "";
+    const amount = Number(params.get("amount") ?? "0") || 0;
+    const reqs =
+      intent === "transfer"
+        ? [{ key: "transfer_proof", label: "Bukti transfer / slip setoran antar rekening" }]
+        : accountCode === "6-1000"
+          ? [
+              { key: "rent_agreement", label: "Perjanjian / kuitansi sewa" },
+              { key: "payment_proof", label: "Bukti transfer / pembayaran sewa" },
+            ]
+          : accountCode === "6-2000"
+            ? [
+                { key: "payroll_sheet", label: "Slip gaji / rekap payroll" },
+                { key: "payment_proof", label: "Bukti transfer gaji" },
+              ]
+            : [{ key: "receipt", label: "Struk / nota / kuitansi" }];
+    const memos: string[] = [];
+    if (intent === "out" && accountCode === "6-1000") {
+      memos.push("PPh Final 4(2) 10% berlaku bila menyewa tanah/bangunan di Indonesia.");
+    }
+    if (amount > 5_000_000) {
+      memos.push("Nominal > Rp5.000.000: cek ketentuan Bea Meterai Rp10.000.");
+    }
+    return {
+      intent,
+      account_code: accountCode,
+      amount,
+      pkp: false,
+      required_docs: reqs,
+      tax_memos: memos,
+    } as T;
+  }
   if (path === "/api/audit") {
     const limit = Number(params.get("limit") ?? "100") || 100;
     const events = [...s.audit].sort((a, b) => b.id - a.id).slice(0, limit);
@@ -1188,6 +1265,7 @@ export async function mockSend<T>(pathWithQuery: string, method: Method, bodyInp
         body.purpose === "bank" || body.purpose === "investor" || body.purpose === "internal" || body.purpose === "tax"
           ? (body.purpose as ComplianceProfilePatch["purpose"])
           : undefined,
+      year_end: typeof body.year_end === "string" ? body.year_end : undefined,
       transition_date: typeof body.transition_date === "string" ? body.transition_date : undefined,
       preparer: typeof body.preparer === "string" ? body.preparer : undefined,
       approver: typeof body.approver === "string" ? body.approver : undefined,
@@ -1243,6 +1321,176 @@ export async function mockSend<T>(pathWithQuery: string, method: Method, bodyInp
     await delay(380);
     return buildComplianceOverview(s.compliance, complianceSnapshot(s)) as T;
   }
+  if (method === "POST" && path === "/api/compliance/period/rollover") {
+    recordComplianceAudit(s, rolloverPeriod(s.compliance));
+    save();
+    await delay(200);
+    return buildComplianceOverview(s.compliance, complianceSnapshot(s)) as T;
+  }
+  if (method === "POST" && path === "/api/compliance/period/reopen") {
+    recordComplianceAudit(s, reopenPeriod(s.compliance, String(body.reason ?? "")));
+    save();
+    await delay(200);
+    return buildComplianceOverview(s.compliance, complianceSnapshot(s)) as T;
+  }
+  if (method === "POST" && path === "/api/journals/manual") {
+    const intent = String(body.intent ?? "out") as "out" | "in" | "transfer";
+    const date = String(body.date ?? "").trim();
+    const amount = Number(body.amount ?? 0);
+    const fromCode = String(body.from_account_code ?? "").trim();
+    const toCode = String(body.to_account_code ?? "").trim();
+    const catCode = String(body.category_account_code ?? "").trim();
+    const desc = String(body.description ?? "").trim();
+    if (s.compliance.period.status === "closed") {
+      throw new Error(`Periode ${s.compliance.period.label} sudah ditutup.`);
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isSafeInteger(amount) || amount <= 0 || !desc) {
+      throw new Error("Lengkapi tanggal, nominal bulat > 0, dan deskripsi.");
+    }
+    if (intent === "transfer" && fromCode === toCode) {
+      throw new Error("Akun asal dan tujuan tidak boleh sama.");
+    }
+    const lines =
+      intent === "out"
+        ? [
+            { account_code: catCode, debit: amount, credit: 0, memo: desc },
+            { account_code: fromCode, debit: 0, credit: amount, memo: `Uang keluar — ${desc}` },
+          ]
+        : intent === "in"
+          ? [
+              { account_code: toCode, debit: amount, credit: 0, memo: `Uang masuk — ${desc}` },
+              { account_code: catCode, debit: 0, credit: amount, memo: desc },
+            ]
+          : [
+              { account_code: toCode, debit: amount, credit: 0, memo: `Terima transfer — ${desc}` },
+              { account_code: fromCode, debit: 0, credit: amount, memo: `Kirim transfer — ${desc}` },
+            ];
+    const reqDocs =
+      intent === "transfer"
+        ? [{ key: "transfer_proof", label: "Bukti transfer / slip setoran antar rekening" }]
+        : catCode === "6-1000"
+          ? [
+              { key: "rent_agreement", label: "Perjanjian / kuitansi sewa" },
+              { key: "payment_proof", label: "Bukti transfer / pembayaran sewa" },
+            ]
+          : [{ key: "receipt", label: "Struk / nota / kuitansi" }];
+    const seq = s.journals.reduce((max, j) => Math.max(max, j.seq), 0) + 1;
+    const id = `JR-${pad4(seq)}`;
+    const now = new Date().toISOString();
+    const journal: Journal = {
+      id,
+      seq,
+      date,
+      description: desc,
+      status: "draft",
+      confidence: 1,
+      reasoning: `Dicatat manual (${intent}) dalam mode demo.`,
+      auto_posted: false,
+      created_at: now,
+      can_reverse: false,
+      amount,
+      entry_mode: "manual",
+      intent,
+      required_docs: reqDocs,
+      attached_doc_types: [],
+      missing_docs: reqDocs,
+      has_evidence: false,
+      lines,
+      sources: [],
+    };
+    s.journals.push(journal);
+    pushAudit(s, now, "user", "journal.manual_created", "journal", id, `Draf manual ${id} (${intent}): ${desc}`);
+    save();
+    await delay(180);
+    return journal as T;
+  }
+  const evidenceAction = path.match(/^\/api\/journals\/([^/]+)\/evidence$/);
+  if (method === "POST" && evidenceAction) {
+    const id = decodeURIComponent(evidenceAction[1]);
+    const j = s.journals.find((x) => x.id === id);
+    if (!j) throw new Error(`Jurnal ${id} tidak ditemukan.`);
+    if (j.status === "rejected" || j.status === "reversed") {
+      throw new Error(`Tidak dapat melampirkan bukti pada jurnal berstatus ${j.status}.`);
+    }
+    if (s.compliance.period.status === "closed") {
+      throw new Error(`Periode ${s.compliance.period.label} sudah ditutup.`);
+    }
+    const docId = String(body.document_id ?? `DOC-EV-${Date.now()}`);
+    const filename = String(body.filename ?? "bukti.pdf");
+    const mime = String(body.mime ?? "application/pdf");
+    const sha = String(body.sha256 ?? "");
+    const docType = String(body.doc_type ?? "general");
+    j.sources = [
+      ...(j.sources ?? []),
+      {
+        document_id: docId,
+        filename,
+        quote: `Bukti lampiran manual (${docType}) — ${filename}`,
+        artifact_url: `indexeddb://${docId}`,
+        artifact_mime: mime,
+        artifact_sha256: sha,
+      },
+    ];
+    const attached = new Set(j.attached_doc_types ?? []);
+    attached.add(docType);
+    j.attached_doc_types = [...attached];
+    j.has_evidence = true;
+    j.missing_docs = (j.required_docs ?? []).filter((d) => !attached.has(d.key));
+    pushAudit(s, new Date().toISOString(), "user", "journal.evidence_attached", "journal", id, `Bukti pendukung dilampirkan pada ${id}: ${filename} (${docType})`);
+    save();
+    await delay(160);
+    return { ...j } as T;
+  }
+  if (method === "POST" && path === "/api/journals") {
+    if (s.compliance.period.status === "closed") {
+      throw new Error(`Periode ${s.compliance.period.label} sudah ditutup.`);
+    }
+    const date = String(body.date ?? "").trim();
+    const description = String(body.description ?? "").trim();
+    const rawLines = Array.isArray(body.lines) ? body.lines : [];
+    const post = body.post !== false;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !description || rawLines.length < 2) {
+      throw new Error("Jurnal tidak valid: lengkapi tanggal, deskripsi, dan minimal dua baris.");
+    }
+    const lines = rawLines.map((rl) => {
+      const l = rl as Record<string, unknown>;
+      return {
+        account_code: String(l.account_code ?? ""),
+        debit: Number(l.debit ?? 0),
+        credit: Number(l.credit ?? 0),
+        memo: String(l.memo ?? ""),
+      };
+    });
+    const deb = lines.reduce((sum, l) => sum + l.debit, 0);
+    const cred = lines.reduce((sum, l) => sum + l.credit, 0);
+    if (deb <= 0 || deb !== cred) {
+      throw new Error("Jurnal tidak seimbang: total debit harus sama dengan total kredit.");
+    }
+    const seq = s.journals.reduce((max, j) => Math.max(max, j.seq), 0) + 1;
+    const id = `JR-${pad4(seq)}`;
+    const now = new Date().toISOString();
+    const journal: Journal = {
+      id,
+      seq,
+      date,
+      description,
+      status: post ? "posted" : "draft",
+      confidence: 1,
+      reasoning: "Jurnal manual yang diinput pengguna (mode demo).",
+      auto_posted: false,
+      created_at: now,
+      ...(post ? { posted_at: now } : {}),
+      can_reverse: false,
+      amount: deb,
+      lines,
+      sources: [],
+    };
+    s.journals.push(journal);
+    pushAudit(s, now, "user", "journal.manual_created", "journal", id, `Jurnal manual ${id} (${journal.status}): ${description}`);
+    save();
+    await delay(180);
+    return journal as T;
+  }
   if (method === "POST" && path === "/api/compliance/transition/step") {
     const id = String(body.id ?? "");
     const audit = setTransitionStep(s.compliance, id, Boolean(body.done));
@@ -1284,6 +1532,9 @@ export async function mockSend<T>(pathWithQuery: string, method: Method, bodyInp
     pushAudit(s, new Date().toISOString(), "user", "question.asked", "question", result.intent, `Pertanyaan dijawab (${result.intent}${where}): ${truncate(question, 120)}`, detail);
     save();
     return result as T;
+  }
+  if (method === "POST" && path === "/api/onboarding/setup") {
+    throw new Error("Perusahaan sudah diinisialisasi pada mode demo.");
   }
   if (method === "POST" && path === "/api/demo/seed") {
     if (s.documents.length > 0) throw new Error("Basis data sudah berisi data; seed dilewati.");

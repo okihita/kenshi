@@ -19,7 +19,6 @@ import { contextLabelForContext, railVisibleForPath, suggestionsForContext } fro
 import { ASSISTANT_PANEL_MIN_WIDTH } from "@/lib/assistant-panel";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/shadcn/marker";
 import { Button } from "@/components/shadcn/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
 import { cx } from "@/components/ui";
 
 const HEADER_BUTTON =
@@ -289,12 +288,24 @@ export default function AssistantPanel() {
                 <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-mint-ink" />
               </MarkerIcon>
               <MarkerContent className="truncate">
-                {panelMode === "guide"
-                  ? "Panduan · dihitung dari aktivitas nyata"
-                  : "Terhubung ke jurnal yang sudah diposting"}
+                {panelMode === "guide" ? "Panduan aktif" : "Jurnal diposting"}
               </MarkerContent>
             </Marker>
           </div>
+          <Button
+            variant="outline"
+            size="lg"
+            aria-label={panelMode === "guide" ? "Kembali ke Tanya" : "Buka Panduan awal"}
+            aria-pressed={panelMode === "guide"}
+            title={panelMode === "guide" ? "Kembali ke Tanya" : "Panduan awal"}
+            onClick={() => setPanelMode(panelMode === "guide" ? "ask" : "guide")}
+            className={cx(
+              HEADER_BUTTON,
+              panelMode === "guide" && "border-forest/45 bg-paper text-forest",
+            )}
+          >
+            <Icon name="book" className="size-4" />
+          </Button>
           {panelMode === "ask" && hasUserMessages ? (
             <Button
               variant="outline"
@@ -335,29 +346,10 @@ export default function AssistantPanel() {
           </Button>
         </header>
 
-        {/* Mode switch + context / progress strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper/45 px-4 py-2">
-          <Tabs value={panelMode} onValueChange={(value) => setPanelMode(value as "ask" | "guide")}>
-            <TabsList
-              aria-label="Mode asisten"
-              className="h-8 gap-0.5 rounded-lg border border-line bg-card p-0.5"
-            >
-              <TabsTrigger
-                value="ask"
-                className="h-7 rounded-md px-2.5 text-[11.5px] font-medium text-muted hover:text-ink data-[state=active]:bg-paper data-[state=active]:text-ink data-[state=active]:shadow-[0_1px_2px_rgba(13,33,55,0.06)]"
-              >
-                Tanya
-              </TabsTrigger>
-              <TabsTrigger
-                value="guide"
-                className="h-7 rounded-md px-2.5 text-[11.5px] font-medium text-muted hover:text-ink data-[state=active]:bg-paper data-[state=active]:text-ink data-[state=active]:shadow-[0_1px_2px_rgba(13,33,55,0.06)]"
-              >
-                Panduan
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+        {/* Context / guide progress strip (permanent Panduan tab removed) */}
+        <div className="flex items-center justify-between gap-2 border-b border-line bg-paper/45 px-4 py-1.5">
           {panelMode === "ask" ? (
-            <Marker className="min-h-0 min-w-0 flex-1 justify-end gap-1.5 text-[11px] text-muted">
+            <Marker className="min-h-0 min-w-0 flex-1 gap-1.5 text-[11px] text-muted">
               <MarkerIcon className="h-3 w-3">
                 <Icon name="lock" className="size-3 shrink-0" />
               </MarkerIcon>
@@ -366,9 +358,12 @@ export default function AssistantPanel() {
               </MarkerContent>
             </Marker>
           ) : (
-            <span className="tnum shrink-0 font-mono text-[10.5px] text-muted" data-slot="guide-progress">
-              {guide ? `${guide.completed}/${guide.total} langkah` : "Panduan"}
-            </span>
+            <>
+              <span className="text-[11px] font-medium text-ink-soft">Panduan awal</span>
+              <span className="tnum shrink-0 font-mono text-[10.5px] text-muted" data-slot="guide-progress">
+                {guide ? `${guide.completed}/${guide.total} langkah` : "Panduan"}
+              </span>
+            </>
           )}
         </div>
 

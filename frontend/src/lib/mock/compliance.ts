@@ -614,6 +614,17 @@ export function buildComplianceSeed(): ComplianceState {
 
 // ---------------------------------------------------------------- reads
 
+const MONTH_NAMES_LONG = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+
+function formatYearEndID(mmdd: string): string {
+  const m = /^(\d{2})-(\d{2})$/.exec(mmdd);
+  if (!m) return mmdd;
+  const month = Number(m[1]);
+  const day = Number(m[2]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return mmdd;
+  return `${day} ${MONTH_NAMES_LONG[month - 1]}`;
+}
+
 export function profileView(cs: ComplianceState): ComplianceProfile {
   const p = cs.profile;
   return {
@@ -622,7 +633,7 @@ export function profileView(cs: ComplianceState): ComplianceProfile {
     purpose: p.purpose,
     purpose_label: PURPOSE_LABEL[p.purpose],
     year_end: p.year_end,
-    year_end_label: p.year_end === "12-31" ? "31 Desember" : p.year_end,
+    year_end_label: formatYearEndID(p.year_end),
     first_time_adoption: p.first_time_adoption,
     transition_date: p.transition_date,
     transition_date_label: formatDate(p.transition_date),
@@ -1516,6 +1527,9 @@ export function updateComplianceProfile(
   if (patch.transition_date && !/^\d{4}-\d{2}-\d{2}$/.test(patch.transition_date)) {
     throw new Error("Format tanggal transisi harus YYYY-MM-DD.");
   }
+  if (patch.year_end && !/^\d{2}-\d{2}$/.test(patch.year_end)) {
+    throw new Error("Format akhir tahun buku harus MM-DD.");
+  }
   const preparer = patch.preparer !== undefined ? patch.preparer.trim() : prev.preparer;
   const approver = patch.approver !== undefined ? patch.approver.trim() : prev.approver;
   if (!preparer || !approver) throw new Error("Nama penyusun dan penanggung jawab wajib diisi.");
@@ -1523,6 +1537,7 @@ export function updateComplianceProfile(
     ...prev,
     framework: patch.framework ?? prev.framework,
     purpose: patch.purpose ?? prev.purpose,
+    year_end: patch.year_end ?? prev.year_end,
     transition_date: patch.transition_date ?? prev.transition_date,
     first_time_adoption: patch.first_time_adoption ?? prev.first_time_adoption,
     preparer,
@@ -1531,6 +1546,7 @@ export function updateComplianceProfile(
   const changed =
     next.framework !== prev.framework ||
     next.purpose !== prev.purpose ||
+    next.year_end !== prev.year_end ||
     next.transition_date !== prev.transition_date ||
     next.first_time_adoption !== prev.first_time_adoption ||
     next.preparer !== prev.preparer ||
@@ -1794,6 +1810,64 @@ export function closePeriod(
       checks_pass: overview.status.checks_pass,
       warnings: overview.status.warnings,
     },
+  };
+}
+
+export function rolloverPeriod(cs: ComplianceState): ComplianceAudit {
+  if (cs.period.status !== "closed") {
+    throw new Error(`Tutup periode ${cs.period.label} terlebih dahulu sebelum lanjut ke periode berikutnya.`);
+  }
+  const prev = { ...cs.period };
+  const [y, m] = prev.end.split("-").map(Number);
+  const nextStart = new Date(Date.UTC(y, m, 1));
+  const nextEnd = new Date(Date.UTC(y, m + 1, 0));
+  const key = `${nextStart.getUTCFullYear()}-${String(nextStart.getUTCMonth() + 1).padStart(2, "0")}`;
+  const monthsShort = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  cs.period = {
+    key,
+    label: `${monthsShort[nextStart.getUTCMonth()]} ${nextStart.getUTCFullYear()}`,
+    start: nextStart.toISOString().slice(0, 10),
+    end: nextEnd.toISOString().slice(0, 10),
+    status: "open",
+  };
+  for (const d of cs.disclosures) {
+    d.status = "needs_human";
+    if (d.id !== "kas-setara-kas" && d.id !== "pendapatan") d.origin = "template";
+    delete d.text;
+    delete d.draft;
+    delete d.ai_meta;
+    delete d.confirmed_at;
+    delete d.confirmed_by;
+    delete d.reason;
+  }
+  return {
+    actor: "user",
+    action: "period.rolled_over",
+    entity: "compliance_period",
+    entity_id: cs.period.key,
+    summary: `Periode ${prev.label} diarsipkan; periode baru ${cs.period.label} dibuka`,
+    detail: { closed_period: prev.key, new_period: cs.period.key },
+  };
+}
+
+export function reopenPeriod(cs: ComplianceState, reason: string): ComplianceAudit {
+  const trimmed = reason.trim();
+  if (trimmed.length < 5) {
+    throw new Error("Alasan membuka kembali periode wajib diisi (minimal 5 karakter).");
+  }
+  if (cs.period.status !== "closed") {
+    throw new Error(`Periode ${cs.period.label} masih terbuka.`);
+  }
+  cs.period.status = "open";
+  delete cs.period.closed_at;
+  delete cs.period.closed_by;
+  return {
+    actor: "user",
+    action: "period.reopened",
+    entity: "compliance_period",
+    entity_id: cs.period.key,
+    summary: `Periode ${cs.period.label} dibuka kembali: ${trimmed}`,
+    detail: { period: cs.period.key, reason: trimmed },
   };
 }
 

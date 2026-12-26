@@ -1,5 +1,5 @@
 // Curated, code-backed map from HTTP handlers → service functions → domain →
-// screens. The card on /cara-kerja renders this data; test/code-map.test.mts
+// screens. The card on /system-design renders this data; test/code-map.test.mts
 // verifies every file/symbol exists and every Go route is covered.
 
 export type CodeMapLayer = "HTTP" | "APP" | "AGENT" | "STORE" | "ROUTE";
@@ -249,10 +249,44 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
         symbol: "ReverseJournal",
         does: "buat jurnal balik bertanggal asli, tautkan reverse_of/reversed_by",
       },
+      {
+        layer: "HTTP",
+        file: "backend/internal/httpapi/api.go",
+        symbol: "createManualJournal",
+        does: "POST /api/journals → buat jurnal manual / saldo awal seimbang",
+      },
+      {
+        layer: "APP",
+        file: "backend/internal/app/masterdata.go",
+        symbol: "CreateManualJournal",
+        does: "validasi periode terbuka + akun DB + double-entry",
+      },
+      {
+        layer: "HTTP",
+        file: "backend/internal/httpapi/api.go",
+        symbol: "manualRequirements",
+        does: "GET /api/manual/requirements → aturan bukti wajib & memo pajak",
+      },
+      {
+        layer: "HTTP",
+        file: "backend/internal/httpapi/api.go",
+        symbol: "createManualIntentJournal",
+        does: "POST /api/journals/manual → buat draf dari maksud transaksi",
+      },
+      {
+        layer: "HTTP",
+        file: "backend/internal/httpapi/api.go",
+        symbol: "uploadJournalEvidence",
+        does: "POST /api/journals/{id}/evidence → lampirkan bukti SHA-256 tanpa OCR ulang",
+      },
     ],
     endpoints: [
       { method: "GET", path: "/api/journals" },
+      { method: "POST", path: "/api/journals" },
+      { method: "POST", path: "/api/journals/manual" },
+      { method: "GET", path: "/api/manual/requirements" },
       { method: "GET", path: "/api/journals/{id}" },
+      { method: "POST", path: "/api/journals/{id}/evidence" },
       { method: "POST", path: "/api/journals/{id}/approve" },
       { method: "POST", path: "/api/journals/{id}/reject" },
       { method: "POST", path: "/api/journals/{id}/reverse" },
@@ -366,13 +400,43 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
         symbol: "Accounts",
         does: "query chart of accounts terurut kode",
       },
+      {
+        layer: "HTTP",
+        file: "backend/internal/httpapi/api.go",
+        symbol: "cashAccounts",
+        does: "GET /api/cash-accounts → daftar rekening kas/bank",
+      },
+      {
+        layer: "HTTP",
+        file: "backend/internal/httpapi/api.go",
+        symbol: "createCashAccount",
+        does: "POST /api/cash-accounts → tambah sub-akun kas/bank",
+      },
+      {
+        layer: "HTTP",
+        file: "backend/internal/httpapi/api.go",
+        symbol: "updateCashAccount",
+        does: "PATCH /api/cash-accounts/{id} → edit nama/status aktif",
+      },
+      {
+        layer: "HTTP",
+        file: "backend/internal/httpapi/api.go",
+        symbol: "createAccount",
+        does: "POST /api/accounts → tambah akun kustom",
+      },
     ],
     endpoints: [
+      { method: "POST", path: "/api/onboarding/setup" },
       { method: "GET", path: "/api/company" },
       { method: "PATCH", path: "/api/company" },
+      { method: "GET", path: "/api/cash-accounts" },
+      { method: "POST", path: "/api/cash-accounts" },
+      { method: "PATCH", path: "/api/cash-accounts/{id}" },
       { method: "GET", path: "/api/accounts" },
+      { method: "POST", path: "/api/accounts" },
     ],
     ui: [
+      { href: "/onboarding", label: "Onboarding", detail: "Wizard 2 langkah · identitas usaha & saldo awal kas/bank" },
       { href: "/settings", label: "Pengaturan", detail: "Aturan persetujuan · Bagan akun · Profil bisnis" },
       { href: "/review", label: "Persetujuan", detail: "gerbang memakai batas & ambang yang sama" },
     ],
@@ -508,13 +572,28 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
         does: "baca state + snapshot; status draft/final mengikuti periode",
       },
       {
+        layer: "HTTP",
+        file: "backend/internal/httpapi/compliance.go",
+        symbol: "exportReportPDF",
+        does: "GET /api/reports/export.pdf (Typst PDF atau ?format=typ, rate-limited)",
+      },
+      {
+        layer: "APP",
+        file: "backend/internal/app/report_export.go",
+        symbol: "ExportReportPayload",
+        does: "agregasi laporan, pajak, dan CALK ke payload data.json",
+      },
+      {
         layer: "APP",
         file: "backend/internal/app/compliance_compute.go",
         symbol: "buildStatements",
         does: "laba rugi, posisi keuangan, perubahan ekuitas, arus kas, validasi & tie-out",
       },
     ],
-    endpoints: [{ method: "GET", path: "/api/compliance/statements" }],
+    endpoints: [
+      { method: "GET", path: "/api/compliance/statements" },
+      { method: "GET", path: "/api/reports/export.pdf" },
+    ],
     ui: [
       { href: "/laporan?tab=profit_loss", label: "Laporan · Laba rugi", detail: "laba rugi + penghasilan komprehensif lain" },
       { href: "/laporan?tab=financial_position", label: "Laporan · Posisi keuangan", detail: "aset = liabilitas + ekuitas" },
@@ -743,8 +822,24 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
         symbol: "CloseCompliancePeriod",
         does: "hitung overview, kunci periode, tulis audit period.closed",
       },
+      {
+        layer: "HTTP",
+        file: "backend/internal/httpapi/compliance.go",
+        symbol: "compliancePeriodRollover",
+        does: "POST /api/compliance/period/rollover → buka bulan berikutnya",
+      },
+      {
+        layer: "HTTP",
+        file: "backend/internal/httpapi/compliance.go",
+        symbol: "compliancePeriodReopen",
+        does: "POST /api/compliance/period/reopen → buka kembali dengan alasan audit",
+      },
     ],
-    endpoints: [{ method: "POST", path: "/api/compliance/period/close" }],
+    endpoints: [
+      { method: "POST", path: "/api/compliance/period/close" },
+      { method: "POST", path: "/api/compliance/period/rollover" },
+      { method: "POST", path: "/api/compliance/period/reopen" },
+    ],
     ui: [
       { href: "/kepatuhan/tutup", label: "Tutup periode", detail: "checklist hambatan + tombol kunci periode" },
       { href: "/kepatuhan", label: "Kepatuhan", detail: "status terkunci & laporan final setelah ditutup" },
@@ -907,7 +1002,8 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
       { method: "POST", path: "/api/demo/seed" },
     ],
     ui: [
-      { href: "/cara-kerja", label: "Cara kerja", detail: "halaman ini · diagram, peta kode, dan Docker" },
+      { href: "/system-design", label: "System Design", detail: "diagram arsitektur, peta kode, evaluasi, dan Docker" },
+      { href: "/bantuan", label: "Bantuan", detail: "panduan pengguna, alur akuntansi, dan FAQ" },
       { href: "/settings", label: "Pengaturan · Data demo", detail: "indikator Mode API/Server & jumlah data tersimpan" },
     ],
   },

@@ -6,9 +6,15 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
+	"strings"
+	"time"
 
 	"kenshi/internal/app"
+	"kenshi/internal/reportpdf"
 )
+
+var safeFilenameRE = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
 
 // decodeOptionalJSON decodes a JSON body when present; an empty body is valid
 // for POST actions that carry no payload (draft, close period).
@@ -90,6 +96,7 @@ func (h *api) complianceProfilePatch(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Framework         *string `json:"framework"`
 		Purpose           *string `json:"purpose"`
+		YearEnd           *string `json:"year_end"`
 		TransitionDate    *string `json:"transition_date"`
 		Preparer          *string `json:"preparer"`
 		Approver          *string `json:"approver"`
@@ -100,7 +107,7 @@ func (h *api) complianceProfilePatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := h.app.UpdateComplianceProfile(r.Context(), app.ComplianceProfilePatch{
-		Framework: body.Framework, Purpose: body.Purpose, TransitionDate: body.TransitionDate,
+		Framework: body.Framework, Purpose: body.Purpose, YearEnd: body.YearEnd, TransitionDate: body.TransitionDate,
 		Preparer: body.Preparer, Approver: body.Approver, FirstTimeAdoption: body.FirstTimeAdoption,
 	})
 	if err != nil {
@@ -176,6 +183,31 @@ func (h *api) compliancePeriodClose(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
+func (h *api) compliancePeriodRollover(w http.ResponseWriter, r *http.Request) {
+	res, err := h.app.RolloverCompliancePeriod(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *api) compliancePeriodReopen(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	if err := decodeOptionalJSON(r, &body); err != nil {
+		badRequest(w, err)
+		return
+	}
+	res, err := h.app.ReopenCompliancePeriod(r.Context(), body.Reason)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
 func (h *api) complianceTransitionStep(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ID   string `json:"id"`
@@ -211,4 +243,52 @@ func (h *api) complianceAsk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *api) exportReportPDF(w http.ResponseWriter, r *http.Request) {
+	if ok, retryAfter := h.uploadLimiter.allow(clientIP(r), 10, time.Minute); !ok {
+		w.Header().Set("Retry-After", fmt.Sprintf("%d", retryAfter))
+		writeError(w, http.StatusTooManyRequests, "terlalu banyak permintaan ekspor, coba sebentar lagi")
+		return
+	}
+	payload, periodKey, err := h.app.ExportReportPayload(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	safePeriod := safeFilenameRE.ReplaceAllString(strings.TrimSpace(periodKey), "-")
+	if safePeriod == "" {
+		safePeriod = "terbaru"
+	}
+
+	if r.URL.Query().Get("format") == "typ" {
+		src, err := reportpdf.RenderTypstSource(payload)
+		if err != nil {
+			h.fail(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="laporan-keuangan-%s.typ"`, safePeriod))
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(src))
+		return
+	}
+
+	pdfBytes, err := reportpdf.RenderPDF(r.Context(), payload)
+	if errors.Is(err, reportpdf.ErrUnavailable) {
+		writeError(w, http.StatusServiceUnavailable, "Ekspor PDF belum tersedia di server ini (binary typst tidak terpasang).")
+		return
+	}
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="laporan-keuangan-%s.pdf"`, safePeriod))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(pdfBytes)
 }

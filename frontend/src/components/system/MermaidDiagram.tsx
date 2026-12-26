@@ -88,9 +88,6 @@ export default function MermaidDiagram({
           ) : state.status === "error" ? (
             <div role="alert" className="max-w-lg px-4 py-6 text-center">
               <p className="text-[13px] font-medium text-rust-ink">Diagram Mermaid tidak dapat ditampilkan.</p>
-              <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
-                Kode sumber diagram tetap tersedia di bagian &ldquo;Lihat kode Mermaid&rdquo; di bawah.
-              </p>
               <p className="mt-2 font-mono text-[10.5px] text-muted">{state.message}</p>
             </div>
           ) : (
@@ -105,16 +102,6 @@ export default function MermaidDiagram({
 
       <p className="sr-only">{description}</p>
       <p className="mt-3 text-[12px] leading-relaxed text-muted">{caption}</p>
-
-      <details className="mt-3 rounded-lg border border-line bg-card px-3.5 py-2.5 text-[12px]">
-        <summary className="cursor-pointer select-none font-medium text-ink-soft">Lihat kode Mermaid</summary>
-        <pre
-          data-slot="mermaid-source"
-          className="mt-2.5 overflow-x-auto rounded-md bg-paper p-3 font-mono text-[11px] leading-relaxed text-ink-soft"
-        >
-          {source}
-        </pre>
-      </details>
     </div>
   );
 }

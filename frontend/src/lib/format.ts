@@ -38,8 +38,15 @@ export function formatDate(dateStr: string | undefined | null): string {
   );
 }
 
+const ZONE_LABELS: Record<string, string> = {
+  "Asia/Jakarta": "WIB",
+  "Asia/Makassar": "WITA",
+  "Asia/Jayapura": "WIT",
+  UTC: "UTC",
+};
+
 /** RFC3339 timestamp → "23 Des 2026, 00.33 WIB". */
-export function formatDateTime(iso: string | undefined | null): string {
+export function formatDateTime(iso: string | undefined | null, timeZone = "Asia/Jakarta"): string {
   if (!iso) return "—";
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return iso;
@@ -49,22 +56,29 @@ export function formatDateTime(iso: string | undefined | null): string {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-    timeZone: "Asia/Jakarta",
+    timeZone,
   }).format(dt);
-  return `${s} WIB`;
+  const label = ZONE_LABELS[timeZone] ?? timeZone;
+  return `${s} ${label}`;
 }
 
-/** RFC3339 timestamp → "00.33 WIB" (for compact lists). */
-export function formatTime(iso: string | undefined | null): string {
+/** RFC3339 timestamp → "00.33" (for compact lists; pass withZone: true to append WIB/WITA/WIT/UTC). */
+export function formatTime(
+  iso: string | undefined | null,
+  options?: { timeZone?: string; withZone?: boolean },
+): string {
   if (!iso) return "—";
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return iso;
+  const timeZone = options?.timeZone ?? "Asia/Jakarta";
   const s = new Intl.DateTimeFormat("id-ID", {
     hour: "2-digit",
     minute: "2-digit",
-    timeZone: "Asia/Jakarta",
+    timeZone,
   }).format(dt);
-  return `${s} WIB`;
+  if (!options?.withZone) return s;
+  const label = ZONE_LABELS[timeZone] ?? timeZone;
+  return `${s} ${label}`;
 }
 
 /** Time remaining until an ISO deadline, e.g. "sisa 23 jam 59 mnt". */

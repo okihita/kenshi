@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
 import {
@@ -17,6 +17,11 @@ import {
   PageHeader,
   SectionTitle,
   Segmented,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
   Textarea,
   buttonStyles,
@@ -26,12 +31,12 @@ import { useToast } from "@/components/toast";
 import ApprovalRulesForm from "@/components/ApprovalRulesForm";
 import HoldButton from "@/components/reactbits/HoldButton";
 import { JournalDrawer, JournalLines, JournalSources } from "@/components/JournalDetail";
-import { ArtifactViewerModal } from "@/components/ArtifactViewerModal";
+import { CashAmount } from "@/components/CashAmount";
 import { notifyDataChanged, useApi } from "@/lib/hooks";
 import { formatDate, formatDateTime, formatIDR, timeLeft } from "@/lib/format";
-import { sendJSON } from "@/lib/api";
+import { sendJSON, uploadJournalEvidence } from "@/lib/api";
 import { reviewTabFromParam, reviewTabHref, type ReviewTab } from "@/lib/review-view";
-import type { Company, Journal } from "@/lib/api";
+import type { Account, Company, Journal } from "@/lib/api";
 
 type Tab = ReviewTab;
 
@@ -53,6 +58,12 @@ export default function ReviewPage() {
   const toast = useToast();
   const journalsApi = useApi<{ journals: Journal[]; count: number }>("/api/journals");
   const companyApi = useApi<Company>("/api/company");
+  const accountsApi = useApi<{ accounts: Account[] }>("/api/accounts");
+  const accountsMap = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const a of accountsApi.data?.accounts ?? []) m[a.code] = a.name;
+    return m;
+  }, [accountsApi.data]);
 
   const [tab, setTab] = useState<Tab>("drafts");
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -170,7 +181,7 @@ export default function ReviewPage() {
     <div>
       <PageHeader
         title="Persetujuan"
-        description="Draf agen menunggu keputusan Anda. Tidak ada jurnal yang masuk buku besar tanpa persetujuan — dan setiap posting masih bisa dibatalkan dalam 24 jam lewat jurnal balik."
+        description="Setujui sebelum masuk buku besar. Bisa dibatalkan 24 jam lewat jurnal balik."
         actions={
           <Button variant="secondary" icon="shield" onClick={() => setRulesOpen(true)}>
             Aturan persetujuan
@@ -273,6 +284,7 @@ export default function ReviewPage() {
                     key={j.id}
                     journal={j}
                     company={company}
+                    accountsMap={accountsMap}
                     approving={busyId === j.id}
                     disabled={busyId !== null}
                     onApprove={(viaKeyboard) => approve(j, viaKeyboard)}
@@ -496,6 +508,7 @@ export default function ReviewPage() {
 function DraftCard({
   journal,
   company,
+  accountsMap,
   approving,
   disabled,
   onApprove,
@@ -503,11 +516,50 @@ function DraftCard({
 }: {
   journal: Journal;
   company: Company | null;
+  accountsMap?: Record<string, string>;
   approving: boolean;
   disabled: boolean;
   onApprove: (viaKeyboard?: boolean) => void;
   onReject: () => void;
 }) {
+  const toast = useToast();
+  const isManual = journal.entry_mode === "manual";
+  const sources = journal.sources ?? [];
+  const missingDocs = journal.missing_docs ?? [];
+  const requiredDocs = journal.required_docs ?? [];
+  const attachedTypes = new Set(journal.attached_doc_types ?? []);
+  const [uploadDocType, setUploadDocType] = useState(missingDocs[0]?.key ?? requiredDocs[0]?.key ?? "general");
+  const [uploadingEvidence, setUploadingEvidence] = useState(false);
+  const evidenceLockRef = useRef(false);
+  const evidenceInputRef = useRef<HTMLInputElement>(null);
+
+  const handleAttachEvidence = async (file: File | undefined) => {
+    if (!file || evidenceLockRef.current || uploadingEvidence) return;
+    evidenceLockRef.current = true;
+    setUploadingEvidence(true);
+    try {
+      const targetKey = uploadDocType || missingDocs[0]?.key || "general";
+      const updated = await uploadJournalEvidence(journal.id, file, targetKey);
+      notifyDataChanged();
+      toast.push({
+        tone: "success",
+        title: "Bukti pendukung dilampirkan",
+        description:
+          (updated.missing_docs?.length ?? 0) === 0
+            ? `${journal.id} · semua bukti wajib lengkap.`
+            : `${journal.id} · tersisa ${updated.missing_docs?.length} dokumen.`,
+      });
+    } catch (e) {
+      toast.push({
+        tone: "error",
+        title: "Gagal melampirkan bukti",
+        description: e instanceof Error ? e.message : "Terjadi kesalahan.",
+      });
+    } finally {
+      evidenceLockRef.current = false;
+      setUploadingEvidence(false);
+    }
+  };
   const amountOk = company ? journal.amount <= company.approval_limit : true;
   const confOk = company ? journal.confidence >= company.auto_post_confidence : true;
   const why =
@@ -519,12 +571,10 @@ function DraftCard({
           ? "Keyakinan di bawah ambang otomatis — agen tidak mau menebak."
           : "Draf ini sengaja menunggu keputusan Anda.";
 
-  const [compareOpen, setCompareOpen] = useState(false);
-
   const onCardKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || disabled || approving) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest("input, textarea, select, [contenteditable='true'], a[href]")) return;
+    if (target?.closest("input, textarea, select, [role='combobox'], [data-slot='select-trigger'], [contenteditable='true'], a[href]")) return;
     const key = e.key.toLowerCase();
     if (key === "a") {
       e.preventDefault();
@@ -551,6 +601,12 @@ function DraftCard({
               {journal.id}
             </span>
             <Badge tone="neutral">{formatDate(journal.date)}</Badge>
+            {isManual ? <Badge tone="sky">Manual</Badge> : null}
+            {isManual && missingDocs.length > 0 ? (
+              <Badge tone="amber" icon="alert">Kurang bukti: {missingDocs.length} dokumen</Badge>
+            ) : isManual && requiredDocs.length > 0 ? (
+              <Badge tone="mint" icon="check">Bukti lengkap</Badge>
+            ) : null}
             <ConfidenceTag value={journal.confidence} className="lg:hidden" />
             <span className="ml-auto hidden font-mono text-[10.5px] text-muted sm:inline">
               Draf dibuat {formatDateTime(journal.created_at)}
@@ -573,16 +629,80 @@ function DraftCard({
               <p className="text-[11.5px] font-semibold text-ink">Usulan baris jurnal</p>
               <span className="text-[11.5px] text-muted">{journal.lines.length} baris</span>
             </div>
-            <JournalLines journal={journal} />
+            <JournalLines journal={journal} accountsMap={accountsMap} />
           </div>
+
+          {isManual && requiredDocs.length > 0 ? (
+            <div className="mt-4 rounded-lg border border-line bg-paper/45 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11.5px] font-semibold text-ink">Daftar dokumen pendukung</p>
+                <span className="text-[11px] text-muted">
+                  {requiredDocs.length - missingDocs.length}/{requiredDocs.length} terpenuhi
+                </span>
+              </div>
+              <ul className="mt-2 space-y-1.5 text-[12px]">
+                {requiredDocs.map((doc) => {
+                  const done = attachedTypes.has(doc.key);
+                  return (
+                    <li key={doc.key} className="flex items-center gap-2">
+                      <Icon
+                        name={done ? "check-circle" : "clock"}
+                        className={cx("h-3.5 w-3.5 shrink-0", done ? "text-mint-ink" : "text-amber-ink")}
+                      />
+                      <span className={done ? "text-mint-ink" : "text-ink-soft"}>{doc.label}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+              {journal.tax_memos && journal.tax_memos.length > 0 ? (
+                <div className="mt-2.5 border-t border-line pt-2 text-[11px] text-amber-ink">
+                  {journal.tax_memos.join(" · ")}
+                </div>
+              ) : null}
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                <Select value={uploadDocType} onValueChange={setUploadDocType}>
+                  <SelectTrigger aria-label="Pilih jenis bukti" className="h-8 w-[220px] text-[11.5px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {requiredDocs.map((d) => (
+                      <SelectItem key={d.key} value={d.key}>
+                        {d.label}
+                      </SelectItem>
+                    ))}
+                    <SelectItem value="general">Bukti pendukung lain</SelectItem>
+                  </SelectContent>
+                </Select>
+                <input
+                  ref={evidenceInputRef}
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx"
+                  className="hidden"
+                  onChange={(e) => {
+                    void handleAttachEvidence(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon="upload"
+                  loading={uploadingEvidence}
+                  onClick={() => evidenceInputRef.current?.click()}
+                >
+                  Lampirkan bukti
+                </Button>
+              </div>
+            </div>
+          ) : null}
 
           <div className="mt-4">
             <div className="mb-2 flex items-center justify-between">
               <p className="text-[11.5px] font-semibold text-ink">Sumber angka</p>
-              <span className="text-[11.5px] text-muted">{journal.sources.length} dokumen</span>
+              <span className="text-[11.5px] text-muted">{sources.length} dokumen</span>
             </div>
             <JournalSources
-              sources={journal.sources}
+              sources={sources}
               journal={journal}
               onApprove={() => onApprove()}
               onReject={() => onReject()}
@@ -608,9 +728,13 @@ function DraftCard({
 
           <div className="mt-4 rounded-lg border border-line bg-card px-4 py-3.5">
             <p className="text-[11.5px] font-medium text-muted">Nilai draf</p>
-            <p className="tnum mt-1.5 text-[24px] font-semibold leading-none tracking-[-0.01em] text-ink">
-              {formatIDR(journal.amount)}
-            </p>
+            <div className="mt-1.5">
+              <CashAmount
+                journal={journal}
+                align="left"
+                className="text-[24px] font-semibold leading-none tracking-[-0.01em]"
+              />
+            </div>
             <p className="mt-1.5 text-[11px] text-muted">Belum menyentuh buku besar.</p>
           </div>
 
@@ -649,16 +773,6 @@ function DraftCard({
           <p className="mt-3 text-[11.5px] leading-relaxed text-muted">{why}</p>
 
           <div className="mt-auto space-y-2 pt-5">
-            {journal.sources.length > 0 ? (
-              <Button
-                variant="secondary"
-                className="w-full justify-center"
-                onClick={() => setCompareOpen(true)}
-              >
-                <Icon name="file-text" className="h-3.5 w-3.5" />
-                Bandingkan dokumen
-              </Button>
-            ) : null}
             <Button
               onClick={() => onApprove(false)}
               loading={approving}
@@ -693,14 +807,6 @@ function DraftCard({
           </div>
         </aside>
       </div>
-      <ArtifactViewerModal
-        open={compareOpen && journal.sources.length > 0}
-        source={journal.sources[0] ?? null}
-        journal={journal}
-        onClose={() => setCompareOpen(false)}
-        onApprove={() => onApprove(false)}
-        onReject={onReject}
-      />
     </article>
   );
 }
@@ -763,8 +869,8 @@ function HistoryRow({
       </button>
 
       <div className="flex w-full shrink-0 items-center gap-2.5 sm:w-auto">
-        <span className="tnum min-w-0 flex-1 text-left text-[13.5px] font-semibold text-ink sm:min-w-[112px] sm:flex-none sm:text-right">
-          {formatIDR(journal.amount)}
+        <span className="min-w-0 flex-1 text-left sm:min-w-[120px] sm:flex-none sm:text-right">
+          <CashAmount journal={journal} className="text-[13.5px] font-semibold" />
         </span>
         <span className="flex shrink-0 items-center justify-end gap-1.5 sm:min-w-[132px]">
           {variant === "posted" ? (

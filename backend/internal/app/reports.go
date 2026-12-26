@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"math"
+	"time"
 
 	"kenshi/internal/ledger"
 )
@@ -68,6 +70,60 @@ func (a *App) monthlyPL(ctx context.Context, q execer) ([]MonthPL, error) {
 // MonthlyPL returns the income statement per month, oldest first.
 func (a *App) MonthlyPL(ctx context.Context) ([]MonthPL, error) {
 	return a.monthlyPL(ctx, a.db)
+}
+
+func (a *App) dailyPL(ctx context.Context, q execer, month string) ([]DayPL, error) {
+	out := []DayPL{}
+	if month == "" {
+		return out, nil
+	}
+	t, err := time.Parse("2006-01", month)
+	if err != nil {
+		return out, fmt.Errorf("invalid month %q: %w", month, err)
+	}
+	daysInMonth := time.Date(t.Year(), t.Month()+1, 0, 0, 0, 0, 0, time.UTC).Day()
+	rows, err := q.QueryContext(ctx, `
+		SELECT j.date,
+			COALESCE(SUM(CASE WHEN a.type = $1 THEN ll.credit - ll.debit ELSE 0 END), 0)::bigint AS revenue,
+			COALESCE(SUM(CASE WHEN a.type = $2 AND a.code LIKE '5-%' THEN ll.debit - ll.credit ELSE 0 END), 0)::bigint AS cogs,
+			COALESCE(SUM(CASE WHEN a.type = $3 AND a.code NOT LIKE '5-%' THEN ll.debit - ll.credit ELSE 0 END), 0)::bigint AS opex
+		FROM ledger_lines ll
+		JOIN accounts a ON a.code = ll.account_code
+		JOIN journals j ON j.id = ll.journal_id
+		WHERE substr(j.date, 1, 7) = $4
+		GROUP BY j.date
+		ORDER BY j.date`,
+		ledger.TypeRevenue, ledger.TypeExpense, ledger.TypeExpense, month)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	byDate := make(map[string]DayPL, daysInMonth)
+	for rows.Next() {
+		var d DayPL
+		if err := rows.Scan(&d.Date, &d.Revenue, &d.COGS, &d.Opex); err != nil {
+			return nil, err
+		}
+		d.NetProfit = d.Revenue - d.COGS - d.Opex
+		byDate[d.Date] = d
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out = make([]DayPL, 0, daysInMonth)
+	for day := 1; day <= daysInMonth; day++ {
+		date := fmt.Sprintf("%s-%02d", month, day)
+		row := byDate[date]
+		row.Date = date
+		row.Day = day
+		out = append(out, row)
+	}
+	return out, nil
+}
+
+// DailyPL returns zero-filled daily income statement rows for YYYY-MM.
+func (a *App) DailyPL(ctx context.Context, month string) ([]DayPL, error) {
+	return a.dailyPL(ctx, a.db, month)
 }
 
 // TrialBalance returns every account's debit/credit movement across the posted
@@ -216,9 +272,17 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 	ov := Overview{
 		Company:      company,
 		Months:       months,
+		DailyPL:      []DayPL{},
 		Pending:      pending,
 		RecentAudit:  recent,
 		PendingCount: len(pending),
+	}
+	if len(months) > 0 {
+		ov.DailyMonth = months[len(months)-1].Month
+		ov.DailyPL, err = a.dailyPL(ctx, a.db, ov.DailyMonth)
+		if err != nil {
+			return Overview{}, err
+		}
 	}
 	if ov.Months == nil {
 		ov.Months = []MonthPL{}
@@ -232,7 +296,7 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 	if len(pending) > 6 {
 		ov.Pending = pending[:6]
 	}
-	if ov.Documents, err = a.count(ctx, `SELECT COUNT(*) FROM documents`); err != nil {
+	if ov.Documents, err = a.count(ctx, `SELECT COUNT(*) FROM documents WHERE kind <> 'evidence'`); err != nil {
 		return Overview{}, err
 	}
 	if ov.Journals, err = a.count(ctx, `SELECT COUNT(*) FROM journals`); err != nil {
@@ -247,10 +311,20 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 	if ov.UnprocessedItems, err = a.count(ctx, `SELECT COUNT(*) FROM source_items WHERE processed = 0`); err != nil {
 		return Overview{}, err
 	}
+	ov.NeedsOnboarding = !company.OnboardingCompleted && ov.Documents == 0 && ov.Journals == 0
 
+	var bankTotal, cashTotal int64
+	for code, bal := range balances {
+		if ledger.IsBankCode(code) {
+			bankTotal += bal
+		}
+		if ledger.IsCashCode(code) {
+			cashTotal += bal
+		}
+	}
 	m := Metrics{
-		BankBalance: balances[ledger.AccountBank],
-		CashBalance: balances[ledger.AccountCash],
+		BankBalance: bankTotal,
+		CashBalance: cashTotal,
 	}
 	if len(months) > 0 {
 		latest := months[len(months)-1]

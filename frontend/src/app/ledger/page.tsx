@@ -22,6 +22,7 @@ import {
 import { useToast } from "@/components/toast";
 import { CHART_COLORS, MonthlyBarsChart } from "@/components/charts";
 import { JournalDrawer } from "@/components/JournalDetail";
+import ManualJournalModal from "@/components/ManualJournalModal";
 import { useApi, useJakartaMonth } from "@/lib/hooks";
 import { formatDate, formatIDR, formatPct } from "@/lib/format";
 import { accountTypeLabel } from "@/lib/labels";
@@ -85,6 +86,7 @@ function SortHeader({
 
 export default function LedgerPage() {
   const toast = useToast();
+  const [manualOpen, setManualOpen] = useState(false);
   const plApi = useApi<{ months: MonthPL[] }>("/api/reports/income-statement");
   const tbApi = useApi<TrialBalance>("/api/reports/trial-balance");
   const ledgerApi = useApi<{ lines: LedgerRow[] }>("/api/ledger?limit=600");
@@ -185,7 +187,12 @@ export default function LedgerPage() {
     <div>
       <PageHeader
         title="Buku besar"
-        description="Semua laporan dihitung ulang dari jurnal yang sudah diposting. Tidak ada saldo yang diisi manual dan tidak ada baris yang dihapus — pembatalan selalu lewat jurnal balik."
+        description="Semua laporan dihitung ulang dari jurnal yang sudah diposting. Tidak ada baris yang dihapus — pembatalan selalu lewat jurnal balik."
+        actions={
+          <Button variant="primary" size="md" icon="plus" onClick={() => setManualOpen(true)}>
+            Jurnal manual
+          </Button>
+        }
       />
 
       <div className="mb-4">
@@ -201,7 +208,9 @@ export default function LedgerPage() {
         />
         <p className="mt-2 hidden text-[12px] text-muted lg:block">
           {tab === "pl"
-            ? "Enam bulan · seluruh angka dari jurnal yang sudah diposting"
+            ? months.length > 0
+              ? `${months.length} bulan · seluruh angka dari jurnal yang sudah diposting`
+              : "Belum ada periode terposting"
             : tab === "tb"
               ? "Neraca saldo selalu seimbang setelah jurnal valid"
               : tab === "ledger"
@@ -229,7 +238,7 @@ export default function LedgerPage() {
               <Card className="col-span-12 p-5 sm:p-6 xl:col-span-8">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <SectionTitle>Penjualan vs total biaya</SectionTitle>
+                    <SectionTitle>Pendapatan vs total beban</SectionTitle>
                     <p className="mt-1 text-[12px] text-muted">
                       {months.length} bulan diposting · {months[0]?.label} – {months[months.length - 1]?.label} · arahkan kursor untuk angka persisnya
                     </p>
@@ -243,7 +252,7 @@ export default function LedgerPage() {
                 </div>
                 <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
                   <div>
-                    <Kicker>Total penjualan</Kicker>
+                    <Kicker>Total pendapatan</Kicker>
                     <p className="tnum mt-1 text-[15px] font-semibold text-ink">{formatIDR(months.reduce((s, m) => s + m.revenue, 0))}</p>
                   </div>
                   <div>
@@ -265,7 +274,7 @@ export default function LedgerPage() {
               {/* Composition */}
               <Card className="col-span-12 p-5 sm:p-6 xl:col-span-4">
                 <SectionTitle>Komposisi beban {latestShort}</SectionTitle>
-                <p className="mt-1 text-[12px] text-muted">Ke mana biaya pergi · jurnal posted</p>
+                <p className="mt-1 text-[12px] text-muted">Rincian beban · jurnal diposting</p>
 
                 <div className="mt-5 flex h-3 w-full overflow-hidden rounded-[3px] bg-paper-deep" aria-hidden="true">
                   {composition.map((e, i) => (
@@ -318,7 +327,7 @@ export default function LedgerPage() {
                     <thead>
                       <tr className="border-b border-line bg-paper/60">
                         <th className="px-5 py-3 text-left font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted sm:px-6">Bulan</th>
-                        <th className="px-3 py-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Penjualan</th>
+                        <th className="px-3 py-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Pendapatan</th>
                         <th className="px-3 py-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">HPP</th>
                         <th className="px-3 py-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Laba kotor</th>
                         <th className="px-3 py-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Beban operasional</th>
@@ -663,6 +672,7 @@ export default function LedgerPage() {
       </div>
 
       <JournalDrawer journalId={detailId} onClose={() => setDetailId(null)} />
+      <ManualJournalModal open={manualOpen} onClose={() => setManualOpen(false)} />
     </div>
   );
 }
