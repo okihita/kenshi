@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/icons";
-import { Button, Input, Modal, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui";
+import { Button, Input, Modal } from "@/components/ui";
+import { AccountCombobox } from "@/components/AccountCombobox";
 import { useToast } from "@/components/toast";
 import { notifyDataChanged, useApi } from "@/lib/hooks";
 import { formatIDR } from "@/lib/format";
@@ -182,21 +183,13 @@ export default function ManualJournalModal({
         <div className="space-y-2.5">
           {lines.map((line) => (
             <div key={line.id} className="grid gap-2 rounded-lg border border-line bg-paper/50 p-2.5 sm:grid-cols-[minmax(0,1.4fr)_110px_110px_28px]">
-              <Select
+              <AccountCombobox
                 value={line.account_code}
                 onValueChange={(v) => updateLine(line.id, { account_code: v })}
-              >
-                <SelectTrigger aria-label="Akun" className="h-9 text-[12px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {accounts.map((a) => (
-                    <SelectItem key={a.code} value={a.code}>
-                      {a.code} — {a.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                accounts={accounts}
+                ariaLabel="Akun"
+                className="h-9 text-[12px]"
+              />
               <Input
                 value={line.debit}
                 aria-label="Nominal debit (Rupiah)"

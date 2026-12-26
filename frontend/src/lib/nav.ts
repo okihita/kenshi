@@ -12,7 +12,6 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/box", label: "AI Box", icon: "inbox", keywords: "unggah upload dokumen agen inbox" },
   { href: "/review", label: "Persetujuan", icon: "check-circle", keywords: "approval review draf posting" },
   { href: "/ledger", label: "Buku besar", icon: "book", keywords: "ledger laporan laba rugi neraca ppn" },
-  { href: "/ask", label: "Tanya", icon: "chat", keywords: "tanya jawab ask ai" },
   { href: "/audit", label: "Jejak audit", icon: "history", keywords: "audit log riwayat" },
 ];
 
