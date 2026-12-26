@@ -63,6 +63,59 @@ type ManualIntentRequest struct {
 	CategoryAccountCode string `json:"category_account_code"` // required for out & in
 	Description         string `json:"description"`
 	Counterparty        string `json:"counterparty,omitempty"`
+	InterestAmount      int64  `json:"interest_amount,omitempty"` // optional loan interest split (Dr 6-8000)
+}
+
+// UpdateDraftRequest edits a draft journal before approval.
+type UpdateDraftRequest struct {
+	Date        string        `json:"date"`
+	Description string        `json:"description"`
+	Lines       []ledger.Line `json:"lines"`
+}
+
+// BatchApproveRequest approves all open drafts above a confidence threshold.
+type BatchApproveRequest struct {
+	MinConfidence float64 `json:"min_confidence"`
+}
+
+// BatchApproveResult summarizes what BatchApproveDrafts approved and skipped.
+type BatchApproveResult struct {
+	ApprovedCount int      `json:"approved_count"`
+	ApprovedIDs   []string `json:"approved_ids"`
+	SkippedCount  int      `json:"skipped_count"`
+	SkippedIDs    []string `json:"skipped_ids"`
+}
+
+// CashAccountBalance pairs a registered cash/bank account with its posted ledger balance.
+type CashAccountBalance struct {
+	AccountCode string `json:"account_code"`
+	Name        string `json:"name"`
+	Kind        string `json:"kind"` // cash | bank
+	Last4       string `json:"last4,omitempty"`
+	Balance     int64  `json:"balance"`
+}
+
+// ReconciliationItem is one parsed bank statement line paired with its ledger match state.
+type ReconciliationItem struct {
+	SourceItemID int64  `json:"source_item_id"`
+	DocumentID   string `json:"document_id"`
+	Date         string `json:"date"`
+	Description  string `json:"description"`
+	Amount       int64  `json:"amount"`
+	Direction    string `json:"direction"`
+	Reference    string `json:"reference,omitempty"`
+	MatchStatus  string `json:"match_status"` // matched | bank | unmatched
+	JournalID    string `json:"journal_id,omitempty"`
+	JournalState string `json:"journal_status,omitempty"`
+}
+
+// ReconciliationView summarizes bank statement reconciliation against posted/draft journals.
+type ReconciliationView struct {
+	TotalCount     int                  `json:"total_count"`
+	MatchedCount   int                  `json:"matched_count"`
+	UnmatchedCount int                  `json:"unmatched_count"`
+	UnmatchedTotal int64                `json:"unmatched_total"`
+	Items          []ReconciliationItem `json:"items"`
 }
 
 // ManualRequirementsResponse returns deterministic supporting document requirements and tax memos.
@@ -294,10 +347,11 @@ type Metrics struct {
 type Overview struct {
 	Company          Company      `json:"company"`
 	Metrics          Metrics      `json:"metrics"`
-	Months           []MonthPL    `json:"months"`
-	DailyMonth       string       `json:"daily_month"`
-	DailyPL          []DayPL      `json:"daily_pl"`
-	Pending          []Journal    `json:"pending"`
+	Months           []MonthPL            `json:"months"`
+	DailyMonth       string               `json:"daily_month"`
+	DailyPL          []DayPL              `json:"daily_pl"`
+	CashBalances     []CashAccountBalance `json:"cash_balances"`
+	Pending          []Journal            `json:"pending"`
 	RecentAudit      []AuditEvent `json:"recent_audit"`
 	Documents        int          `json:"documents"`
 	Journals         int          `json:"journals"`

@@ -126,6 +126,7 @@ export function ManualEntryPanel({ company }: { company?: Company }) {
   const [toCode, setToCode] = useState("");
   const [categoryCode, setCategoryCode] = useState("6-1000");
   const [amountInput, setAmountInput] = useState("");
+  const [interestInput, setInterestInput] = useState("");
   const [description, setDescription] = useState("");
   const [counterparty, setCounterparty] = useState("");
   const [proofFile, setProofFile] = useState<File | null>(null);
@@ -175,8 +176,12 @@ export function ManualEntryPanel({ company }: { company?: Company }) {
       : (categoryOptions.find((a) => a.code === "4-1000")?.code ?? categoryOptions[0]?.code ?? "4-9000");
   }, [intent, categoryCode, categoryOptions, effectiveTo]);
 
+  const isLoanRepayment = intent === "out" && effectiveCategory === "2-3000";
   const parsedAmount = parseRupiahStrict(amountInput);
-  const previewAmount = parsedAmount && parsedAmount > 0 ? parsedAmount : 0;
+  const parsedInterest = isLoanRepayment ? parseRupiahStrict(interestInput) : 0;
+  const previewPrincipal = parsedAmount && parsedAmount > 0 ? parsedAmount : 0;
+  const previewInterest = parsedInterest && parsedInterest > 0 ? parsedInterest : 0;
+  const previewAmount = previewPrincipal + previewInterest;
 
   useEffect(() => {
     let active = true;
@@ -224,6 +229,10 @@ export function ManualEntryPanel({ company }: { company?: Company }) {
       setFormError("Nominal harus angka bulat rupiah lebih dari Rp0.");
       return;
     }
+    if (isLoanRepayment && parsedInterest === null) {
+      setFormError("Nominal bunga harus angka bulat rupiah (0 atau lebih).");
+      return;
+    }
     if (!description.trim()) {
       setFormError("Deskripsi transaksi wajib diisi.");
       return;
@@ -240,6 +249,7 @@ export function ManualEntryPanel({ company }: { company?: Company }) {
         intent,
         date,
         amount: parsedAmount,
+        interest_amount: isLoanRepayment && previewInterest > 0 ? previewInterest : undefined,
         from_account_code: intent === "in" ? "" : effectiveFrom,
         to_account_code: intent === "out" ? "" : effectiveTo,
         category_account_code: intent === "transfer" ? "" : effectiveCategory,
@@ -450,6 +460,28 @@ export function ManualEntryPanel({ company }: { company?: Company }) {
             </div>
           </div>
 
+          {isLoanRepayment ? (
+            <div className="rounded-xl border border-sky-line bg-sky-soft/60 p-3.5">
+              <label htmlFor="man-interest" className="block text-[12px] font-semibold text-sky-ink">
+                Bunga pinjaman <span className="font-normal text-sky-ink/75">(opsional · dipisah ke 6-8000)</span>
+              </label>
+              <Input
+                id="man-interest"
+                value={interestInput}
+                onChange={(e) => {
+                  setInterestInput(e.target.value);
+                  setFormError(null);
+                }}
+                placeholder="Contoh: 500000 (kosongkan bila hanya pokok)"
+                inputMode="numeric"
+                className="mt-1.5 bg-card"
+              />
+              <p className="mt-1.5 text-[11px] text-sky-ink/80">
+                Isi nominal pokok di kolom Nominal (Rp) di atas; bunga dicatat otomatis sebagai beban terpisah.
+              </p>
+            </div>
+          ) : null}
+
           {/* Optional binary evidence attachment */}
           <div className="rounded-xl border border-line bg-paper/45 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -537,10 +569,23 @@ export function ManualEntryPanel({ company }: { company?: Company }) {
           <Kicker className="text-lime">Pratinjau jurnal seimbang</Kicker>
           <p className="tnum mt-2 text-[24px] font-semibold leading-none">{formatIDR(previewAmount)}</p>
           <div className="mt-4 space-y-2 border-t border-white/15 pt-3 text-[11.5px]">
-            <div className="flex items-start justify-between gap-2">
-              <span className="text-white/80">Dr {debitCode} {accountLabel(debitCode)}</span>
-              <span className="tnum shrink-0 font-mono text-white">{formatIDR(previewAmount)}</span>
-            </div>
+            {isLoanRepayment && previewInterest > 0 ? (
+              <>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-white/80">Dr 2-3000 Pokok pinjaman</span>
+                  <span className="tnum shrink-0 font-mono text-white">{formatIDR(previewPrincipal)}</span>
+                </div>
+                <div className="flex items-start justify-between gap-2 border-t border-white/10 pt-2">
+                  <span className="text-white/80">Dr 6-8000 Bunga pinjaman</span>
+                  <span className="tnum shrink-0 font-mono text-white">{formatIDR(previewInterest)}</span>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-white/80">Dr {debitCode} {accountLabel(debitCode)}</span>
+                <span className="tnum shrink-0 font-mono text-white">{formatIDR(previewAmount)}</span>
+              </div>
+            )}
             <div className="flex items-start justify-between gap-2 border-t border-white/10 pt-2">
               <span className="text-white/80">Cr {creditCode} {accountLabel(creditCode)}</span>
               <span className="tnum shrink-0 font-mono text-lime">{formatIDR(previewAmount)}</span>

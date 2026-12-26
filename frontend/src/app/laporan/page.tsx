@@ -97,19 +97,24 @@ export default function LaporanPage() {
 
   const pendingNotes = overview?.status.disclosures_pending ?? 0;
 
-  const exportReport = async (format: "pdf" | "typ") => {
+  const exportReport = async (format: "pdf" | "typ" | "csv") => {
     if (exporting) return;
     if (isMockData()) {
       toast.push({
         tone: "info",
-        title: "Ekspor PDF butuh Go API",
-        description: "Jalankan mode API (make dev-blank / dev-demo) untuk kompilasi PDF Typst.",
+        title: `Ekspor ${format.toUpperCase()} butuh Go API`,
+        description: "Jalankan mode API (make dev-blank / dev-demo) untuk ekspor laporan server.",
       });
       return;
     }
     setExporting(true);
     try {
-      const url = format === "typ" ? "/api/reports/export.pdf?format=typ" : "/api/reports/export.pdf";
+      const url =
+        format === "csv"
+          ? "/api/reports/export.csv?kind=income-statement"
+          : format === "typ"
+            ? "/api/reports/export.pdf?format=typ"
+            : "/api/reports/export.pdf";
       const res = await fetch(url);
       if (!res.ok) {
         const msg = await res.text();
@@ -127,7 +132,12 @@ export default function LaporanPage() {
       URL.revokeObjectURL(objUrl);
       toast.push({
         tone: "success",
-        title: format === "typ" ? "Sumber Typst diunduh" : "PDF laporan keuangan diunduh",
+        title:
+          format === "csv"
+            ? "CSV laba rugi diunduh"
+            : format === "typ"
+              ? "Sumber Typst diunduh"
+              : "PDF laporan keuangan diunduh",
         description: `laporan-keuangan-${periodSlug}.${format}`,
       });
     } catch (e) {
@@ -154,6 +164,13 @@ export default function LaporanPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" icon="chat" onClick={() => setAskOpen(true)}>
               Tanya laporan ini
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => void exportReport("csv")}
+              disabled={exporting}
+            >
+              CSV
             </Button>
             <Button
               variant="secondary"

@@ -273,9 +273,41 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 		Company:      company,
 		Months:       months,
 		DailyPL:      []DayPL{},
+		CashBalances: []CashAccountBalance{},
 		Pending:      pending,
 		RecentAudit:  recent,
 		PendingCount: len(pending),
+	}
+	seenCash := make(map[string]bool)
+	for _, acc := range company.CashAccounts {
+		if !acc.Active {
+			continue
+		}
+		seenCash[acc.AccountCode] = true
+		ov.CashBalances = append(ov.CashBalances, CashAccountBalance{
+			AccountCode: acc.AccountCode,
+			Name:        acc.Name,
+			Kind:        acc.Kind,
+			Last4:       acc.Last4,
+			Balance:     balances[acc.AccountCode],
+		})
+	}
+	if len(ov.CashBalances) == 0 {
+		for _, fallback := range []struct {
+			code, name, kind string
+		}{
+			{ledger.AccountCash, "Kas", "cash"},
+			{ledger.AccountBank, "Rekening Bank", "bank"},
+		} {
+			if balances[fallback.code] != 0 || !seenCash[fallback.code] {
+				ov.CashBalances = append(ov.CashBalances, CashAccountBalance{
+					AccountCode: fallback.code,
+					Name:        fallback.name,
+					Kind:        fallback.kind,
+					Balance:     balances[fallback.code],
+				})
+			}
+		}
 	}
 	if len(months) > 0 {
 		ov.DailyMonth = months[len(months)-1].Month

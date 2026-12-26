@@ -268,12 +268,49 @@ export interface Metrics {
   margin_delta_pts: number;
 }
 
+export interface CashAccountBalance {
+  account_code: string;
+  name: string;
+  kind: "cash" | "bank";
+  last4?: string;
+  balance: number;
+}
+
+export interface BatchApproveResult {
+  approved_count: number;
+  approved_ids: string[];
+  skipped_count: number;
+  skipped_ids: string[];
+}
+
+export interface ReconciliationItem {
+  source_item_id: number;
+  document_id: string;
+  date: string;
+  description: string;
+  amount: number;
+  direction: string;
+  reference?: string;
+  match_status: string;
+  journal_id?: string;
+  journal_status?: string;
+}
+
+export interface ReconciliationView {
+  total_count: number;
+  matched_count: number;
+  unmatched_count: number;
+  unmatched_total: number;
+  items: ReconciliationItem[];
+}
+
 export interface Overview {
   company: Company;
   metrics: Metrics;
   months: MonthPL[];
   daily_month?: string;
   daily_pl?: DayPL[];
+  cash_balances?: CashAccountBalance[];
   pending: Journal[];
   recent_audit: AuditEvent[];
   documents: number;
