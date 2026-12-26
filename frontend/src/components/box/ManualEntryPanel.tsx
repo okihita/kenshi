@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
+import { AccountCombobox } from "@/components/AccountCombobox";
 import {
   Badge,
   Button,
@@ -412,18 +413,14 @@ export function ManualEntryPanel({ company }: { company?: Company }) {
                 <label htmlFor="man-category" className="block text-[12px] font-semibold text-ink">
                   Kategori
                 </label>
-                <Select value={effectiveCategory} onValueChange={setCategoryCode}>
-                  <SelectTrigger id="man-category" className="mt-1.5 text-[13px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {categoryOptions.map((a) => (
-                      <SelectItem key={a.code} value={a.code}>
-                        {a.code} — {a.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <AccountCombobox
+                  id="man-category"
+                  value={effectiveCategory}
+                  onValueChange={setCategoryCode}
+                  accounts={categoryOptions}
+                  ariaLabel="Kategori akun"
+                  className="mt-1.5 text-[13px]"
+                />
               </div>
             ) : null}
           </div>
