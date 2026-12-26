@@ -255,11 +255,6 @@ export default function ReviewPage() {
       <PageHeader
         title="Persetujuan"
         description="Setujui sebelum masuk buku besar. Bisa dibatalkan 24 jam lewat jurnal balik."
-        actions={
-          <Button variant="secondary" icon="shield" onClick={() => setRulesOpen(true)}>
-            Aturan persetujuan
-          </Button>
-        }
       />
 
       {/* Aturan + antrean ringkas */}
@@ -283,7 +278,7 @@ export default function ReviewPage() {
         <span className="ml-auto flex items-center gap-1.5 text-muted">
           <Icon name="clock" className="h-3.5 w-3.5" />
           <span className="tnum">
-            {drafts.length} menunggu · {formatIDR(draftTotal)}
+            Total draf {formatIDR(draftTotal)}
           </span>
         </span>
         <span className="hidden items-center gap-1.5 text-muted md:flex">

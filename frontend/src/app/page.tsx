@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
+import { ActorAvatar } from "@/components/ActorAvatar";
 import {
   Card,
   ConfidenceTag,
@@ -483,8 +484,8 @@ export default function DashboardPage() {
 
         {/* Chart */}
         <Card className="col-span-12 p-5 sm:p-6 xl:col-span-7">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
+          <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
+            <div className="min-w-0 flex-1">
               <SectionTitle>Pendapatan vs beban</SectionTitle>
               <p className="mt-1 text-[12px] text-muted">
                 {chartView === "month"
@@ -494,14 +495,16 @@ export default function DashboardPage() {
                   : `${months.length} bulan terakhir${hasOpenMonth ? " (termasuk bulan berjalan)" : ""} · arahkan kursor atau ketuk batang untuk rincian`}
               </p>
             </div>
-            <Segmented<"month" | "all">
-              value={chartView}
-              onChange={setChartView}
-              options={[
-                { value: "month", label: "Bulan ini" },
-                { value: "all", label: "Semua bulan" },
-              ]}
-            />
+            <div className="shrink-0">
+              <Segmented<"month" | "all">
+                value={chartView}
+                onChange={setChartView}
+                options={[
+                  { value: "month", label: "Bulan ini" },
+                  { value: "all", label: "Semua bulan" },
+                ]}
+              />
+            </div>
           </div>
           <div className="mt-3 flex items-center gap-4 text-[11.5px] text-muted">
             <span className="flex items-center gap-1.5">
@@ -719,14 +722,16 @@ export default function DashboardPage() {
                     {group.items.map((e) => {
                       const meta = actionMeta(e.action);
                       return (
-                        <li key={e.id} className="flex items-start gap-3 py-2.5">
-                          <span className="tnum mt-0.5 w-11 shrink-0 font-mono text-[10.5px] leading-4 text-muted">
-                            {formatTime(e.at, { timeZone })}
-                          </span>
+                        <li key={e.id} className="flex items-start gap-2.5 py-2.5">
+                          <ActorAvatar actor={e.actor} size="xs" className="mt-0.5" />
                           <div className="min-w-0 flex-1">
                             <p className="line-clamp-2 text-[12.5px] leading-snug text-ink-soft">{e.summary}</p>
                             <p className="mt-0.5 text-[11px] text-muted">
-                              {actorLabel(e.actor)} · <span className="font-mono">{meta.label}</span>
+                              <span className="tnum font-mono text-[10.5px]">{formatTime(e.at, { timeZone })}</span>
+                              {" · "}
+                              {actorLabel(e.actor)}
+                              {" · "}
+                              <span className="font-mono">{meta.label}</span>
                             </p>
                           </div>
                         </li>

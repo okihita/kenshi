@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { Icon } from "./icons";
+import { PdfThumbnail } from "./PdfThumbnail";
 import {
   Badge,
   Button,
@@ -93,14 +94,23 @@ function SourceCard({
   const format = artifactFormatLabel(source.artifact_mime, source.filename);
   const hasBinary = Boolean(source.artifact_url);
   const isImage = Boolean(hasBinary && source.artifact_mime?.startsWith("image/") && !imgFailed);
+  const isPdf = Boolean(hasBinary && !isImage && (source.artifact_mime === "application/pdf" || format === "PDF"));
+
+  const fallbackBadge = (
+    <span className="flex flex-col items-center justify-center gap-0.5 text-forest">
+      <Icon name="file-text" className="h-4 w-4 text-muted transition-colors group-hover:text-forest" />
+      <span className="font-mono text-[9.5px] font-semibold leading-none">{format}</span>
+    </span>
+  );
 
   return (
     <div className="flex gap-3 rounded-lg border border-line bg-paper/40 p-3">
       <button
         type="button"
         onClick={() => onInspect(source)}
+        title={`Lihat bukti ${source.filename ?? source.document_id}`}
         aria-label={`Lihat bukti ${source.filename ?? source.document_id}`}
-        className="group relative flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-md border border-line bg-card transition-colors hover:border-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35"
+        className="group relative flex h-16 w-14 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-md border border-line bg-card transition-colors hover:border-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35"
       >
         {isImage ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -109,13 +119,18 @@ function SourceCard({
             alt={source.filename ?? source.document_id}
             loading="lazy"
             onError={() => setImgFailed(true)}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-cover object-top"
+          />
+        ) : isPdf && source.artifact_url ? (
+          <PdfThumbnail
+            url={source.artifact_url}
+            cacheKey={source.artifact_sha256 || source.artifact_url}
+            alt={source.filename ?? source.document_id}
+            className="h-full w-full object-cover object-top"
+            fallback={fallbackBadge}
           />
         ) : (
-          <span className="flex flex-col items-center justify-center gap-0.5 text-forest">
-            <Icon name="file-text" className="h-4 w-4 text-muted transition-colors group-hover:text-forest" />
-            <span className="font-mono text-[9.5px] font-semibold leading-none">{format}</span>
-          </span>
+          fallbackBadge
         )}
       </button>
 
@@ -135,10 +150,9 @@ function SourceCard({
           <button
             type="button"
             onClick={() => onInspect(source)}
-            className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-forest/25 bg-card px-2.5 text-[11.5px] font-semibold text-forest shadow-[0_1px_1px_rgba(13,33,55,0.04)] transition-colors hover:border-forest hover:bg-forest hover:text-white active:translate-y-px"
+            className="inline-flex h-6 shrink-0 cursor-pointer items-center rounded-md border border-line bg-card px-2 text-[11px] font-medium text-ink-soft transition-colors hover:border-forest/40 hover:text-forest active:translate-y-px"
           >
-            <Icon name="file-text" className="h-3 w-3" />
-            Lihat bukti
+            Buka
           </button>
         </div>
         <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-[11.5px] leading-relaxed text-ink-soft">
