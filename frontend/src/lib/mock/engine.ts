@@ -1113,7 +1113,7 @@ function buildOverview(s: SeedState): Overview {
 
 // ------------------------------------------------------------- API routing
 
-type Method = "GET" | "POST" | "PATCH";
+type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
 const ASK_CONTEXT_KEYS = ["route", "route_label", "tab", "month", "journal_id", "draft_id"] as const;
 
@@ -1143,6 +1143,10 @@ export async function mockGet<T>(pathWithQuery: string): Promise<T> {
   if (path === "/api/overview") return buildOverview(s) as T;
   if (path === "/api/company") return { ...s.company } as T;
   if (path === "/api/accounts") return { accounts: ACCOUNTS } as T;
+  if (path === "/api/counterparties") {
+    const list = readMockCounterparties();
+    return { counterparties: list, count: list.length } as T;
+  }
   if (path === "/api/documents") {
     const documents = [...s.documents].sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at) || b.id.localeCompare(a.id));
     return { documents } as T;
@@ -1821,9 +1825,113 @@ export async function mockSend<T>(pathWithQuery: string, method: Method, bodyInp
   if (method === "POST" && path === "/api/onboarding/setup") {
     throw new Error("Perusahaan sudah diinisialisasi pada mode demo.");
   }
+  if (method === "POST" && path === "/api/counterparties") {
+    const name = String(body.name ?? "").trim();
+    const norm = normalizeMockName(name);
+    if (!norm) throw new Error("Nama vendor/pelanggan wajib diisi.");
+    const dir = String(body.default_direction ?? "out") === "in" ? "in" : "out";
+    const code = String(body.default_account_code ?? "").trim();
+    const acc = ACCOUNTS.find((a) => a.code === code);
+    if (!acc) throw new Error("Kode akun tidak ditemukan.");
+    const list = readMockCounterparties();
+    if (list.some((c) => c.normalized_name === norm)) throw new Error(`Vendor/pelanggan "${name}" sudah terdaftar.`);
+    const now = new Date().toISOString();
+    const cp: MockCounterparty = {
+      id: `cp_${Date.now().toString(36)}`,
+      name,
+      normalized_name: norm,
+      aliases: Array.isArray(body.aliases) ? body.aliases.map((x) => String(x).trim()).filter(Boolean) : [],
+      default_account_code: code,
+      default_account_name: acc.name,
+      default_direction: dir,
+      tax_pkp: typeof body.tax_pkp === "boolean" ? body.tax_pkp : null,
+      hit_count: 1,
+      last_seen_at: now,
+      updated_at: now,
+    };
+    writeMockCounterparties([cp, ...list]);
+    return cp as T;
+  }
+  const cpMatch = path.match(/^\/api\/counterparties\/([^/]+)$/);
+  if (cpMatch && method === "PATCH") {
+    const id = decodeURIComponent(cpMatch[1]);
+    const list = readMockCounterparties();
+    const idx = list.findIndex((c) => c.id === id);
+    if (idx < 0) throw new Error("Data tidak ditemukan.");
+    const cur = { ...list[idx] };
+    if (typeof body.name === "string") {
+      cur.name = body.name.trim();
+      cur.normalized_name = normalizeMockName(cur.name);
+    }
+    if (Array.isArray(body.aliases)) {
+      cur.aliases = body.aliases.map((x) => String(x).trim()).filter(Boolean);
+    }
+    if (typeof body.default_account_code === "string") {
+      const acc = ACCOUNTS.find((a) => a.code === body.default_account_code);
+      if (!acc) throw new Error("Kode akun tidak ditemukan.");
+      cur.default_account_code = acc.code;
+      cur.default_account_name = acc.name;
+    }
+    if (body.default_direction === "in" || body.default_direction === "out") {
+      cur.default_direction = body.default_direction;
+    }
+    if (body.clear_tax_pkp) cur.tax_pkp = null;
+    else if (typeof body.tax_pkp === "boolean") cur.tax_pkp = body.tax_pkp;
+    cur.updated_at = new Date().toISOString();
+    list[idx] = cur;
+    writeMockCounterparties(list);
+    return cur as T;
+  }
+  if (cpMatch && method === "DELETE") {
+    const id = decodeURIComponent(cpMatch[1]);
+    const list = readMockCounterparties();
+    const next = list.filter((c) => c.id !== id);
+    if (next.length === list.length) throw new Error("Data tidak ditemukan.");
+    writeMockCounterparties(next);
+    return { deleted: true, id } as T;
+  }
   if (method === "POST" && path === "/api/demo/seed") {
     if (s.documents.length > 0) throw new Error("Basis data sudah berisi data; seed dilewati.");
     return buildOverview(s) as unknown as T;
   }
   throw new Error(`Endpoint mock tidak dikenal: ${method} ${path}`);
+}
+
+interface MockCounterparty {
+  id: string;
+  name: string;
+  normalized_name: string;
+  aliases: string[];
+  default_account_code: string;
+  default_account_name: string;
+  default_direction: "in" | "out";
+  tax_pkp: boolean | null;
+  hit_count: number;
+  last_seen_at: string;
+  updated_at: string;
+}
+
+const MOCK_CP_KEY = "kenshi:counterparties:v1";
+const normalizeMockName = (s: string) =>
+  s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+function readMockCounterparties(): MockCounterparty[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(MOCK_CP_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeMockCounterparties(list: MockCounterparty[]) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(MOCK_CP_KEY, JSON.stringify(list));
+  } catch {
+    // ignore quota errors
+  }
 }
