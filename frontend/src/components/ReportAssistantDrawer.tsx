@@ -200,17 +200,6 @@ export default function ReportAssistantDrawer({
                               {m.intent ? (
                                 <Badge tone="sky">{INTENT_LABEL[m.intent] ?? m.intent}</Badge>
                               ) : null}
-                              {m.provider === "commandcode" ? (
-                                <span
-                                  title={
-                                    m.model
-                                      ? `Dijawab dengan Command Code · ${m.model}`
-                                      : "Dijawab dengan Command Code"
-                                  }
-                                >
-                                  <Badge tone="violet">Command Code</Badge>
-                                </span>
-                              ) : null}
                             </MessageHeader>
 
                             <Bubble

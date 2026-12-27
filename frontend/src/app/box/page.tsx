@@ -58,7 +58,6 @@ import {
   type RowStatusFilter,
 } from "@/lib/rows";
 import {
-  BOX_ANALYSIS_WIDTH,
   BOX_HISTORY_DEFAULT_WIDTH,
   BOX_HISTORY_MIN_WIDTH,
   BOX_HISTORY_WIDTH_STORAGE_KEY,
@@ -559,6 +558,15 @@ export default function BoxPage() {
       autoPostConfidence={overview?.company?.auto_post_confidence}
       isDemoWorkspace={isMockData() || overview?.company?.name === "CV Kopi Lereng Merbabu"}
       runResult={runResult}
+      selectedDoc={selectedDoc}
+      docItems={docItems}
+      itemsLoading={itemsApi.loading}
+      itemsError={itemsApi.error}
+      onRetryItems={itemsApi.reload}
+      onClearSelectedDoc={() => setSelectedDocId(null)}
+      onOpenDocRows={() => {
+        if (selectedDoc) setDocDrawerOpen(true);
+      }}
       onIngested={handleIngested}
       onRunComplete={handleRunComplete}
       onShowResult={showResult}
@@ -588,15 +596,6 @@ export default function BoxPage() {
       <PageHeader
         title="AI Box"
         description="Unggah dokumen otomatis, atau catat transaksi manual dengan daftar bukti pendukung."
-        actions={
-          <Link
-            href="/review"
-            className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[12px] font-medium text-muted transition-colors hover:text-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35 focus-visible:ring-offset-2 focus-visible:ring-offset-paper"
-          >
-            <Icon name="check-circle" className="h-3.5 w-3.5" />
-            {pending > 0 ? `Tinjau ${pending} draf` : "Lihat persetujuan"}
-          </Link>
-        }
       />
 
       <div className="mb-4">
@@ -641,10 +640,10 @@ export default function BoxPage() {
           style={
             boxLayout === "wide"
               ? {
-                  gridTemplateColumns: `${effectiveHistoryWidth}px minmax(0, 1fr) ${BOX_ANALYSIS_WIDTH}px`,
+                  gridTemplateColumns: `${effectiveHistoryWidth}px minmax(0, 1fr)`,
                   // Shared row height: at least from the workspace top down to
                   // 16px above the viewport bottom, growing if the workbench needs
-                  // more. All three columns stretch to it so no card stops short.
+                  // more. Both columns stretch so neither card stops short.
                   minHeight: `calc(100dvh - ${(workspaceTop > 0 ? workspaceTop : 114) + 16}px)`,
                   // Offset main's md:pb-12 (48px) down to the 16px bottom gap.
                   marginBottom: -32,
@@ -655,7 +654,7 @@ export default function BoxPage() {
             boxLayout === "wide"
               ? // lg fallback stacks as one column until the layout effect measures
                 // the container, avoiding horizontal overflow on small screens.
-                "grid grid-cols-1 items-stretch gap-4 lg:grid-cols-[280px_minmax(0,1fr)_340px]"
+                "grid grid-cols-1 items-stretch gap-4 lg:grid-cols-[280px_minmax(0,1fr)]"
               : "flex flex-col gap-4",
           )}
         >
@@ -717,16 +716,17 @@ export default function BoxPage() {
           >
             {workbenchPanel}
           </div>
-          <div
-            data-slot="zone-analysis"
-            className={cx(
-              "min-w-0",
-              boxLayout === "wide" && "h-full",
-              boxLayout === "compact" && compactTab !== "analysis" && "hidden",
-            )}
-          >
-            {analysisPanel}
-          </div>
+          {boxLayout !== "wide" ? (
+            <div
+              data-slot="zone-analysis"
+              className={cx(
+                "min-w-0",
+                boxLayout === "compact" && compactTab !== "analysis" && "hidden",
+              )}
+            >
+              {analysisPanel}
+            </div>
+          ) : null}
         </div>
       </div>
 

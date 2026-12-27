@@ -121,7 +121,7 @@ test("guard: unrelated topics are out of scope", () => {
     assert.ok(guard, q);
     assert.equal(guard.intent, "guard_scope", q);
     assert.deepEqual(guard.actions, [{ label: "Buka ringkasan", href: "/" }]);
-    assert.match(guard.answer, /hanya menjawab pertanyaan tentang pembukuan/);
+    assert.match(guard.answer, /hanya menjawab pertanyaan tentang \*{0,2}pembukuan/);
   }
   for (const q of ["Berapa pajak bulan ini?", "Berapa saldo kas dan bank?", "Buatkan ringkasan kondisi bisnis"]) {
     const guard = guardQuestion(q);

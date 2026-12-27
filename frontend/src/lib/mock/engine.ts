@@ -486,7 +486,7 @@ export function buildAnswer(s: SeedState, question: string, todayMonth: string =
     if (touch.count === 0) {
       return finish(
         "pending",
-        `Tidak ada draf yang menunggu persetujuan — antrean bersih. Semua dokumen yang sudah diproses telah diposting ke buku besar.${
+        `Tidak ada draf yang menunggu persetujuan. Antrean bersih, semua dokumen sudah diposting ke buku besar.${
           openMonth ? ` Catatan: ${openMonth.label} masih berjalan; angkanya bisa berubah sampai bulan ditutup.` : ""
         }`,
       );
@@ -519,7 +519,7 @@ export function buildAnswer(s: SeedState, question: string, todayMonth: string =
 
   if (containsAny(q, ["margin", "laba kotor"])) {
     if (months.length < 2) {
-      return finish("margin", "Belum cukup data bulanan untuk membandingkan margin — dibutuhkan minimal dua bulan yang sudah diposting di buku besar.");
+      return finish("margin", "Belum cukup data bulanan untuk membandingkan margin. Dibutuhkan minimal *dua bulan* yang sudah diposting.");
     }
     const latest = months[months.length - 1];
     const prev = months[months.length - 2];
@@ -572,7 +572,7 @@ export function buildAnswer(s: SeedState, question: string, todayMonth: string =
     const ar = b.get("1-1200") ?? 0;
     const text =
       (ap === 0 && ar === 0
-        ? "Belum ada saldo Utang Usaha maupun Piutang Usaha di buku besar — semua transaksi yang diposting tercatat lunas."
+        ? "Belum ada saldo Utang Usaha atau Piutang Usaha di buku besar. Semua transaksi yang diposting tercatat *lunas*."
         : `Saldo Utang Usaha (2-1000): ${formatIDR(ap)}. Saldo Piutang Usaha (1-1200): ${formatIDR(ar)}.`) + note;
     return finish("receivables_payables", text, journalsOnAccounts(s, ["2-1000", "1-1200"], 3));
   }

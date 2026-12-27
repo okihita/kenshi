@@ -237,7 +237,7 @@ func (a *App) AskWithContext(ctx context.Context, question string, rawCtx AskCon
 	case containsAny(q, "draf", "menunggu", "persetujuan", "pending", "antrean", "antrian", "approval", "setujui", "disetujui"):
 		res.Intent = "pending"
 		if pendingCount == 0 {
-			res.Answer = "Tidak ada draf yang menunggu persetujuan — antrean bersih. Semua dokumen yang sudah diproses telah diposting ke buku besar."
+			res.Answer = "Tidak ada draf yang menunggu persetujuan. Antrean bersih, semua dokumen sudah diposting ke buku besar."
 		} else {
 			drafts, err := a.ListJournals(ctx, "draft")
 			if err != nil {
@@ -248,7 +248,7 @@ func (a *App) AskWithContext(ctx context.Context, question string, rawCtx AskCon
 				if i >= 3 {
 					break
 				}
-				lines = append(lines, fmt.Sprintf("• %s — %s — %s (keyakinan %.0f%%)", j.ID, j.Description, FormatIDR(j.Amount), j.Confidence*100))
+				lines = append(lines, fmt.Sprintf("- **%s**: %s (%s, keyakinan %.0f%%)", j.ID, j.Description, FormatIDR(j.Amount), j.Confidence*100))
 			}
 			more := ""
 			if len(drafts) > 3 {
@@ -315,7 +315,7 @@ func noDataAnswer() string {
 
 func (a *App) answerMargin(ctx context.Context, res *AskResult, months []MonthPL, note string) {
 	if len(months) < 2 {
-		res.Answer = "Belum cukup data bulanan untuk membandingkan margin — dibutuhkan minimal dua bulan yang sudah diposting di buku besar."
+		res.Answer = "Belum cukup data bulanan untuk membandingkan margin. Dibutuhkan minimal *dua bulan* yang sudah diposting."
 		return
 	}
 	latest, prev := months[len(months)-1], months[len(months)-2]
@@ -415,7 +415,7 @@ func (a *App) answerExpenses(ctx context.Context, res *AskResult, months []Month
 		}
 		count++
 		share := float64(c.Amount) / float64(total)
-		fmt.Fprintf(&b, "%d. %s — %s (%s dari total)\n", count, c.Name, FormatIDR(c.Amount), FormatPct(share))
+		fmt.Fprintf(&b, "%d. **%s**: %s (*%s* dari total)\n", count, c.Name, FormatIDR(c.Amount), FormatPct(share))
 	}
 	res.Answer = strings.TrimSpace(b.String()) + note
 	for _, c := range cats {
@@ -502,7 +502,7 @@ func (a *App) answerReceivablesPayables(ctx context.Context, res *AskResult, not
 	ar := balances[ledger.AccountReceivable]
 	var b strings.Builder
 	if ap == 0 && ar == 0 {
-		b.WriteString("Belum ada saldo Utang Usaha maupun Piutang Usaha di buku besar — semua transaksi yang diposting tercatat lunas.")
+		b.WriteString("Belum ada saldo Utang Usaha atau Piutang Usaha di buku besar. Semua transaksi yang diposting tercatat *lunas*.")
 	} else {
 		fmt.Fprintf(&b, "Saldo Utang Usaha (2-1000): %s. Saldo Piutang Usaha (1-1200): %s.", FormatIDR(ap), FormatIDR(ar))
 	}

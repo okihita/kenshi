@@ -990,7 +990,7 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
     id: "optional-llm",
     group: "ask",
     title: "Jalur opsional: frasa LLM & OCR",
-    summary: "Route server Next.js memegang kunci Command Code; angka tetap deterministik, OCR hanya membaca gambar/halaman pindai.",
+    summary: "Route server Next.js memegang kunci penyedia AI; angka tetap deterministik, OCR hanya membaca gambar/halaman pindai.",
     functions: [
       {
         layer: "ROUTE",

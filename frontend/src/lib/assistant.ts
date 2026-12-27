@@ -150,10 +150,10 @@ const OUT_OF_SCOPE_PATTERNS: RegExp[] = [
 ];
 
 const GUARD_ACTION_ANSWER =
-  "Saya hanya membaca buku besar — saya tidak bisa membuat, mengubah, menyetujui, menolak, membatalkan, atau memposting jurnal. Gunakan halaman yang sesuai: AI Box untuk dokumen baru, Persetujuan untuk draf, dan Tutup periode untuk mengunci periode.";
+  "Saya hanya membaca buku besar. Saya tidak bisa membuat, mengubah, menyetujui, menolak, membatalkan, atau memposting jurnal.\n\n- **AI Box** untuk dokumen baru\n- **Persetujuan** untuk draf\n- **Tutup periode** untuk mengunci periode";
 
 const GUARD_SCOPE_ANSWER =
-  "Saya hanya menjawab pertanyaan tentang pembukuan dan angka di buku besar — misalnya margin, penjualan, saldo kas, pajak, atau draf yang menunggu persetujuan. Saya tidak bisa membantu topik lain.";
+  "Saya hanya menjawab pertanyaan tentang **pembukuan dan angka** di buku besar, misalnya:\n\n- Margin dan laba\n- Penjualan dan pengeluaran\n- Saldo kas, pajak, atau draf menunggu";
 
 function guardActionsFor(question: string): AskAction[] {
   const actions: AskAction[] = [];
