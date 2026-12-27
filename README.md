@@ -25,7 +25,7 @@ Built as proof-of-work for the **Software Engineer (6-month contract)** role at 
 ## Architecture & Highlights
 
 - **Deterministic core, AI at the edge:** Ledger balance invariants (`debits == credits`), idempotency, 24-hour journal reversals, PPN splitting (`1-1400` / `2-2000`), and audit trails are enforced strictly in Go + PostgreSQL. Real binary artifacts (PDF/JPG/DOCX/XLSX) are stored in **Google Cloud Storage** (`KENSHI_GCS_BUCKET`) on Cloud Run or **IndexedDB** in mock mode, validated with **magic-byte sniffing** + SHA-256 checksums + per-IP upload rate limits (`10/min`), and compared side-by-side against AI extraction on `/review` and `/box` (`ArtifactViewerModal`, with `DOMPurify`-sanitized `mammoth` DOCX previews). Optional LLM phrasing (`/llm/chat`) and vision OCR (`/llm/ocr`) run server-side only (never `NEXT_PUBLIC_*`) and are protected by per-IP sliding-window rate limits (`15/min` chat, `6/min` OCR).
-- **Full-stack parity (13 routes, 38 Go endpoints + 2 Next LLM routes):** Every screen works both in **API mode** (`NEXT_PUBLIC_USE_API=1`, live on `kenshi-ai.web.app` with 9 realistic PDF/JPG/DOCX seed artifacts and 31 journals covering Okt–Nov 2026) and zero-setup **browser mock mode** (25 documents and 83 journals covering Jun–Nov 2026 in `localStorage` + `IndexedDB`).
+- **Full-stack parity (57 Go endpoints + 2 Next LLM routes):** Every screen works both in **API mode** (`NEXT_PUBLIC_USE_API=1`, live on `kenshi-ai.web.app` with Neon PostgreSQL + GCS artifacts) and zero-setup **browser mock mode** (`localStorage` + `IndexedDB`).
 - **Verification & Evals:**
   - **71 Go test functions** across 5 packages (`go vet` + PostgreSQL 18 integration tests).
   - **Reconciliation eval harness** (`make eval`, 25 golden Indonesian SMB cases): `25/25 (100.0%)` classification accuracy, `25/25 (100.0%)` direction-valid accounts, `25/25 (100.0%)` balanced drafts, `2/2 (100.0%)` PPN split accuracy, `2/2 (100.0%)` low-confidence fallback calibration.
@@ -47,7 +47,8 @@ Built as proof-of-work for the **Software Engineer (6-month contract)** role at 
 | **Kepatuhan** | `/kepatuhan` | Compliance scorecard, disclosure drafting with human confirmation, policies, COA mapping |
 | **Tutup periode** | `/kepatuhan/tutup` | Period-close blocker checks and press-and-hold period lock |
 | **Transisi SAK EP** | `/transisi` | First-time adoption / SAK EMKM upgrade checklist with balanced opening equity check |
-| **Cara kerja** | `/cara-kerja` | Mermaid workflow & architecture diagrams, filterable backend→UI code map, Docker notes |
+| **Bantuan** | `/bantuan` | User-oriented guide, FAQ, and quick workflows |
+| **System Design** | `/system-design` | Architecture & folder dependency Mermaid diagrams, filterable Go-to-UI code map, deployment topology |
 | **Pengaturan** | `/settings` | Reporting framework, business profile, approval rules, chart of accounts, demo reset |
 | **Peta jalan** | `/roadmap` | Accounting live; Penggajian & Persediaan previews |
 
@@ -114,11 +115,59 @@ Hosted on Google Cloud + Neon + Firebase Hosting (`asia-southeast1` / `aws-ap-so
 
 ---
 
-## Repository Layout
+## Repository Layout & Module Relations
+
+```mermaid
+flowchart LR
+  subgraph FE["frontend/src"]
+    APP_FE["app/ (pages & /llm/*)"]
+    CMP["components/ (ui, box, review, compliance, system)"]
+    LIB["lib/ (api.ts, hooks, format, system-diagram)"]
+    MOCK["lib/mock/ (engine, compliance, pipeline, seed)"]
+  end
+
+  subgraph BE["backend/internal"]
+    HTTP["httpapi/ (api, middleware, respond, handlers_*)"]
+    SVC["app/ (journals, ingest, analytics, compliance_*)"]
+    AG["agent/ (parse, classify, match, draft)"]
+    LDG["ledger/ (accounts, balance invariants)"]
+    PDF["reportpdf/ (Typst PDF export)"]
+    STR["store/ (PostgreSQL, additive migrations)"]
+  end
+
+  APP_FE --> CMP --> LIB
+  APP_FE --> LIB
+  LIB -->|mock| MOCK
+  LIB -->|"/api/*"| HTTP --> SVC
+  SVC --> AG
+  SVC --> LDG
+  SVC --> PDF
+  SVC --> STR
+```
 
 ```text
-frontend/                  Next.js 16 (App Router, Tailwind v4, shadcn) + rate-limited /llm/* routes + node tests
-backend/                   Go 1.27 API + PostgreSQL (pgx): cmd/server, cmd/seed, cmd/eval, internal/{agent,app,httpapi,ledger,store,testdb}
+frontend/src/
+  app/                     App Router screens + rate-limited /llm/{chat,ocr} server routes
+  components/
+    box/                   AI Box workbench & manual entry panel
+    review/                DraftCard & HistoryRow extracted from /review
+    compliance/            Disclosure register & SAK EP UI
+    system/                MermaidDiagram & filterable CodeMap
+  lib/
+    api.ts, hooks.ts       Typed HTTP adapter, SWR-style invalidation, client hooks
+    mock/                  Browser-only localStorage + IndexedDB parity engine
+backend/
+  cmd/                     server, seed, eval (25 golden cases)
+  internal/
+    httpapi/               api.go (route table), middleware.go, respond.go,
+                           handlers_{company,documents,journals,reports}.go,
+                           compliance.go, analytics.go, power_features.go
+    app/                   app.go, journals.go, ingest.go, artifacts.go, analytics.go,
+                           compliance_{core,statements,tax_mapping,mutate,overview,store,seed,types}.go
+    agent/                 Pure deterministic pipeline (parse, classify, match, draft, required_docs)
+    ledger/                Chart of accounts & debit == credit double-entry invariants
+    reportpdf/             Typst financial statement PDF generator
+    store/                 PostgreSQL connection & idempotent additive migrations
 compose.yaml               Full-stack Docker Compose (web -> api -> postgres:18-alpine)
 firebase.json              Firebase Hosting rewrite config for kenshi-ai.web.app
 docs/DESIGN.md             Design system, tokens, layout, and interaction notes

@@ -24,22 +24,22 @@ type AgingItem struct {
 
 // AgingBucketSummary totals one aging bucket for receivables and payables.
 type AgingBucketSummary struct {
-	Bucket   string `json:"bucket"`
-	Label    string `json:"label"`
-	ARTotal  int64  `json:"ar_total"`
-	ARCount  int    `json:"ar_count"`
-	APTotal  int64  `json:"ap_total"`
-	APCount  int    `json:"ap_count"`
+	Bucket  string `json:"bucket"`
+	Label   string `json:"label"`
+	ARTotal int64  `json:"ar_total"`
+	ARCount int    `json:"ar_count"`
+	APTotal int64  `json:"ap_total"`
+	APCount int    `json:"ap_count"`
 }
 
 // AgingReport summarizes open AR (1-1200) and AP (2-1000) balances by age bucket.
 type AgingReport struct {
-	AsOfDate   string               `json:"as_of_date"`
-	ARTotal    int64                `json:"ar_total"`
-	APTotal    int64                `json:"ap_total"`
-	Buckets    []AgingBucketSummary `json:"buckets"`
-	ARItems    []AgingItem          `json:"ar_items"`
-	APItems    []AgingItem          `json:"ap_items"`
+	AsOfDate string               `json:"as_of_date"`
+	ARTotal  int64                `json:"ar_total"`
+	APTotal  int64                `json:"ap_total"`
+	Buckets  []AgingBucketSummary `json:"buckets"`
+	ARItems  []AgingItem          `json:"ar_items"`
+	APItems  []AgingItem          `json:"ap_items"`
 }
 
 func agingBucket(days int) string {

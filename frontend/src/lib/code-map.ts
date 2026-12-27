@@ -73,7 +73,7 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
     functions: [
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_documents.go",
         symbol: "ingest",
         does: "membaca JSON atau multipart ≤ 8 MB, menolak isi kosong",
       },
@@ -104,13 +104,13 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
     functions: [
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_documents.go",
         symbol: "documents",
         does: "GET /api/documents → { documents }",
       },
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_documents.go",
         symbol: "sourceItems",
         does: "GET /api/source-items?limit=200 → { items }",
       },
@@ -146,7 +146,7 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
     functions: [
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_documents.go",
         symbol: "runAgent",
         does: "POST /api/agent/run → ringkasan RunResult",
       },
@@ -203,31 +203,31 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
     functions: [
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_journals.go",
         symbol: "journals",
         does: "GET /api/journals?status=… → jurnal + count",
       },
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_journals.go",
         symbol: "journal",
         does: "GET /api/journals/{id} → detail jurnal + baris/sumber",
       },
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_journals.go",
         symbol: "approve",
         does: "POST /api/journals/{id}/approve",
       },
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_journals.go",
         symbol: "reject",
         does: "POST /api/journals/{id}/reject dengan {reason}",
       },
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_journals.go",
         symbol: "reverse",
         does: "POST /api/journals/{id}/reverse",
       },
@@ -251,7 +251,7 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
       },
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_journals.go",
         symbol: "createManualJournal",
         does: "POST /api/journals → buat jurnal manual / saldo awal seimbang",
       },
@@ -263,19 +263,19 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
       },
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_journals.go",
         symbol: "manualRequirements",
         does: "GET /api/manual/requirements → aturan bukti wajib & memo pajak",
       },
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_journals.go",
         symbol: "createManualIntentJournal",
         does: "POST /api/journals/manual → buat draf dari maksud transaksi",
       },
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_journals.go",
         symbol: "uploadJournalEvidence",
         does: "POST /api/journals/{id}/evidence → lampirkan bukti SHA-256 tanpa OCR ulang",
       },
@@ -343,25 +343,25 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
     functions: [
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_reports.go",
         symbol: "ledger",
         does: "GET /api/ledger?limit=300 → baris ledger terbaru",
       },
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_reports.go",
         symbol: "trialBalance",
         does: "GET /api/reports/trial-balance → saldo per akun",
       },
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_reports.go",
         symbol: "incomeStatement",
         does: "GET /api/reports/income-statement → bulanan",
       },
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_reports.go",
         symbol: "taxReport",
         does: "GET /api/reports/tax → rekap PPN",
       },
@@ -465,19 +465,19 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
     functions: [
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_company.go",
         symbol: "company",
         does: "GET /api/company",
       },
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_company.go",
         symbol: "updateCompany",
         does: "PATCH /api/company → batas & keyakinan",
       },
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_company.go",
         symbol: "accounts",
         does: "GET /api/accounts → { accounts }",
       },
@@ -495,25 +495,25 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
       },
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_company.go",
         symbol: "cashAccounts",
         does: "GET /api/cash-accounts → daftar rekening kas/bank",
       },
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_company.go",
         symbol: "createCashAccount",
         does: "POST /api/cash-accounts → tambah sub-akun kas/bank",
       },
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_company.go",
         symbol: "updateCashAccount",
         does: "PATCH /api/cash-accounts/{id} → edit nama/status aktif",
       },
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_company.go",
         symbol: "createAccount",
         does: "POST /api/accounts → tambah akun kustom",
       },
@@ -542,7 +542,7 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
     functions: [
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_reports.go",
         symbol: "audit",
         does: "GET /api/audit?limit=100 → { events }",
       },
@@ -566,7 +566,7 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
     functions: [
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_company.go",
         symbol: "overview",
         does: "GET /api/overview",
       },
@@ -678,7 +678,7 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
       },
       {
         layer: "APP",
-        file: "backend/internal/app/compliance_compute.go",
+        file: "backend/internal/app/compliance_statements.go",
         symbol: "buildStatements",
         does: "laba rugi, posisi keuangan, perubahan ekuitas, arus kas, validasi & tie-out",
       },
@@ -714,7 +714,7 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
       },
       {
         layer: "APP",
-        file: "backend/internal/app/compliance_compute.go",
+        file: "backend/internal/app/compliance_tax_mapping.go",
         symbol: "buildTax",
         does: "hitung koreksi, PKP/peredaran bruto, tarif, PPh terutang, catatan disclaimer",
       },
@@ -848,7 +848,7 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
       },
       {
         layer: "APP",
-        file: "backend/internal/app/compliance_compute.go",
+        file: "backend/internal/app/compliance_tax_mapping.go",
         symbol: "buildMapping",
         does: "memeta akun ke statement/line/note_ref/tax_tag",
       },
@@ -878,7 +878,7 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
       },
       {
         layer: "APP",
-        file: "backend/internal/app/compliance_compute.go",
+        file: "backend/internal/app/compliance_tax_mapping.go",
         symbol: "buildTransitionPlan",
         does: "mode first_time/upgrade, langkah, rekonsiliasi kas/modal",
       },
@@ -948,7 +948,7 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
     functions: [
       {
         layer: "HTTP",
-        file: "backend/internal/httpapi/api.go",
+        file: "backend/internal/httpapi/handlers_reports.go",
         symbol: "ask",
         does: "POST /api/ask {question, context}",
       },
