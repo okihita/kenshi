@@ -6,6 +6,8 @@ import { Icon } from "@/components/icons";
 import { Badge, Card, Kicker, PageHeader, SectionTitle } from "@/components/ui";
 import { CodeMapCard } from "@/components/system/CodeMap";
 import {
+  FOLDER_RELATIONS_DESCRIPTION,
+  FOLDER_RELATIONS_MERMAID,
   SYSTEM_ARCHITECTURE_DESCRIPTION,
   SYSTEM_ARCHITECTURE_MERMAID,
   SYSTEM_LIMITS,
@@ -89,6 +91,28 @@ export default function SystemDesignPage() {
                   deterministic answers without keys or on provider errors.
                 </>
               }
+            />
+          </div>
+        </Card>
+
+        {/* Folder & feature relations */}
+        <Card className="min-w-0 overflow-hidden">
+          <div className="px-4 pt-4 sm:px-5 sm:pt-5">
+            <Kicker>Module Boundaries</Kicker>
+            <SectionTitle className="mt-1.5">Folder & feature dependency graph</SectionTitle>
+            <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-muted">
+              Each layer has a single responsibility. HTTP transport splits by domain under{" "}
+              <span className="font-mono text-[12px] text-ink-soft">httpapi/</span>, business rules and compliance
+              computations live in <span className="font-mono text-[12px] text-ink-soft">app/</span>, and UI screens
+              compose focused feature modules under <span className="font-mono text-[12px] text-ink-soft">components/</span>.
+            </p>
+          </div>
+          <div className="px-4 pb-4 pt-4 sm:px-5 sm:pb-5">
+            <MermaidDiagram
+              id="relasi-modul"
+              source={FOLDER_RELATIONS_MERMAID}
+              description={FOLDER_RELATIONS_DESCRIPTION}
+              caption="Dependency direction flows strictly left to right: UI -> HTTP transport -> domain services -> pure accounting/agent engines -> storage."
             />
           </div>
         </Card>
