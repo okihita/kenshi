@@ -66,6 +66,20 @@ export interface Account {
   type: string;
 }
 
+export interface Counterparty {
+  id: string;
+  name: string;
+  normalized_name: string;
+  aliases: string[];
+  default_account_code: string;
+  default_account_name?: string;
+  default_direction: "in" | "out";
+  tax_pkp: boolean | null;
+  hit_count: number;
+  last_seen_at: string;
+  updated_at: string;
+}
+
 export interface JournalLine {
   account_code: string;
   debit: number;
@@ -731,7 +745,7 @@ export function getJSON<T>(path: string): Promise<T> {
   return request<T>(path, { cache: "no-store" });
 }
 
-export function sendJSON<T>(path: string, method: "POST" | "PATCH", body?: unknown): Promise<T> {
+export function sendJSON<T>(path: string, method: "POST" | "PATCH" | "DELETE", body?: unknown): Promise<T> {
   if (USE_MOCK_DATA) return mockSend<T>(path, method, body);
   return request<T>(path, {
     method,

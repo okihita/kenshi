@@ -133,6 +133,19 @@ var migrations = []string{
 	`ALTER TABLE journals ADD COLUMN IF NOT EXISTS required_docs TEXT NOT NULL DEFAULT '[]'`,
 	`ALTER TABLE journals ADD COLUMN IF NOT EXISTS tax_memos TEXT NOT NULL DEFAULT '[]'`,
 	`ALTER TABLE journals ADD COLUMN IF NOT EXISTS attached_doc_types TEXT NOT NULL DEFAULT '[]'`,
+	`CREATE TABLE IF NOT EXISTS counterparties (
+		id                   TEXT PRIMARY KEY,
+		name                 TEXT NOT NULL,
+		normalized_name      TEXT NOT NULL UNIQUE,
+		aliases              TEXT NOT NULL DEFAULT '[]',
+		default_account_code TEXT NOT NULL REFERENCES accounts(code),
+		default_direction    TEXT NOT NULL CHECK (default_direction IN ('in', 'out')),
+		tax_pkp              INTEGER,
+		hit_count            INTEGER NOT NULL DEFAULT 1,
+		last_seen_at         TEXT NOT NULL,
+		updated_at           TEXT NOT NULL
+	)`,
+	`CREATE INDEX IF NOT EXISTS idx_counterparties_norm ON counterparties(normalized_name)`,
 }
 
 // Open connects to PostgreSQL, verifies the connection and applies the schema.

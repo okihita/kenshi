@@ -28,6 +28,7 @@ const METHOD_TONE: Record<CodeMapEndpoint["method"], Tone> = {
   GET: "neutral",
   POST: "sky",
   PATCH: "amber",
+  DELETE: "rust",
 };
 
 const stats = codeMapStats();

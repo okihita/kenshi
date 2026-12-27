@@ -3,7 +3,7 @@
 // verifies every file/symbol exists and every Go route is covered.
 
 export type CodeMapLayer = "HTTP" | "APP" | "AGENT" | "STORE" | "ROUTE";
-export type CodeMapMethod = "GET" | "POST" | "PATCH";
+export type CodeMapMethod = "GET" | "POST" | "PATCH" | "DELETE";
 
 export interface CodeMapFunction {
   layer: CodeMapLayer;
@@ -1098,6 +1098,53 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
       { href: "/system-design", label: "System Design", detail: "diagram arsitektur, peta kode, evaluasi, dan Docker" },
       { href: "/bantuan", label: "Bantuan", detail: "panduan pengguna, alur akuntansi, dan FAQ" },
       { href: "/settings", label: "Pengaturan · Data demo", detail: "indikator Mode API/Server & jumlah data tersimpan" },
+    ],
+  },
+  {
+    id: "counterparties-memory",
+    group: "box",
+    title: "Memori vendor & pelanggan (closed loop)",
+    summary: "Menyimpan akun default dan alias vendor/pelanggan agar klasifikasi di AI Box makin akurat tiap kali draf disetujui.",
+    functions: [
+      {
+        layer: "HTTP",
+        file: "backend/internal/httpapi/handlers_counterparties.go",
+        symbol: "counterparties",
+        does: "GET /api/counterparties → daftar memori vendor terurut frekuensi",
+      },
+      {
+        layer: "HTTP",
+        file: "backend/internal/httpapi/handlers_counterparties.go",
+        symbol: "createCounterparty",
+        does: "POST /api/counterparties untuk menambah vendor/pelanggan manual",
+      },
+      {
+        layer: "HTTP",
+        file: "backend/internal/httpapi/handlers_counterparties.go",
+        symbol: "updateCounterparty",
+        does: "PATCH /api/counterparties/{id} untuk mengubah akun default, alias, PKP",
+      },
+      {
+        layer: "HTTP",
+        file: "backend/internal/httpapi/handlers_counterparties.go",
+        symbol: "deleteCounterparty",
+        does: "DELETE /api/counterparties/{id} untuk menghapus memori vendor",
+      },
+      {
+        layer: "APP",
+        file: "backend/internal/app/counterparties.go",
+        symbol: "ListCounterparties",
+        does: "baca tabel counterparties beserta nama akun terkait",
+      },
+    ],
+    endpoints: [
+      { method: "GET", path: "/api/counterparties" },
+      { method: "POST", path: "/api/counterparties" },
+      { method: "PATCH", path: "/api/counterparties/{id}" },
+      { method: "DELETE", path: "/api/counterparties/{id}" },
+    ],
+    ui: [
+      { href: "/settings", label: "Pengaturan · Vendor & Kebijakan", detail: "daftar memori vendor & kebijakan akuntansi aktif" },
     ],
   },
 ] as const;

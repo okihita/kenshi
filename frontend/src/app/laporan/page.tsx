@@ -17,6 +17,7 @@ import {
   SectionTitle,
   Segmented,
   Skeleton,
+  buttonStyles,
   cx,
 } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
@@ -162,6 +163,12 @@ export default function LaporanPage() {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/settings#kebijakan-akuntansi"
+              className={buttonStyles("secondary", "md")}
+            >
+              Kebijakan aktif
+            </Link>
             <Button variant="secondary" icon="chat" onClick={() => setAskOpen(true)}>
               Tanya laporan ini
             </Button>

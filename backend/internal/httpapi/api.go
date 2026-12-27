@@ -27,6 +27,10 @@ func New(a *app.App) http.Handler {
 	mux.HandleFunc("PATCH /api/cash-accounts/{id}", h.updateCashAccount)
 	mux.HandleFunc("GET /api/accounts", h.accounts)
 	mux.HandleFunc("POST /api/accounts", h.createAccount)
+	mux.HandleFunc("GET /api/counterparties", h.counterparties)
+	mux.HandleFunc("POST /api/counterparties", h.createCounterparty)
+	mux.HandleFunc("PATCH /api/counterparties/{id}", h.updateCounterparty)
+	mux.HandleFunc("DELETE /api/counterparties/{id}", h.deleteCounterparty)
 
 	mux.HandleFunc("POST /api/documents", h.ingest)
 	mux.HandleFunc("GET /api/documents", h.documents)
