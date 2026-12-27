@@ -1204,6 +1204,142 @@ export async function mockGet<T>(pathWithQuery: string): Promise<T> {
   if (path === "/api/reports/trial-balance") return trialBalance(s) as T;
   if (path === "/api/reports/income-statement") return { months: monthlyPL(s) } as T;
   if (path === "/api/reports/tax") return taxReport(s) as T;
+  if (path === "/api/reports/aging") {
+    const todayStr = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Jakarta",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const todayMs = new Date(`${todayStr}T00:00:00Z`).getTime();
+    const bucketFor = (days: number) =>
+      days <= 30 ? "0-30" : days <= 60 ? "31-60" : days <= 90 ? "61-90" : ">90";
+    const defs = [
+      { key: "0-30", label: "0-30 hari" },
+      { key: "31-60", label: "31-60 hari" },
+      { key: "61-90", label: "61-90 hari" },
+      { key: ">90", label: ">90 hari" },
+    ];
+    const buckets = defs.map((d) => ({
+      bucket: d.key,
+      label: d.label,
+      ar_total: 0,
+      ar_count: 0,
+      ap_total: 0,
+      ap_count: 0,
+    }));
+    const arRaw: Array<{ journal_id: string; date: string; description: string; account_code: string; side: "ar" | "ap"; amount: number; days_old: number; bucket: "0-30" | "31-60" | "61-90" | ">90" }> = [];
+    const apRaw: typeof arRaw = [];
+    let arCred = 0;
+    let apDeb = 0;
+    const sorted = [...posted(s)].sort((a, b) => a.date.localeCompare(b.date) || a.seq - b.seq);
+    for (const j of sorted) {
+      const days = Math.max(0, Math.floor((todayMs - new Date(`${j.date}T00:00:00Z`).getTime()) / 86_400_000));
+      for (const l of j.lines) {
+        if (l.account_code === "1-1200") {
+          if (l.debit > l.credit) {
+            arRaw.push({ journal_id: j.id, date: j.date, description: j.description, account_code: l.account_code, side: "ar", amount: l.debit - l.credit, days_old: days, bucket: bucketFor(days) as "0-30" });
+          } else if (l.credit > l.debit) {
+            arCred += l.credit - l.debit;
+          }
+        } else if (l.account_code === "2-1000") {
+          if (l.credit > l.debit) {
+            apRaw.push({ journal_id: j.id, date: j.date, description: j.description, account_code: l.account_code, side: "ap", amount: l.credit - l.debit, days_old: days, bucket: bucketFor(days) as "0-30" });
+          } else if (l.debit > l.credit) {
+            apDeb += l.debit - l.credit;
+          }
+        }
+      }
+    }
+    const fifo = (list: typeof arRaw, paid: number) => {
+      let rem = paid;
+      const out: typeof arRaw = [];
+      for (const it of list) {
+        let amt = it.amount;
+        if (rem > 0) {
+          if (rem >= amt) {
+            rem -= amt;
+            continue;
+          }
+          amt -= rem;
+          rem = 0;
+        }
+        if (amt > 0) out.push({ ...it, amount: amt });
+      }
+      return out;
+    };
+    const arItems = fifo(arRaw, arCred);
+    const apItems = fifo(apRaw, apDeb);
+    let arTotal = 0;
+    let apTotal = 0;
+    for (const it of arItems) {
+      arTotal += it.amount;
+      const b = buckets.find((x) => x.bucket === it.bucket);
+      if (b) {
+        b.ar_total += it.amount;
+        b.ar_count += 1;
+      }
+    }
+    for (const it of apItems) {
+      apTotal += it.amount;
+      const b = buckets.find((x) => x.bucket === it.bucket);
+      if (b) {
+        b.ap_total += it.amount;
+        b.ap_count += 1;
+      }
+    }
+    return { as_of_date: todayStr, ar_total: arTotal, ap_total: apTotal, buckets, ar_items: arItems, ap_items: apItems } as T;
+  }
+  if (path === "/api/reports/expense-breakdown") {
+    const months = monthlyPL(s);
+    if (months.length === 0) {
+      return { latest_month: "", latest_label: "", total_latest: 0, total_previous: 0, rows: [] } as T;
+    }
+    const latest = months[months.length - 1];
+    const prev = months.length > 1 ? months[months.length - 2] : null;
+    const map = new Map<string, { name: string; latest: number; previous: number }>();
+    for (const j of posted(s)) {
+      const m = j.date.slice(0, 7);
+      if (m !== latest.month && m !== prev?.month) continue;
+      for (const l of j.lines) {
+        const acc = ACCOUNTS.find((a) => a.code === l.account_code);
+        if (!acc || acc.type !== "expense") continue;
+        const cur = map.get(acc.code) ?? { name: acc.name, latest: 0, previous: 0 };
+        if (m === latest.month) cur.latest += l.debit - l.credit;
+        else cur.previous += l.debit - l.credit;
+        map.set(acc.code, cur);
+      }
+    }
+    let totalLatest = 0;
+    let totalPrevious = 0;
+    const rows = [...map.entries()]
+      .filter(([, v]) => v.latest !== 0 || v.previous !== 0)
+      .map(([code, v]) => {
+        totalLatest += v.latest;
+        totalPrevious += v.previous;
+        const delta = v.latest - v.previous;
+        return {
+          account_code: code,
+          account_name: v.name,
+          latest: v.latest,
+          previous: v.previous,
+          delta,
+          change_pct: v.previous > 0 ? round(delta / v.previous, 4) : 0,
+          share_pct: 0,
+        };
+      })
+      .sort((a, b) => b.latest - a.latest || a.account_code.localeCompare(b.account_code));
+    for (const r of rows) r.share_pct = totalLatest > 0 ? round(r.latest / totalLatest, 4) : 0;
+    return {
+      latest_month: latest.month,
+      latest_label: latest.label,
+      previous_month: prev?.month,
+      previous_label: prev?.label,
+      total_latest: totalLatest,
+      total_previous: totalPrevious,
+      rows,
+    } as T;
+  }
   if (path === "/api/compliance/overview") return buildComplianceOverview(s.compliance, complianceSnapshot(s)) as T;
   if (path === "/api/compliance/statements") return buildStatements(s.compliance, complianceSnapshot(s)) as T;
   if (path === "/api/compliance/tax") return buildTax(s.compliance, complianceSnapshot(s)) as T;

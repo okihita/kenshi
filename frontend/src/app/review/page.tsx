@@ -34,7 +34,7 @@ import ApprovalRulesForm from "@/components/ApprovalRulesForm";
 import HoldButton from "@/components/reactbits/HoldButton";
 import { JournalDrawer, JournalLines, JournalSources } from "@/components/JournalDetail";
 import { CashAmount } from "@/components/CashAmount";
-import { notifyDataChanged, useApi } from "@/lib/hooks";
+import { notifyDataChanged, useApi, useClientNow } from "@/lib/hooks";
 import { formatDate, formatDateTime, formatIDR, timeLeft } from "@/lib/format";
 import { sendJSON, uploadJournalEvidence } from "@/lib/api";
 import { reviewTabFromParam, reviewTabHref, type ReviewTab } from "@/lib/review-view";
@@ -82,6 +82,8 @@ export default function ReviewPage() {
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [batchApproving, setBatchApproving] = useState(false);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [triageFilter, setTriageFilter] = useState<"all" | "batch" | "missing_proof" | "aged">("all");
+  const clientNow = useClientNow();
 
   // Deep links: /review?tab=drafts|posted|reversed|rejected keeps the queue tab
   // across refresh/back and makes shared links land on the right table.
@@ -128,7 +130,22 @@ export default function ReviewPage() {
   const reversed = journals.filter((j) => j.status === "reversed");
   const rejected = journals.filter((j) => j.status === "rejected");
 
-  const filteredDrafts = drafts.filter(matchesFilter);
+  const filteredDrafts = drafts.filter((j) => {
+    if (!matchesFilter(j)) return false;
+    if (triageFilter === "all") return true;
+    if (triageFilter === "batch") {
+      return j.confidence >= 0.95 && !(j.entry_mode === "manual" && (j.missing_docs?.length ?? 0) > 0);
+    }
+    if (triageFilter === "missing_proof") {
+      return j.entry_mode === "manual" && (j.missing_docs?.length ?? 0) > 0;
+    }
+    if (triageFilter === "aged") {
+      if (!clientNow) return false;
+      const ageMs = clientNow.getTime() - new Date(j.created_at).getTime();
+      return !Number.isNaN(ageMs) && ageMs >= 3 * 86_400_000;
+    }
+    return true;
+  });
   const filteredPosted = posted.filter(matchesFilter);
   const filteredReversed = reversed.filter(matchesFilter);
   const filteredRejected = rejected.filter(matchesFilter);
@@ -353,6 +370,33 @@ export default function ReviewPage() {
       ) : (
         <div className="mt-5 space-y-4">
           {/* ---------------------------------------------------- Drafts */}
+          {tab === "drafts" && drafts.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: "all", label: "Semua" },
+                { id: "batch", label: "Siap massal ≥95%" },
+                { id: "missing_proof", label: "Manual tanpa bukti" },
+                { id: "aged", label: ">3 hari" },
+              ].map((chip) => {
+                const active = triageFilter === chip.id;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => setTriageFilter(chip.id as typeof triageFilter)}
+                    className={cx(
+                      "cursor-pointer rounded-md border px-2.5 py-1 text-[11.5px] font-medium transition-colors",
+                      active
+                        ? "border-forest bg-forest text-white"
+                        : "border-line bg-card text-ink-soft hover:border-forest/40 hover:text-ink",
+                    )}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
           {tab === "drafts" ? (
             filteredDrafts.length === 0 ? (
               <div data-review-empty>
@@ -835,22 +879,84 @@ function DraftCard({
                         ariaLabel={`Akun baris ${idx + 1}`}
                         className="h-8 bg-card text-[12px]"
                       />
-                      <span className="tnum text-right font-mono text-[11.5px] text-ink-soft">
-                        {line.debit > 0 ? `Dr ${formatIDR(line.debit)}` : "—"}
-                      </span>
-                      <span className="tnum text-right font-mono text-[11.5px] text-ink-soft">
-                        {line.credit > 0 ? `Cr ${formatIDR(line.credit)}` : "—"}
-                      </span>
+                      <Input
+                        type="number"
+                        min={0}
+                        step={1}
+                        aria-label={`Debit baris ${idx + 1}`}
+                        value={line.debit === 0 ? "" : line.debit}
+                        placeholder="Debit"
+                        onChange={(e) => {
+                          const parsed = Number(e.target.value);
+                          const v =
+                            Number.isFinite(parsed) && parsed > 0
+                              ? Math.min(Math.floor(parsed), Number.MAX_SAFE_INTEGER)
+                              : 0;
+                          setEditLines((cur) =>
+                            cur.map((l, i) => (i === idx ? { ...l, debit: v, credit: v > 0 ? 0 : l.credit } : l)),
+                          );
+                        }}
+                        className="tnum h-8 bg-card text-right font-mono text-[11.5px]"
+                      />
+                      <Input
+                        type="number"
+                        min={0}
+                        step={1}
+                        aria-label={`Kredit baris ${idx + 1}`}
+                        value={line.credit === 0 ? "" : line.credit}
+                        placeholder="Kredit"
+                        onChange={(e) => {
+                          const parsed = Number(e.target.value);
+                          const v =
+                            Number.isFinite(parsed) && parsed > 0
+                              ? Math.min(Math.floor(parsed), Number.MAX_SAFE_INTEGER)
+                              : 0;
+                          setEditLines((cur) =>
+                            cur.map((l, i) => (i === idx ? { ...l, credit: v, debit: v > 0 ? 0 : l.debit } : l)),
+                          );
+                        }}
+                        className="tnum h-8 bg-card text-right font-mono text-[11.5px]"
+                      />
                     </div>
                   ))}
+                  {(() => {
+                    const totD = editLines.reduce((s, l) => s + l.debit, 0);
+                    const totC = editLines.reduce((s, l) => s + l.credit, 0);
+                    const safe = Number.isSafeInteger(totD) && Number.isSafeInteger(totC);
+                    const balanced = safe && totD > 0 && totD === totC;
+                    return (
+                      <div className="flex items-center justify-between pt-1 font-mono text-[11px]">
+                        <span className={balanced ? "text-mint-ink" : "text-rust-ink"}>
+                          {balanced ? "Seimbang" : `Selisih ${formatIDR(Math.abs(totD - totC))}`}
+                        </span>
+                        <span className="tnum text-muted">
+                          Dr {formatIDR(totD)} {balanced ? "=" : "≠"} Cr {formatIDR(totC)}
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div className="flex items-center justify-end gap-2 border-t border-line pt-2.5">
                   <Button variant="secondary" size="sm" onClick={() => setEditing(false)} disabled={savingEdit}>
                     Batal
                   </Button>
-                  <Button variant="primary" size="sm" icon="check" loading={savingEdit} onClick={() => void saveEdit()}>
-                    Simpan perubahan
-                  </Button>
+                  {(() => {
+                    const totD = editLines.reduce((s, l) => s + l.debit, 0);
+                    const totC = editLines.reduce((s, l) => s + l.credit, 0);
+                    const canSave = Number.isSafeInteger(totD) && Number.isSafeInteger(totC) && totD > 0 && totD === totC;
+                    return (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        icon="check"
+                        loading={savingEdit}
+                        disabled={!canSave}
+                        onClick={() => void saveEdit()}
+                      >
+                        Simpan perubahan
+                      </Button>
+                    );
+                  })()}
                 </div>
               </div>
             ) : (

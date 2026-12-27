@@ -35,9 +35,9 @@ import {
   type LedgerSortKey,
 } from "@/lib/ledger-view";
 import { isMockData } from "@/lib/api";
-import type { LedgerRow, MonthPL, ReconciliationView, TaxReport, TrialBalance } from "@/lib/api";
+import type { AgingReport, ExpenseBreakdownReport, LedgerRow, MonthPL, ReconciliationView, TaxReport, TrialBalance } from "@/lib/api";
 
-type Tab = "pl" | "tb" | "ledger" | "tax" | "recon";
+type Tab = "pl" | "tb" | "ledger" | "tax" | "aging" | "recon";
 type ReconFilter = "all" | "unmatched" | "matched";
 
 const TYPE_ORDER = ["asset", "liability", "equity", "revenue", "expense"];
@@ -104,11 +104,15 @@ function LedgerPageInner() {
   const ledgerApi = useApi<{ lines: LedgerRow[] }>("/api/ledger?limit=600");
   const taxApi = useApi<TaxReport>("/api/reports/tax");
   const reconApi = useApi<ReconciliationView>("/api/reconciliation");
+  const agingApi = useApi<AgingReport>("/api/reports/aging");
+  const expenseApi = useApi<ExpenseBreakdownReport>("/api/reports/expense-breakdown");
   const monthFromClock = useJakartaMonth();
 
   const [tab, setTab] = useState<Tab>("pl");
   const [reconFilter, setReconFilter] = useState<ReconFilter>("all");
   const [q, setQ] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [sort, setSort] = useState<LedgerSort>(LEDGER_DEFAULT_SORT);
   const [visible, setVisible] = useState(60);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -120,7 +124,7 @@ function LedgerPageInner() {
   const urlQ = searchParams.get("q");
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      if (urlTab && ["pl", "tb", "ledger", "tax", "recon"].includes(urlTab)) {
+      if (urlTab && ["pl", "tb", "ledger", "tax", "aging", "recon"].includes(urlTab)) {
         setTab(urlTab as Tab);
       }
       if (urlQ !== null) {
@@ -163,11 +167,13 @@ function LedgerPageInner() {
 
   const filteredLines = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    if (!needle) return lines;
-    return lines.filter((l) =>
-      `${l.description} ${l.account_name} ${l.account_code} ${l.journal_id}`.toLowerCase().includes(needle),
-    );
-  }, [lines, q]);
+    return lines.filter((l) => {
+      if (dateFrom && l.date < dateFrom) return false;
+      if (dateTo && l.date > dateTo) return false;
+      if (!needle) return true;
+      return `${l.description} ${l.account_name} ${l.account_code} ${l.journal_id}`.toLowerCase().includes(needle);
+    });
+  }, [lines, q, dateFrom, dateTo]);
 
   const sortedLines = useMemo(() => sortLedgerRows(filteredLines, sort), [filteredLines, sort]);
 
@@ -264,6 +270,7 @@ function LedgerPageInner() {
             { value: "pl", label: "Laba rugi" },
             { value: "tb", label: "Neraca saldo" },
             { value: "ledger", label: "Buku besar", count: lines.length },
+            { value: "aging", label: "Piutang / Utang", count: (agingApi.data?.ar_items.length ?? 0) + (agingApi.data?.ap_items.length ?? 0) || undefined },
             { value: "tax", label: "PPN" },
             { value: "recon", label: "Rekonsiliasi", count: recon?.unmatched_count || undefined },
           ]}
@@ -445,6 +452,65 @@ function LedgerPageInner() {
                   </table>
                 </div>
               </Card>
+
+              {expenseApi.data && expenseApi.data.rows.length > 0 ? (
+                <Card className="col-span-12 overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
+                    <div>
+                      <SectionTitle>Perbandingan beban antar bulan</SectionTitle>
+                      <p className="mt-1 text-[12px] text-muted">
+                        {expenseApi.data.latest_label}
+                        {expenseApi.data.previous_label ? ` dibanding ${expenseApi.data.previous_label}` : ""}
+                      </p>
+                    </div>
+                    <Badge tone="neutral">
+                      Total {formatIDR(expenseApi.data.total_latest)}
+                    </Badge>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[680px] text-[12.5px]">
+                      <thead>
+                        <tr className="border-b border-line bg-paper/60">
+                          <th className="px-5 py-3 text-left font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted sm:px-6">Akun</th>
+                          <th className="px-3 py-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">{expenseApi.data.previous_label || "Sebelumnya"}</th>
+                          <th className="px-3 py-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">{expenseApi.data.latest_label}</th>
+                          <th className="px-3 py-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted">Selisih</th>
+                          <th className="px-5 py-3 text-right font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-muted sm:px-6">Porsi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="tnum divide-y divide-line/70">
+                        {expenseApi.data.rows.map((r) => (
+                          <tr key={r.account_code} className="transition-colors hover:bg-paper/60">
+                            <td className="px-5 py-2.5 sm:px-6">
+                              <span className="font-mono text-[11px] text-muted">{r.account_code}</span>{" "}
+                              <span className="font-medium text-ink">{r.account_name}</span>
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2.5 text-right text-muted">
+                              {r.previous ? formatIDR(r.previous) : "—"}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2.5 text-right font-medium text-ink">
+                              {formatIDR(r.latest)}
+                            </td>
+                            <td
+                              className={cx(
+                                "whitespace-nowrap px-3 py-2.5 text-right font-medium",
+                                r.delta > 0 ? "text-clay-ink" : r.delta < 0 ? "text-mint-ink" : "text-muted",
+                              )}
+                            >
+                              {r.delta > 0 ? "+" : ""}
+                              {formatIDR(r.delta)}
+                              {r.previous > 0 ? ` (${r.delta > 0 ? "+" : ""}${formatPct(r.change_pct, 0)})` : ""}
+                            </td>
+                            <td className="whitespace-nowrap px-5 py-2.5 text-right text-muted sm:px-6">
+                              {formatPct(r.share_pct, 1)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              ) : null}
             </div>
           )
         ) : null}
@@ -572,6 +638,39 @@ function LedgerPageInner() {
                       </button>
                     ) : null}
                   </div>
+                  <Input
+                    type="date"
+                    aria-label="Filter tanggal dari"
+                    value={dateFrom}
+                    onChange={(e) => {
+                      setDateFrom(e.target.value);
+                      setVisible(60);
+                    }}
+                    className="h-9 w-[142px] text-[12px]"
+                  />
+                  <Input
+                    type="date"
+                    aria-label="Filter tanggal sampai"
+                    value={dateTo}
+                    onChange={(e) => {
+                      setDateTo(e.target.value);
+                      setVisible(60);
+                    }}
+                    className="h-9 w-[142px] text-[12px]"
+                  />
+                  {dateFrom || dateTo ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setDateFrom("");
+                        setDateTo("");
+                        setVisible(60);
+                      }}
+                    >
+                      Reset tanggal
+                    </Button>
+                  ) : null}
                   <Button variant="secondary" size="md" icon="download" onClick={() => void exportCsv("ledger")} disabled={filteredLines.length === 0}>
                     Ekspor CSV
                   </Button>
@@ -899,6 +998,135 @@ function LedgerPageInner() {
                   </div>
                 )}
               </Card>
+            </div>
+          ) : null
+        ) : null}
+
+        {/* --------------------------------------------------- Piutang / Utang */}
+        {tab === "aging" ? (
+          agingApi.error && !agingApi.data ? (
+            <ErrorBox message={agingApi.error} onRetry={agingApi.reload} />
+          ) : agingApi.loading && !agingApi.data ? (
+            <div className="space-y-4">
+              <Skeleton className="h-28 rounded-2xl" />
+              <Skeleton className="h-[340px] rounded-2xl" />
+            </div>
+          ) : agingApi.data ? (
+            <div className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {agingApi.data.buckets.map((b) => (
+                  <Card key={b.bucket} className="p-4">
+                    <Kicker>{b.label}</Kicker>
+                    <p className="tnum mt-2 text-[18px] font-semibold leading-none text-mint-ink">
+                      AR {formatIDR(b.ar_total)}
+                    </p>
+                    <p className="tnum mt-1.5 text-[13px] font-medium text-clay-ink">
+                      AP {formatIDR(b.ap_total)}
+                    </p>
+                    <p className="mt-1 text-[11px] text-muted">
+                      {b.ar_count} piutang · {b.ap_count} utang
+                    </p>
+                  </Card>
+                ))}
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                <Card className="overflow-hidden">
+                  <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
+                    <div>
+                      <SectionTitle>Piutang usaha terbuka (1-1200)</SectionTitle>
+                      <p className="mt-0.5 text-[11.5px] text-muted">Total {formatIDR(agingApi.data.ar_total)}</p>
+                    </div>
+                    <Badge tone="mint">{agingApi.data.ar_items.length}</Badge>
+                  </div>
+                  {agingApi.data.ar_items.length === 0 ? (
+                    <p className="p-5 text-[12.5px] text-muted">Tidak ada piutang usaha terbuka.</p>
+                  ) : (
+                    <ul className="divide-y divide-line/70">
+                      {agingApi.data.ar_items.map((it) => {
+                        const settleQs = new URLSearchParams({
+                          mode: "manual",
+                          intent: "in",
+                          amount: String(it.amount),
+                          category: "1-1200",
+                          desc: `Pelunasan ${it.journal_id} ${it.description}`.slice(0, 140),
+                        });
+                        return (
+                          <li key={`${it.journal_id}-ar`} className="flex items-center justify-between gap-3 px-5 py-3 text-[12.5px]">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setDetailId(it.journal_id)}
+                                  className="cursor-pointer font-mono text-[11px] font-semibold text-forest hover:underline"
+                                >
+                                  {it.journal_id}
+                                </button>
+                                <Badge tone={it.days_old > 30 ? "amber" : "neutral"}>{it.days_old} hari</Badge>
+                              </div>
+                              <p className="mt-0.5 truncate text-ink-soft">{it.description}</p>
+                            </div>
+                            <div className="shrink-0 text-right">
+                              <p className="tnum font-semibold text-mint-ink">{formatIDR(it.amount)}</p>
+                              <Link href={`/box?${settleQs.toString()}`} className="text-[11px] font-medium text-forest hover:underline">
+                                Catat pelunasan
+                              </Link>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </Card>
+
+                <Card className="overflow-hidden">
+                  <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
+                    <div>
+                      <SectionTitle>Utang usaha terbuka (2-1000)</SectionTitle>
+                      <p className="mt-0.5 text-[11.5px] text-muted">Total {formatIDR(agingApi.data.ap_total)}</p>
+                    </div>
+                    <Badge tone="clay">{agingApi.data.ap_items.length}</Badge>
+                  </div>
+                  {agingApi.data.ap_items.length === 0 ? (
+                    <p className="p-5 text-[12.5px] text-muted">Tidak ada utang usaha terbuka.</p>
+                  ) : (
+                    <ul className="divide-y divide-line/70">
+                      {agingApi.data.ap_items.map((it) => {
+                        const settleQs = new URLSearchParams({
+                          mode: "manual",
+                          intent: "out",
+                          amount: String(it.amount),
+                          category: "2-1000",
+                          desc: `Pelunasan ${it.journal_id} ${it.description}`.slice(0, 140),
+                        });
+                        return (
+                          <li key={`${it.journal_id}-ap`} className="flex items-center justify-between gap-3 px-5 py-3 text-[12.5px]">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setDetailId(it.journal_id)}
+                                  className="cursor-pointer font-mono text-[11px] font-semibold text-forest hover:underline"
+                                >
+                                  {it.journal_id}
+                                </button>
+                                <Badge tone={it.days_old > 30 ? "amber" : "neutral"}>{it.days_old} hari</Badge>
+                              </div>
+                              <p className="mt-0.5 truncate text-ink-soft">{it.description}</p>
+                            </div>
+                            <div className="shrink-0 text-right">
+                              <p className="tnum font-semibold text-clay-ink">{formatIDR(it.amount)}</p>
+                              <Link href={`/box?${settleQs.toString()}`} className="text-[11px] font-medium text-forest hover:underline">
+                                Catat pelunasan
+                              </Link>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </Card>
+              </div>
             </div>
           ) : null
         ) : null}
