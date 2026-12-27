@@ -358,7 +358,7 @@ function Shell({ children }: { children: ReactNode }) {
 
           <div className="flex-1" />
 
-          {/* Utility footer: Cara kerja above Pengaturan */}
+          {/* Utility footer: Bantuan & System Design above Pengaturan */}
           <div
             className={cx(
               "mt-4 w-full",

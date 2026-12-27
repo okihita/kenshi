@@ -1,7 +1,7 @@
 import type { IconName } from "@/components/icons";
 
 /**
- * Source of truth for the "Cara kerja" system-design page. Both diagrams are
+ * Source of truth for the "System Design" page. All diagrams are
  * Mermaid flowcharts rendered left to right (LR) by `MermaidDiagram`; the copy
  * and limits stay in plain data so the page stays easy to keep honest.
  */
@@ -61,7 +61,7 @@ export const SYSTEM_ARCHITECTURE_MERMAID = `flowchart LR
 export const FOLDER_RELATIONS_MERMAID = `flowchart LR
   subgraph FE["frontend/src"]
     APP_FE["app/<br/>pages & /llm/* routes"]:::client
-    CMP["components/<br/>ui · box · review · compliance · system"]:::neutral
+    CMP["components/<br/>ui · box · ledger · review · compliance · system"]:::neutral
     LIB["lib/<br/>api.ts · hooks · format · system-diagram"]:::neutral
     MOCK_FE["lib/mock/<br/>engine · compliance · pipeline · seed"]:::mock
   end
