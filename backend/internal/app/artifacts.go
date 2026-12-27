@@ -25,10 +25,10 @@ var validDocIDRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 const MaxArtifactBytes = 5 << 20
 
 var allowedArtifactMimes = map[string]string{
-	"application/pdf":                                                       ".pdf",
-	"image/jpeg":                                                            ".jpg",
-	"image/png":                                                             ".png",
-	"image/webp":                                                            ".webp",
+	"application/pdf": ".pdf",
+	"image/jpeg":      ".jpg",
+	"image/png":       ".png",
+	"image/webp":      ".webp",
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
 	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":       ".xlsx",
 }

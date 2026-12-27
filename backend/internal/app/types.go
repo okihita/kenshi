@@ -198,21 +198,21 @@ type JournalSource struct {
 
 // Journal is a double-entry entry with its provenance and audit metadata.
 type Journal struct {
-	ID             string          `json:"id"`
-	Seq            int             `json:"seq"`
-	Date           string          `json:"date"`
-	Description    string          `json:"description"`
-	Status         string          `json:"status"` // draft | posted | rejected | reversed
-	Confidence     float64         `json:"confidence"`
-	Reasoning      string          `json:"reasoning,omitempty"`
-	AutoPosted     bool            `json:"auto_posted"`
-	SourceItemID   *int64          `json:"source_item_id,omitempty"`
-	CreatedAt      string          `json:"created_at"`
-	PostedAt       *string         `json:"posted_at,omitempty"`
-	RejectedAt     *string         `json:"rejected_at,omitempty"`
-	RejectReason   string          `json:"reject_reason,omitempty"`
-	ReverseOf      *string         `json:"reverse_of,omitempty"`
-	ReversedBy     *string         `json:"reversed_by,omitempty"`
+	ID               string              `json:"id"`
+	Seq              int                 `json:"seq"`
+	Date             string              `json:"date"`
+	Description      string              `json:"description"`
+	Status           string              `json:"status"` // draft | posted | rejected | reversed
+	Confidence       float64             `json:"confidence"`
+	Reasoning        string              `json:"reasoning,omitempty"`
+	AutoPosted       bool                `json:"auto_posted"`
+	SourceItemID     *int64              `json:"source_item_id,omitempty"`
+	CreatedAt        string              `json:"created_at"`
+	PostedAt         *string             `json:"posted_at,omitempty"`
+	RejectedAt       *string             `json:"rejected_at,omitempty"`
+	RejectReason     string              `json:"reject_reason,omitempty"`
+	ReverseOf        *string             `json:"reverse_of,omitempty"`
+	ReversedBy       *string             `json:"reversed_by,omitempty"`
 	CanReverse       bool                `json:"can_reverse"`
 	ReversibleTill   *string             `json:"reversible_until,omitempty"`
 	Amount           int64               `json:"amount"`
@@ -345,21 +345,21 @@ type Metrics struct {
 
 // Overview is the dashboard payload.
 type Overview struct {
-	Company          Company      `json:"company"`
-	Metrics          Metrics      `json:"metrics"`
+	Company          Company              `json:"company"`
+	Metrics          Metrics              `json:"metrics"`
 	Months           []MonthPL            `json:"months"`
 	DailyMonth       string               `json:"daily_month"`
 	DailyPL          []DayPL              `json:"daily_pl"`
 	CashBalances     []CashAccountBalance `json:"cash_balances"`
 	Pending          []Journal            `json:"pending"`
-	RecentAudit      []AuditEvent `json:"recent_audit"`
-	Documents        int          `json:"documents"`
-	Journals         int          `json:"journals"`
-	Posted           int          `json:"posted"`
-	Reversed         int          `json:"reversed"`
-	PendingCount     int          `json:"pending_count"`
-	UnprocessedItems int          `json:"unprocessed_items"`
-	NeedsOnboarding  bool         `json:"needs_onboarding"`
+	RecentAudit      []AuditEvent         `json:"recent_audit"`
+	Documents        int                  `json:"documents"`
+	Journals         int                  `json:"journals"`
+	Posted           int                  `json:"posted"`
+	Reversed         int                  `json:"reversed"`
+	PendingCount     int                  `json:"pending_count"`
+	UnprocessedItems int                  `json:"unprocessed_items"`
+	NeedsOnboarding  bool                 `json:"needs_onboarding"`
 }
 
 // SeedSummary describes what SeedDemo produced.
