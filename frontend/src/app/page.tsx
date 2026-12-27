@@ -359,13 +359,28 @@ export default function DashboardPage() {
           </div>
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-[11.5px]">
-            <span className="flex items-center gap-1.5 text-white/80">
-              <Icon name="trending-up" className="h-3.5 w-3.5 text-[#6fd0a8]" />
-              Laba {latestShort || "periode ini"}{" "}
-              <span className="tnum font-medium text-white">
-                {latestProfit > 0 ? `+${formatIDR(latestProfit)}` : formatIDR(latestProfit)}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-white/80">
+              <span className="flex items-center gap-1.5">
+                <Icon name="trending-up" className="h-3.5 w-3.5 text-[#6fd0a8]" />
+                Laba {latestShort || "periode ini"}{" "}
+                <span className="tnum font-medium text-white">
+                  {latestProfit > 0 ? `+${formatIDR(latestProfit)}` : formatIDR(latestProfit)}
+                </span>
               </span>
-            </span>
+              {months.length > 0 ? (() => {
+                const avgNet = Math.round(months.reduce((s, m) => s + m.net_profit, 0) / months.length);
+                const totalCash = metrics.bank_balance + metrics.cash_balance;
+                const runwayText =
+                  avgNet < 0 && totalCash > 0
+                    ? `Runway ~${Math.max(1, Math.floor(totalCash / Math.abs(avgNet)))} bln`
+                    : `Surplus rata-rata ${formatIDR(avgNet)}/bln`;
+                return (
+                  <span className="tnum font-mono text-[10.5px] text-white/55">
+                    {runwayText}
+                  </span>
+                );
+              })() : null}
+            </div>
             <Link
               href="/ledger"
               className="inline-flex items-center gap-1 text-white/60 transition-colors hover:text-white"
