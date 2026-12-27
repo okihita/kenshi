@@ -121,7 +121,7 @@ Hosted on Google Cloud + Neon + Firebase Hosting (`asia-southeast1` / `aws-ap-so
 flowchart LR
   subgraph FE["frontend/src"]
     APP_FE["app/ (pages & /llm/*)"]
-    CMP["components/ (ui, box, review, compliance, system)"]
+    CMP["components/ (ui, box, ledger, review, compliance, system)"]
     LIB["lib/ (api.ts, hooks, format, system-diagram)"]
     MOCK["lib/mock/ (engine, compliance, pipeline, seed)"]
   end
@@ -150,6 +150,7 @@ frontend/src/
   app/                     App Router screens + rate-limited /llm/{chat,ocr} server routes
   components/
     box/                   AI Box workbench & manual entry panel
+    ledger/                6 focused accounting tabs (P&L, Trial Balance, Ledger, Aging, Tax, Recon)
     review/                DraftCard & HistoryRow extracted from /review
     compliance/            Disclosure register & SAK EP UI
     system/                MermaidDiagram & filterable CodeMap
