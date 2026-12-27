@@ -486,7 +486,7 @@ export function ManualEntryPanel({ company }: { company?: Company }) {
                 <p className="text-[12.5px] font-semibold text-ink">
                   Lampirkan bukti <span className="font-normal text-muted">(opsional — bisa menyusul)</span>
                 </p>
-                <p className="text-[11px] text-muted">PDF, JPG, PNG, WebP, DOCX, atau XLSX (maks 5 MB). Tidak diproses OCR ulang.</p>
+                <p className="text-[11px] text-muted">PDF, gambar, Word, atau Excel (maks 5 MB). Tidak diproses OCR ulang.</p>
               </div>
               <input
                 ref={fileRef}
@@ -501,7 +501,7 @@ export function ManualEntryPanel({ company }: { company?: Company }) {
                     return;
                   }
                   if (!inferArtifactMime(f) || f.size === 0 || f.size > 5 * 1024 * 1024) {
-                    setFormError("File bukti harus berformat PDF, JPG, PNG, WebP, DOCX, atau XLSX (maks 5 MB).");
+                    setFormError("File bukti harus berupa PDF, gambar, Word, atau Excel (maks 5 MB).");
                     setProofFile(null);
                     return;
                   }

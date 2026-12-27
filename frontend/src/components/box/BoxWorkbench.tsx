@@ -2,12 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
-import { Button, Card, Kicker, SectionTitle, cx } from "@/components/ui";
-import CountStat from "@/components/reactbits/CountStat";
+import { Button, Badge, Card, ErrorBox, Kicker, SectionTitle, Skeleton, buttonStyles, cx } from "@/components/ui";
+import { ArtifactViewerModal } from "@/components/ArtifactViewerModal";
+import { artifactFormatLabel } from "@/lib/artifact-store";
+import { formatDate, formatIDR } from "@/lib/format";
+import { docKindTone, kindLabel } from "@/lib/labels";
+import Link from "next/link";
 import StatusMark from "@/components/reactbits/StatusMark";
 import { useToast } from "@/components/toast";
 import { notifyDataChanged } from "@/lib/hooks";
-import { formatIDR } from "@/lib/format";
 import {
   DOCUMENT_ACCEPT,
   extractDocumentFile,
@@ -16,7 +19,7 @@ import {
 import { summarizeUpload, type UploadSummary } from "@/lib/upload-summary";
 import { consumePendingDroppedFile } from "@/lib/pending-drop";
 import { sendJSON, uploadDocumentArtifact } from "@/lib/api";
-import type { IngestResult, RunResult } from "@/lib/api";
+import type { Document, IngestResult, RunResult, SourceItem } from "@/lib/api";
 
 const SAMPLE_FILES: Array<{ label: string; filename: string; path: string; type: string }> = [
   { label: "Invoice PDF", filename: "invoice-kusut.pdf", path: "/samples/invoice-kusut.pdf", type: "application/pdf" },
@@ -47,14 +50,17 @@ const AGENT_STEPS = [
   { label: "Menyusun draf jurnal", detail: "Baris debit-kredit, sumber, keyakinan" },
 ];
 
-/** Center zone: upload/success card and the deterministic agent, one primary CTA per state. */
+/** Center zone: upload dropzone (collapses when a document is active), raw extracted rows, and the draft CTA. */
 export function BoxWorkbench({
   unprocessed,
-  pending,
-  approvalLimit,
-  autoPostConfidence,
   isDemoWorkspace = false,
   runResult,
+  selectedDoc = null,
+  docItems = [],
+  itemsLoading = false,
+  itemsError = null,
+  onRetryItems,
+  onClearSelectedDoc,
   onIngested,
   onRunComplete,
   onShowResult,
@@ -66,6 +72,13 @@ export function BoxWorkbench({
   autoPostConfidence?: number;
   isDemoWorkspace?: boolean;
   runResult: RunResult | null;
+  selectedDoc?: Document | null;
+  docItems?: SourceItem[];
+  itemsLoading?: boolean;
+  itemsError?: string | null;
+  onRetryItems?: () => void;
+  onClearSelectedDoc?: () => void;
+  onOpenDocRows?: () => void;
   onIngested: (documentId: string) => void;
   onRunComplete: (result: RunResult) => void;
   onShowResult: () => void;
@@ -82,10 +95,23 @@ export function BoxWorkbench({
 
   const [running, setRunning] = useState(false);
   const [stage, setStage] = useState(0);
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const [samplesOpen, setSamplesOpen] = useState(isDemoWorkspace);
+  const [autoRead, setAutoRead] = useState(false);
+  const [stagedFile, setStagedFile] = useState<File | null>(null);
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const previewSource = selectedDoc
+    ? {
+        document_id: selectedDoc.id,
+        filename: selectedDoc.filename,
+        quote: docItems.map((i) => i.raw).join("\n\n").slice(0, 1200) || "(belum ada teks ekstraksi)",
+        artifact_url: selectedDoc.artifact_url,
+        artifact_mime: selectedDoc.artifact_mime,
+        artifact_sha256: selectedDoc.artifact_sha256,
+      }
+    : null;
 
   const ingestFile = async (file: File) => {
+    setStagedFile(null);
     setIngesting(true);
     setIngestStage("Membaca dokumen…");
     try {
@@ -152,7 +178,12 @@ export function BoxWorkbench({
       if (!response.ok) throw new Error("Contoh dokumen tidak dapat diambil.");
       const blob = await response.blob();
       const file = new File([blob], sample.filename, { type: sample.type });
-      await ingestFile(file);
+      if (autoRead) {
+        await ingestFile(file);
+      } else {
+        setStagedFile(file);
+        setIngesting(false);
+      }
     } catch (e) {
       setIngesting(false);
       toast.push({
@@ -169,11 +200,15 @@ export function BoxWorkbench({
       toast.push({
         tone: "error",
         title: "Format belum didukung",
-        description: "Gunakan PDF, gambar JPG/PNG/WebP, Word DOC/DOCX, atau Excel XLS/XLSX.",
+        description: "Gunakan PDF, gambar, Word, atau Excel.",
       });
       return;
     }
-    void ingestFile(file);
+    if (autoRead) {
+      void ingestFile(file);
+    } else {
+      setStagedFile(file);
+    }
   };
 
   // Pick up a file dragged directly onto the homepage and ingest it immediately.
@@ -256,7 +291,23 @@ export function BoxWorkbench({
     <section data-slot="box-workbench" className={cx("min-w-0", fillHeight && "h-full")}>
       <Card className={cx("p-5 sm:p-6", fillHeight && "flex h-full flex-col")}>
         <div>
-          <SectionTitle>Masukkan dokumen</SectionTitle>
+          <SectionTitle
+            aside={
+              selectedDoc && !stagedFile ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  icon="plus"
+                  onClick={() => onClearSelectedDoc?.()}
+                >
+                  Unggah baru
+                </Button>
+              ) : null
+            }
+          >
+            {selectedDoc && !stagedFile ? "Data terbaca" : "Masukkan dokumen"}
+          </SectionTitle>
           <p className="mt-1 text-[12px] text-muted">
             Unggah PDF, foto dokumen, atau file kantor. Satu dokumen bisa berisi banyak baris; baris dibaca
             sekali, lalu diproses agen.
@@ -273,7 +324,207 @@ export function BoxWorkbench({
                 e.target.value = "";
               }}
             />
-            {lastUpload ? (
+            {stagedFile ? (
+              <div
+                data-slot="staged-file-card"
+                className="relative mt-5 flex flex-col gap-3 rounded-xl border border-forest/30 bg-lime-soft/45 p-5"
+              >
+                <div className="flex items-start gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-forest/20 bg-card text-forest">
+                    <Icon name="file-text" className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13.5px] font-semibold text-ink">{stagedFile.name}</p>
+                    <p className="mt-0.5 text-[11.5px] text-muted">
+                      {(stagedFile.size / 1024).toFixed(0)} KB · Belum dibaca (OCR belum dijalankan)
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="md"
+                    disabled={ingesting}
+                    loading={ingesting}
+                    onClick={() => void ingestFile(stagedFile)}
+                  >
+                    Baca file
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    disabled={ingesting}
+                    onClick={() => inputRef.current?.click()}
+                  >
+                    Ganti file
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="md"
+                    disabled={ingesting}
+                    onClick={() => setStagedFile(null)}
+                  >
+                    Batal
+                  </Button>
+                </div>
+                {ingesting ? (
+                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-xl bg-card/95 text-[13px] font-medium text-ink">
+                    <span className="h-5 w-5 animate-spin rounded-full border-2 border-forest/25 border-t-forest" />
+                    {ingestStage}
+                  </div>
+                ) : null}
+              </div>
+            ) : selectedDoc ? (
+              <div data-slot="active-document-raw" className="mt-4 space-y-4">
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-paper/45 px-3.5 py-2.5">
+                  <p className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-ink" title={selectedDoc.filename}>
+                    {selectedDoc.filename}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge tone={docKindTone(selectedDoc.kind)}>{kindLabel(selectedDoc.kind)}</Badge>
+                    <Badge tone="neutral">{selectedDoc.item_count} baris</Badge>
+                    <Badge tone="neutral" icon="clock">
+                      {formatDate(selectedDoc.uploaded_at)}
+                    </Badge>
+                    <span className="font-mono text-[10.5px] text-muted">{selectedDoc.id}</span>
+                  </div>
+                </div>
+
+                {/* 50/50 OCR verification split: Actual Document (left) | Parsed Rows (right) */}
+                <div className="grid gap-4 lg:grid-cols-2">
+                  {/* Left: inline actual PDF / image preview */}
+                  <div className="flex min-w-0 flex-col">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <Kicker>Dokumen asli</Kicker>
+                      {selectedDoc.artifact_url ? (
+                        <button
+                          type="button"
+                          onClick={() => setViewerOpen(true)}
+                          className="cursor-pointer text-[11.5px] font-medium text-forest hover:underline"
+                        >
+                          Perbesar ({artifactFormatLabel(selectedDoc.artifact_mime, selectedDoc.filename)})
+                        </button>
+                      ) : null}
+                    </div>
+                    {selectedDoc.artifact_url &&
+                    selectedDoc.artifact_url.startsWith("indexeddb://") === false ? (
+                      selectedDoc.artifact_mime?.startsWith("image/") ? (
+                        <div className="flex h-[460px] items-center justify-center overflow-hidden rounded-lg border border-line bg-white p-2">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={selectedDoc.artifact_url}
+                            alt={selectedDoc.filename}
+                            className="h-full w-full object-contain"
+                          />
+                        </div>
+                      ) : selectedDoc.artifact_mime === "application/pdf" ||
+                        selectedDoc.filename.toLowerCase().endsWith(".pdf") ? (
+                        <iframe
+                          src={selectedDoc.artifact_url}
+                          title={selectedDoc.filename}
+                          className="h-[460px] w-full rounded-lg border border-line bg-white"
+                        />
+                      ) : (
+                        <div className="flex h-[460px] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line-strong bg-paper/40 p-6 text-center">
+                          <Icon name="file-text" className="h-6 w-6 text-muted" />
+                          <p className="text-[12.5px] font-medium text-ink-soft">
+                            Pratinjau langsung belum tersedia untuk format ini
+                          </p>
+                          <Button type="button" variant="secondary" size="sm" onClick={() => setViewerOpen(true)}>
+                            Buka / unduh ({artifactFormatLabel(selectedDoc.artifact_mime, selectedDoc.filename)})
+                          </Button>
+                        </div>
+                      )
+                    ) : (
+                      <div className="flex h-[460px] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line-strong bg-paper/40 p-6 text-center">
+                        <Icon name="file-text" className="h-6 w-6 text-muted" />
+                        <p className="text-[12.5px] font-medium text-ink-soft">
+                          File asli tidak tersimpan di sesi ini
+                        </p>
+                        {previewSource?.quote ? (
+                          <pre className="mt-2 max-h-[260px] w-full overflow-auto rounded-md border border-line bg-card p-3 text-left font-mono text-[11px] leading-relaxed text-ink-soft">
+                            {previewSource.quote}
+                          </pre>
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Right: parsed rows + raw text */}
+                  <div className="flex min-w-0 flex-col">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <Kicker>Hasil bacaan</Kicker>
+                      <span className="tnum text-[11px] text-muted">{docItems.length} baris</span>
+                    </div>
+                    <div className="h-[460px] overflow-y-auto rounded-lg border border-line bg-paper/30 p-3">
+                      {itemsError ? (
+                        <ErrorBox message={itemsError} onRetry={onRetryItems} />
+                      ) : itemsLoading && !docItems.length ? (
+                        <div className="space-y-2">
+                          {[0, 1, 2, 3].map((i) => (
+                            <Skeleton key={i} className="h-14 rounded-lg" />
+                          ))}
+                        </div>
+                      ) : docItems.length === 0 ? (
+                        <p className="px-2 py-4 text-[12.5px] text-muted">
+                          Rincian baris tidak tersedia (tampilan ini memuat 200 baris terbaru).
+                        </p>
+                      ) : (
+                        <ul aria-label="Pratinjau baris dokumen" className="space-y-2">
+                          {docItems.map((it) => (
+                            <li
+                              key={it.id}
+                              className="rounded-lg border border-line bg-card px-3 py-2.5 text-[12.5px]"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-[11px] text-muted">{formatDate(it.date)}</span>
+                                    {!it.processed ? (
+                                      <Badge tone="amber" dot>
+                                        Belum diproses
+                                      </Badge>
+                                    ) : it.journal_id ? (
+                                      <Link
+                                        href="/review"
+                                        className="font-mono text-[10.5px] font-semibold text-forest hover:underline"
+                                      >
+                                        {it.journal_id}
+                                      </Link>
+                                    ) : null}
+                                  </div>
+                                  <p className="mt-0.5 font-medium text-ink">{it.description}</p>
+                                  {it.reference ? (
+                                    <p className="font-mono text-[10.5px] text-muted">{it.reference}</p>
+                                  ) : null}
+                                </div>
+                                <span
+                                  className={cx(
+                                    "tnum shrink-0 whitespace-nowrap font-semibold",
+                                    it.direction === "in" ? "text-mint-ink" : "text-clay-ink",
+                                  )}
+                                >
+                                  {it.direction === "in" ? "+" : "−"}
+                                  {formatIDR(it.amount)}
+                                </span>
+                              </div>
+                              {it.raw ? (
+                                <pre className="mt-2 whitespace-pre-wrap break-words rounded border border-line bg-paper/50 px-2.5 py-2 font-mono text-[10.5px] leading-relaxed text-ink-soft">
+                                  {it.raw}
+                                </pre>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : lastUpload ? (
               <button
                 type="button"
                 data-slot="upload-file-card"
@@ -384,7 +635,7 @@ export function BoxWorkbench({
                   </span>
                 </p>
                 <p className="mt-1.5 text-[11.5px] text-muted">
-                  PDF · foto/scan JPG/PNG/WebP (OCR) · Word DOC/DOCX · Excel XLS/XLSX
+                  PDF, gambar, Word, atau Excel
                 </p>
                 {ingesting ? (
                   <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-xl bg-card/95 text-[13px] font-medium text-ink">
@@ -394,6 +645,15 @@ export function BoxWorkbench({
                 ) : null}
               </div>
             )}
+            <label className="mt-3 flex w-fit cursor-pointer items-center gap-2 text-[12px] text-ink-soft select-none">
+              <input
+                type="checkbox"
+                checked={autoRead}
+                onChange={(e) => setAutoRead(e.target.checked)}
+                className="h-3.5 w-3.5 cursor-pointer rounded border border-line-strong accent-forest"
+              />
+              Otomatis baca file setelah diunggah
+            </label>
             {isDemoWorkspace || samplesOpen ? (
               <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="text-[11.5px] text-muted">
@@ -426,85 +686,19 @@ export function BoxWorkbench({
               </div>
             )}
 
-            <div
-              className={cx(
-                "mt-3 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] leading-relaxed text-muted/85",
-                fillHeight && "mb-5",
-              )}
-            >
-              <span>
-                File dibaca di browser; halaman pindai/gambar dikirim ke /llm/ocr untuk OCR dan tidak disimpan. Hasil
-                ekstraksi dikirim ke API Go untuk diproses.
-              </span>
-              <span>Diproses sekali, idempoten per baris.</span>
-            </div>
-
-        <div className={cx("border-t border-line pt-5", fillHeight ? "mt-auto" : "mt-5")}>
-          <Kicker className="text-[10.5px] uppercase tracking-[0.08em]">Agen</Kicker>
-          <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
-            Empat langkah tetap. Tidak ada angka tanpa sumber; kalau ragu, keyakinan turun dan draf menunggu Anda.
-          </p>
-
-          <div className="mt-4 flex flex-wrap items-baseline gap-x-6 gap-y-1">
-            <span className="inline-flex items-baseline gap-1.5">
-              <span className="tnum text-[20px] font-semibold leading-none text-ink">
-                <CountStat key={`ready-${unprocessed}`} value={unprocessed} />
-              </span>
-              <span className="text-[11.5px] text-muted">siap diproses</span>
-            </span>
-            <span className="inline-flex items-baseline gap-1.5">
-              <span
-                className={cx(
-                  "tnum text-[20px] font-semibold leading-none",
-                  pending > 0 ? "text-amber-ink" : "text-ink-soft",
-                )}
-              >
-                <CountStat key={`pending-${pending}`} value={pending} />
-              </span>
-              <span className="text-[11.5px] text-muted">menunggu Anda</span>
-            </span>
-          </div>
-
-          {running ? (
-            <div className="mt-4">{stepsList}</div>
-          ) : (
-            <div className="mt-2">
-              <button
-                type="button"
-                onClick={() => setDetailsOpen((v) => !v)}
-                aria-expanded={detailsOpen}
-                aria-controls="agent-step-details"
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md py-1.5 text-left text-[11.5px] font-medium text-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest/35"
-              >
-                <span>{runResult ? "4 langkah selesai · detail & aturan otomatis" : "4 langkah agen & aturan otomatis"}</span>
-                <Icon
-                  name="chevron-right"
-                  className={cx("h-3 w-3 shrink-0 transition-transform", detailsOpen && "rotate-90")}
-                />
-              </button>
-              {detailsOpen ? (
-                <div id="agent-step-details" className="mt-2">
-                  {stepsList}
-                  <p className="mt-3 text-[11px] leading-relaxed text-muted">
-                    Aturan otomatis: nominal ≤ {approvalLimit !== undefined ? formatIDR(approvalLimit) : "Rp1.000.000"} dan
-                    keyakinan ≥ {autoPostConfidence !== undefined ? Math.round(autoPostConfidence * 100) : 90}%. Selain
-                    itu, draf menunggu Anda di halaman Persetujuan.
-                  </p>
-                </div>
-              ) : null}
-            </div>
-          )}
+        <div className={cx("border-t border-line pt-4", fillHeight ? "mt-auto" : "mt-4")}>
+          {running ? <div className="mb-3">{stepsList}</div> : null}
 
           {runResult ? (
             <div
               data-slot="agent-summary"
-              className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-mint-line bg-mint px-3.5 py-3 text-[12.5px] text-mint-ink"
+              className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-mint-line bg-mint px-3.5 py-2.5 text-[12.5px] text-mint-ink"
             >
               <span className="flex items-center gap-2 font-semibold">
                 <Icon name="check-circle" className="h-4 w-4 shrink-0" />
                 {runResult.drafts_created > 0
-                  ? `${runResult.drafts_created} jurnal disusun · ${runResult.auto_posted} otomatis · ${runResult.pending_approval} menunggu`
-                  : "Tidak ada baris baru untuk diproses"}
+                  ? `${runResult.drafts_created} disusun · ${runResult.auto_posted} otomatis · ${runResult.pending_approval} menunggu`
+                  : "Tidak ada baris baru"}
               </span>
               <button
                 type="button"
@@ -517,25 +711,37 @@ export function BoxWorkbench({
             </div>
           ) : null}
 
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Button
-              onClick={handleRun}
-              disabled={ingesting || unprocessed === 0 || running}
-              loading={running}
-              icon={unprocessed === 0 ? undefined : "zap"}
-              variant={unprocessed === 0 ? "ghost" : "primary"}
-              className={cx("flex-1", unprocessed === 0 && "text-muted")}
-              size="lg"
-            >
-              {running
-                ? "Agen sedang bekerja…"
-                : unprocessed === 0
-                  ? "Semua baris sudah diproses"
-                  : `Jalankan agen · ${unprocessed} baris`}
-            </Button>
+          <div className="flex flex-wrap gap-2">
+            {unprocessed === 0 && selectedDoc && docItems.some((it) => Boolean(it.journal_id)) ? (
+              <Link href="/review" className={buttonStyles("primary", "lg", "flex-1 justify-center")}>
+                Tinjau draf di Persetujuan
+                <Icon name="arrow-right" className="h-4 w-4" />
+              </Link>
+            ) : (
+              <Button
+                onClick={handleRun}
+                disabled={ingesting || unprocessed === 0 || running}
+                loading={running}
+                icon={unprocessed === 0 ? undefined : "zap"}
+                variant={unprocessed === 0 ? "ghost" : "primary"}
+                className={cx("flex-1", unprocessed === 0 && "text-muted")}
+                size="lg"
+              >
+                {running
+                  ? "Mengubah menjadi draf jurnal…"
+                  : unprocessed === 0
+                    ? "Semua transaksi sudah diproses"
+                    : `Ubah menjadi draf jurnal · ${unprocessed} transaksi`}
+              </Button>
+            )}
           </div>
         </div>
       </Card>
+      <ArtifactViewerModal
+        open={viewerOpen && previewSource !== null}
+        source={previewSource}
+        onClose={() => setViewerOpen(false)}
+      />
     </section>
   );
 }

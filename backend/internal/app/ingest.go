@@ -176,10 +176,16 @@ func shouldAutoPost(c Company, d agent.Draft) bool {
 }
 
 func parsedItem(it SourceItem) agent.ParsedItem {
-	return agent.ParsedItem{
+	p := agent.ParsedItem{
 		Kind: it.Kind, Date: it.Date, Description: it.Description, Counterparty: it.Counterparty,
 		Reference: it.Reference, Amount: it.Amount, TaxAmount: it.TaxAmount, Direction: it.Direction, Raw: it.Raw,
 	}
+	if it.Kind == agent.ItemKindDoc && it.Raw != "" {
+		if _, reparsed, err := agent.ParseDocument(it.Filename, it.Raw); err == nil && len(reparsed) == 1 && len(reparsed[0].LineItems) >= 2 {
+			p.LineItems = reparsed[0].LineItems
+		}
+	}
+	return p
 }
 
 // RunAgent is the production line's core: for every unprocessed source item it

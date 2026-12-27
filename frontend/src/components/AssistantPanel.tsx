@@ -17,12 +17,11 @@ import { JournalDrawer } from "@/components/JournalDetail";
 import { useAssistant } from "@/components/AssistantProvider";
 import { contextLabelForContext, railVisibleForPath, suggestionsForContext } from "@/lib/assistant";
 import { ASSISTANT_PANEL_MIN_WIDTH } from "@/lib/assistant-panel";
-import { Marker, MarkerContent, MarkerIcon } from "@/components/shadcn/marker";
 import { Button } from "@/components/shadcn/button";
 import { cx } from "@/components/ui";
 
 const HEADER_BUTTON =
-  "w-9 rounded-lg border-line bg-card px-0 text-ink-soft shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(13,33,55,0.06)] hover:border-forest/40 hover:bg-[#fbfcfd]";
+  "h-8 w-8 rounded-md border-0 bg-transparent px-0 text-muted shadow-none transition-colors hover:bg-paper hover:text-ink";
 
 /**
  * Left-edge resize handle for the docked panel. Kept as its own component so
@@ -227,7 +226,7 @@ export default function AssistantPanel() {
         className="fixed inset-y-0 right-0 z-30 hidden h-auto w-11 cursor-pointer flex-col items-center gap-3 rounded-none border-y-0 border-r-0 border-l border-line-strong bg-card px-0 pt-5 text-ink-soft transition-colors hover:bg-paper focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-forest/35 active:translate-y-0 md:flex"
       >
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-forest text-lime">
-          <Icon name="book" className="size-4" />
+          <Icon name="sparkles" className="size-4" />
         </span>
         <span className="shrink-0 text-[11.5px] font-medium leading-none tracking-[0.01em] [writing-mode:vertical-rl]">
           Tanya buku
@@ -279,93 +278,75 @@ export default function AssistantPanel() {
             onReset={resetPanelWidth}
           />
         ) : null}
-        <header className="flex items-center gap-2.5 border-b border-line px-4 py-3">
-          <AssistantAvatar />
+        <header className="flex items-center gap-2 border-b border-line px-3.5 py-2.5">
+          <AssistantAvatar size="sm" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13.5px] font-semibold leading-tight text-ink">Asisten buku besar</p>
-            <Marker className="mt-0.5 min-h-0 gap-1.5 text-[11.5px] text-muted">
-              <MarkerIcon className="h-3 w-3">
-                <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-mint-ink" />
-              </MarkerIcon>
-              <MarkerContent className="truncate">
-                {panelMode === "guide" ? "Panduan aktif" : "Jurnal diposting"}
-              </MarkerContent>
-            </Marker>
+            <p className="truncate text-[13.5px] font-semibold leading-tight text-ink">
+              {panelMode === "guide" ? "Panduan awal" : "Asisten buku besar"}
+            </p>
+            <p className="mt-0.5 truncate text-[11px] leading-tight text-muted">
+              {panelMode === "guide"
+                ? guide
+                  ? `${guide.completed}/${guide.total} langkah selesai`
+                  : "Langkah mulai cepat"
+                : `Konteks: ${contextLabel}`}
+            </p>
           </div>
-          <Button
-            variant="outline"
-            size="lg"
-            aria-label={panelMode === "guide" ? "Kembali ke Tanya" : "Buka Panduan awal"}
-            aria-pressed={panelMode === "guide"}
-            title={panelMode === "guide" ? "Kembali ke Tanya" : "Panduan awal"}
-            onClick={() => setPanelMode(panelMode === "guide" ? "ask" : "guide")}
-            className={cx(
-              HEADER_BUTTON,
-              panelMode === "guide" && "border-forest/45 bg-paper text-forest",
-            )}
-          >
-            <Icon name="book" className="size-4" />
-          </Button>
-          {panelMode === "ask" && hasUserMessages ? (
+          <div className="flex shrink-0 items-center gap-0.5">
             <Button
-              variant="outline"
-              size="lg"
-              aria-label="Percakapan baru"
-              title="Percakapan baru"
-              onClick={reset}
-              disabled={sending}
+              variant="ghost"
+              size="icon-sm"
+              aria-label={panelMode === "guide" ? "Kembali ke Tanya" : "Buka Panduan awal"}
+              aria-pressed={panelMode === "guide"}
+              title={panelMode === "guide" ? "Kembali ke Tanya" : "Panduan awal"}
+              onClick={() => setPanelMode(panelMode === "guide" ? "ask" : "guide")}
+              className={cx(
+                HEADER_BUTTON,
+                panelMode === "guide" && "bg-paper text-forest",
+              )}
+            >
+              <Icon name="book" className="size-4" />
+            </Button>
+            {panelMode === "ask" && hasUserMessages ? (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Percakapan baru"
+                title="Percakapan baru"
+                onClick={reset}
+                disabled={sending}
+                className={HEADER_BUTTON}
+              >
+                <Icon name="refresh" className="size-3.5" />
+              </Button>
+            ) : null}
+            {panelMode === "ask" ? (
+              <Button
+                asChild
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Buka halaman penuh"
+                title="Buka halaman penuh"
+                className={cx(HEADER_BUTTON, "hidden sm:inline-flex")}
+              >
+                <Link href="/ask" onClick={closePanel}>
+                  <Icon name="arrow-up-right" className="size-4" />
+                </Link>
+              </Button>
+            ) : null}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Tutup Tanya buku"
+              title="Ciutkan ke tab kanan (⌘J)"
+              onClick={closePanel}
               className={HEADER_BUTTON}
             >
-              <Icon name="refresh" className="size-4" />
+              <Icon name="chevron-right" className="hidden size-4 md:block" />
+              <Icon name="x" className="size-4 md:hidden" />
             </Button>
-          ) : null}
-          {panelMode === "ask" ? (
-            <Button
-              asChild
-              variant="outline"
-              size="lg"
-              aria-label="Buka halaman penuh"
-              title="Buka halaman penuh"
-              className={cx(HEADER_BUTTON, "hidden sm:inline-flex")}
-            >
-              <Link href="/ask" onClick={closePanel}>
-                <Icon name="arrow-up-right" className="size-4" />
-              </Link>
-            </Button>
-          ) : null}
-          <Button
-            variant="outline"
-            size="lg"
-            aria-label="Tutup Tanya buku"
-            title="Ciutkan ke tab kanan (⌘J)"
-            onClick={closePanel}
-            className={HEADER_BUTTON}
-          >
-            <Icon name="chevron-right" className="hidden size-4 md:block" />
-            <Icon name="x" className="size-4 md:hidden" />
-          </Button>
+          </div>
         </header>
-
-        {/* Context / guide progress strip (permanent Panduan tab removed) */}
-        <div className="flex items-center justify-between gap-2 border-b border-line bg-paper/45 px-4 py-1.5">
-          {panelMode === "ask" ? (
-            <Marker className="min-h-0 min-w-0 flex-1 gap-1.5 text-[11px] text-muted">
-              <MarkerIcon className="h-3 w-3">
-                <Icon name="lock" className="size-3 shrink-0" />
-              </MarkerIcon>
-              <MarkerContent className="truncate">
-                Konteks: <span className="font-medium text-ink-soft">{contextLabel}</span>
-              </MarkerContent>
-            </Marker>
-          ) : (
-            <>
-              <span className="text-[11px] font-medium text-ink-soft">Panduan awal</span>
-              <span className="tnum shrink-0 font-mono text-[10.5px] text-muted" data-slot="guide-progress">
-                {guide ? `${guide.completed}/${guide.total} langkah` : "Panduan"}
-              </span>
-            </>
-          )}
-        </div>
 
         {panelMode === "guide" ? (
           <GuidePanel />

@@ -53,7 +53,7 @@ export interface AssistantMessage {
 }
 
 export const ASSISTANT_GREETING =
-  "Tanya apa saja tentang pembukuan usaha Anda. Jawaban dihitung ulang dari jurnal yang sudah diposting — draf yang belum disetujui tidak ikut dihitung, dan setiap angka menyebut sumbernya.";
+  "Tanya apa saja soal **pembukuan** usaha Anda.\n\n- Dihitung ulang dari jurnal yang *sudah diposting*.\n- Draf yang belum disetujui tidak ikut dihitung.\n- Setiap angka selalu menyertakan sumber jurnalnya.";
 
 /**
  * At ≥1280px the panel is docked: it pushes the main column inward

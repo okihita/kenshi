@@ -97,6 +97,63 @@ func TestParseBankCSV(t *testing.T) {
 	}
 }
 
+func TestParseInvoiceKusutMultiLine(t *testing.T) {
+	ocrText := "UD BIJI KOPI GAYO\n" +
+		"Jl. Braga No. 12, Bandung\n" +
+		"NPWP 01.234.567.8-000\n" +
+		"rekening: 123-456-7890\n\n" +
+		"TAGIHAN VENDOR\n" +
+		"No. Invoice: INV-BBG-1205\n" +
+		"Tanggal: 05 Des 2026\n" +
+		"Jatuh tempo: 20 Des 2026\n\n" +
+		"Kepada: PT Kopi Lereng Merbabu\n" +
+		"Jl. Merbabu No. 8, Bandung\n\n" +
+		"Dari: UD Biji Kopi Gayo\n" +
+		"Bagian Penagihan\n\n" +
+		"Deskripsi: Pembelian biji kopi Arabika Gayo 50 kg\n" +
+		"Jumlah: Rp 9.900.000\n\n" +
+		"Deskripsi: Ongkos kirim\n" +
+		"Jumlah: Rp 150.000\n\n" +
+		"Total tagihan: Rp 10.050.000\n"
+
+	kind, items, err := ParseDocument("invoice-kusut.pdf", ocrText)
+	if err != nil {
+		t.Fatalf("ParseDocument error: %v", err)
+	}
+	if kind != DocKindInvoice {
+		t.Fatalf("kind = %q, want invoice", kind)
+	}
+	if len(items) != 1 {
+		t.Fatalf("len(items) = %d, want 1", len(items))
+	}
+	it := items[0]
+	if it.Amount != 10_050_000 {
+		t.Fatalf("amount = %d, want 10050000", it.Amount)
+	}
+	if it.Date != "2026-12-05" || it.Reference != "INV-BBG-1205" || it.Counterparty != "UD Biji Kopi Gayo" {
+		t.Fatalf("unexpected header fields: %+v", it)
+	}
+	if len(it.LineItems) != 2 {
+		t.Fatalf("len(line_items) = %d, want 2: %+v", len(it.LineItems), it.LineItems)
+	}
+	if it.LineItems[0].Amount != 9_900_000 || it.LineItems[1].Amount != 150_000 {
+		t.Fatalf("unexpected line items: %+v", it.LineItems)
+	}
+	draft, err := BuildStandaloneDraft(DocDraftInput{
+		Item:       it,
+		Suggestion: Classify(it.Description, it.Direction),
+	})
+	if err != nil {
+		t.Fatalf("BuildStandaloneDraft error: %v", err)
+	}
+	if len(draft.Lines) != 3 {
+		t.Fatalf("len(draft.Lines) = %d, want 3: %+v", len(draft.Lines), draft.Lines)
+	}
+	if draft.Lines[0].Debit != 9_900_000 || draft.Lines[1].Debit != 150_000 || draft.Lines[2].Credit != 10_050_000 {
+		t.Fatalf("unexpected draft lines: %+v", draft.Lines)
+	}
+}
+
 func TestParseBankCSVWithDebitCreditColumns(t *testing.T) {
 	csv := "Transaction Date,Description,Debit,Credit,Type\n" +
 		"12/10/2026,TRANSFER KE UD BIJI KOPI GAYO,9360000,0,DB\n" +
