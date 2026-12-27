@@ -126,32 +126,89 @@ func BuildStandaloneDraft(in DocDraftInput) (Draft, error) {
 	}
 	reasoning := strings.TrimSpace(in.Suggestion.Reasoning + " Dokumen belum cocok dengan mutasi bank; dibuat draf akrual.")
 	var lines []ledger.Line
-	switch {
-	case in.Item.TaxAmount > 0 && in.Item.Direction == "in":
+	// When structured line items sum cleanly to base amount (total - tax),
+	// classify each item independently into one balanced multi-line journal.
+	if len(in.Item.LineItems) >= 2 {
+		var sumItems int64
+		for _, li := range in.Item.LineItems {
+			sumItems += li.Amount
+		}
 		base := in.Item.Amount - in.Item.TaxAmount
-		lines = []ledger.Line{
-			{AccountCode: ledger.AccountReceivable, Debit: in.Item.Amount, Memo: desc},
-			{AccountCode: in.Suggestion.AccountCode, Credit: base, Memo: desc},
-			{AccountCode: ledger.AccountVATOut, Credit: in.Item.TaxAmount, Memo: "PPN Keluaran · " + desc},
+		if sumItems == base {
+			if in.Item.Direction == "out" {
+				for _, li := range in.Item.LineItems {
+					sug := Classify(li.Description, "out")
+					lines = append(lines, ledger.Line{
+						AccountCode: sug.AccountCode,
+						Debit:       li.Amount,
+						Memo:        li.Description,
+					})
+				}
+				if in.Item.TaxAmount > 0 {
+					lines = append(lines, ledger.Line{
+						AccountCode: ledger.AccountVATIn,
+						Debit:       in.Item.TaxAmount,
+						Memo:        "PPN Masukan · " + desc,
+					})
+				}
+				lines = append(lines, ledger.Line{
+					AccountCode: ledger.AccountPayable,
+					Credit:      in.Item.Amount,
+					Memo:        desc,
+				})
+			} else {
+				lines = append(lines, ledger.Line{
+					AccountCode: ledger.AccountReceivable,
+					Debit:       in.Item.Amount,
+					Memo:        desc,
+				})
+				for _, li := range in.Item.LineItems {
+					sug := Classify(li.Description, "in")
+					lines = append(lines, ledger.Line{
+						AccountCode: sug.AccountCode,
+						Credit:      li.Amount,
+						Memo:        li.Description,
+					})
+				}
+				if in.Item.TaxAmount > 0 {
+					lines = append(lines, ledger.Line{
+						AccountCode: ledger.AccountVATOut,
+						Credit:      in.Item.TaxAmount,
+						Memo:        "PPN Keluaran · " + desc,
+					})
+				}
+			}
+			reasoning = strings.TrimSpace(fmt.Sprintf("%s Dipecah menjadi %d pos item sesuai faktur.", reasoning, len(in.Item.LineItems)))
 		}
-		reasoning = strings.TrimSpace(fmt.Sprintf("%s PPN %s dipisahkan sebagai PPN Keluaran (2-2000).", reasoning, rupiah(in.Item.TaxAmount)))
-	case in.Item.TaxAmount > 0 && in.Item.Direction == "out":
-		base := in.Item.Amount - in.Item.TaxAmount
-		lines = []ledger.Line{
-			{AccountCode: in.Suggestion.AccountCode, Debit: base, Memo: desc},
-			{AccountCode: ledger.AccountVATIn, Debit: in.Item.TaxAmount, Memo: "PPN Masukan · " + desc},
-			{AccountCode: ledger.AccountPayable, Credit: in.Item.Amount, Memo: desc},
-		}
-		reasoning = strings.TrimSpace(fmt.Sprintf("%s PPN %s dipisahkan sebagai PPN Masukan (1-1400).", reasoning, rupiah(in.Item.TaxAmount)))
-	case in.Item.Direction == "in":
-		lines = []ledger.Line{
-			{AccountCode: ledger.AccountReceivable, Debit: in.Item.Amount, Memo: desc},
-			{AccountCode: in.Suggestion.AccountCode, Credit: in.Item.Amount, Memo: desc},
-		}
-	default:
-		lines = []ledger.Line{
-			{AccountCode: in.Suggestion.AccountCode, Debit: in.Item.Amount, Memo: desc},
-			{AccountCode: ledger.AccountPayable, Credit: in.Item.Amount, Memo: desc},
+	}
+	if len(lines) == 0 {
+		switch {
+		case in.Item.TaxAmount > 0 && in.Item.Direction == "in":
+			base := in.Item.Amount - in.Item.TaxAmount
+			lines = []ledger.Line{
+				{AccountCode: ledger.AccountReceivable, Debit: in.Item.Amount, Memo: desc},
+				{AccountCode: in.Suggestion.AccountCode, Credit: base, Memo: desc},
+				{AccountCode: ledger.AccountVATOut, Credit: in.Item.TaxAmount, Memo: "PPN Keluaran · " + desc},
+			}
+			reasoning = strings.TrimSpace(fmt.Sprintf("%s PPN %s dipisahkan sebagai PPN Keluaran (2-2000).", reasoning, rupiah(in.Item.TaxAmount)))
+		case in.Item.TaxAmount > 0 && in.Item.Direction == "out":
+			base := in.Item.Amount - in.Item.TaxAmount
+			lines = []ledger.Line{
+				{AccountCode: in.Suggestion.AccountCode, Debit: base, Memo: desc},
+				{AccountCode: ledger.AccountVATIn, Debit: in.Item.TaxAmount, Memo: "PPN Masukan · " + desc},
+				{AccountCode: ledger.AccountPayable, Credit: in.Item.Amount, Memo: desc},
+			}
+			reasoning = strings.TrimSpace(fmt.Sprintf("%s PPN %s dipisahkan sebagai PPN Masukan (1-1400).", reasoning, rupiah(in.Item.TaxAmount)))
+		case in.Item.Direction == "in":
+			lines = []ledger.Line{
+				{AccountCode: ledger.AccountReceivable, Debit: in.Item.Amount, Memo: desc},
+				{AccountCode: in.Suggestion.AccountCode, Credit: in.Item.Amount, Memo: desc},
+			}
+		default:
+			lines = []ledger.Line{
+				{AccountCode: in.Suggestion.AccountCode, Debit: in.Item.Amount, Memo: desc},
+				{AccountCode: ledger.AccountPayable, Credit: in.Item.Amount, Memo: desc},
+			}
 		}
 	}
 	if err := ledger.ValidateLines(lines); err != nil {

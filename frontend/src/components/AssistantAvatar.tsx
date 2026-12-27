@@ -26,7 +26,7 @@ export default function AssistantAvatar({
         className,
       )}
     >
-      <Icon name={error ? "alert" : "book"} className={size === "sm" ? "size-3.5" : "size-4"} />
+      <Icon name={error ? "alert" : "sparkles"} className={size === "sm" ? "size-3.5" : "size-4"} />
     </MessageAvatar>
   );
 }

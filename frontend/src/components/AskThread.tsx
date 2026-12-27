@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { Icon } from "@/components/icons";
-import { Badge, Kicker, cx } from "@/components/ui";
+import { Badge, Kicker } from "@/components/ui";
 import AssistantAvatar from "@/components/AssistantAvatar";
 import { Attachment, AttachmentContent, AttachmentTitle, AttachmentTrigger } from "@/components/shadcn/attachment";
-import { Bubble, BubbleContent, BubbleGroup } from "@/components/shadcn/bubble";
+import { Bubble, BubbleContent } from "@/components/shadcn/bubble";
 import { Button } from "@/components/shadcn/button";
 import {
   InputGroup,
@@ -92,33 +92,20 @@ export default function AskThread({
                         <MessageHeader className="gap-2 px-0 text-[12px] font-normal">
                           <span className="font-semibold text-ink">Asisten</span>
                           {m.intent ? <Badge tone="sky">{intentLabel(m.intent)}</Badge> : null}
-                          {m.provider === "commandcode" ? (
-                            <span title={m.model ? `Dijawab dengan Command Code · ${m.model}` : "Dijawab dengan Command Code"}>
-                              <Badge tone="violet">Command Code</Badge>
-                            </span>
-                          ) : null}
                         </MessageHeader>
 
-                        <Bubble variant={m.error ? "destructive" : "outline"}>
-                          <BubbleContent
-                            className={cx(
-                              "rounded-lg rounded-tl-sm px-3.5 py-3 text-[13px] leading-relaxed sm:text-[13.5px]",
-                              m.error ? "border-rust-line" : "border-line text-ink",
-                            )}
-                          >
-                            <p className="whitespace-pre-line">
-                              <StreamText text={m.text} animate={Boolean(m.animate)} />
-                            </p>
-                          </BubbleContent>
-                        </Bubble>
+                        {m.error ? (
+                          <div className="rounded-lg border border-rust-line bg-rust-soft px-3.5 py-2.5 text-[13px] leading-relaxed text-rust-ink">
+                            <FormattedText text={m.text} />
+                          </div>
+                        ) : (
+                          <div className="space-y-2 text-[13px] leading-[1.6] text-ink sm:text-[13.5px]">
+                            <FormattedText text={m.text} />
+                          </div>
+                        )}
 
                         {!m.error && m.scopeLabel ? (
-                          <Marker className="min-h-0 gap-1.5 text-[10.5px] leading-snug text-muted">
-                            <MarkerIcon className="h-3 w-3">
-                              <Icon name="lock" className="size-3 shrink-0" />
-                            </MarkerIcon>
-                            <MarkerContent>{m.scopeLabel}</MarkerContent>
-                          </Marker>
+                          <p className="text-[10.5px] leading-snug text-muted">{m.scopeLabel}</p>
                         ) : null}
 
                         {m.sources && m.sources.length > 0 ? (
@@ -187,21 +174,24 @@ export default function AskThread({
 
               {!sending && !hasUserMessages && suggestions.length > 0 ? (
                 <MessageScrollerItem>
-                  <BubbleGroup className="flex-row flex-wrap items-start gap-2">
-                    {suggestions.slice(0, 4).map((q) => (
-                      <Bubble key={q} variant="outline" align="start">
-                        <BubbleContent
-                          asChild
-                          className="cursor-pointer rounded-lg px-3 py-2 text-[12px] text-ink-soft transition-colors active:translate-y-px"
+                  <div className="space-y-1.5 pt-1">
+                    <p className="px-0.5 text-[10.5px] font-medium uppercase tracking-[0.06em] text-muted">
+                      Contoh pertanyaan
+                    </p>
+                    <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-paper/45">
+                      {suggestions.slice(0, 4).map((q) => (
+                        <button
+                          key={q}
+                          type="button"
+                          onClick={() => onAsk(q)}
+                          className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-left text-[12.5px] text-ink-soft transition-colors hover:bg-card hover:text-ink"
                         >
-                          <button type="button" onClick={() => onAsk(q)}>
-                            {q}
-                            <Icon name="arrow-up-right" className="ml-1.5 inline size-3.5 align-[-2px] text-muted" />
-                          </button>
-                        </BubbleContent>
-                      </Bubble>
-                    ))}
-                  </BubbleGroup>
+                          <span className="min-w-0 truncate">{q}</span>
+                          <Icon name="arrow-up-right" className="size-3.5 shrink-0 text-muted/70" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </MessageScrollerItem>
               ) : null}
             </MessageScrollerContent>
@@ -214,7 +204,7 @@ export default function AskThread({
       </MessageScrollerProvider>
 
       {/* Composer */}
-      <div className="border-t border-line bg-paper/45 px-3 py-3 sm:px-4">
+      <div className="border-t border-line bg-card px-3.5 py-3">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -222,7 +212,7 @@ export default function AskThread({
           }}
           className="w-full"
         >
-          <InputGroup className="h-auto items-end rounded-xl border-line-strong bg-card shadow-[inset_0_1px_2px_rgba(13,33,55,0.05)] has-[[data-slot=input-group-control]:focus-visible]:border-forest/50 has-[[data-slot=input-group-control]:focus-visible]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:ring-forest/15">
+          <InputGroup className="h-auto items-end rounded-xl border border-line-strong bg-paper/45 shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-forest/55 has-[[data-slot=input-group-control]:focus-visible]:bg-card has-[[data-slot=input-group-control]:focus-visible]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:ring-forest/15">
             <InputGroupTextarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -234,9 +224,9 @@ export default function AskThread({
               }}
               rows={1}
               autoFocus={compact}
-              placeholder="Tanya apa saja tentang angka bisnis Anda…"
+              placeholder="Tanya angka bisnis Anda…"
               aria-label="Tulis pertanyaan"
-              className="max-h-32 min-h-[44px] flex-1 resize-none text-[13.5px]"
+              className="max-h-32 min-h-[42px] flex-1 resize-none text-[13px]"
             />
             <InputGroupAddon align="inline-end" className="mr-0 self-end p-1">
               <InputGroupButton
@@ -246,10 +236,10 @@ export default function AskThread({
                 disabled={!input.trim() || sending}
                 aria-label="Kirim pertanyaan"
                 title="Kirim"
-                className="size-9 rounded-lg border border-forest-deep/70 bg-forest p-0 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_1px_1.5px_rgba(8,28,47,0.35)] hover:bg-[#173a5a] active:shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)] [&_svg]:size-4"
+                className="size-8 rounded-lg border-0 bg-forest p-0 text-white shadow-none transition-colors hover:bg-[#173a5a] disabled:opacity-40 [&_svg]:size-4"
               >
                 {sending ? (
-                  <Spinner aria-hidden="true" className="size-4 text-white" />
+                  <Spinner aria-hidden="true" className="size-3.5 text-white" />
                 ) : (
                   <ArrowUpIcon />
                 )}
@@ -257,9 +247,8 @@ export default function AskThread({
             </InputGroupAddon>
           </InputGroup>
         </form>
-        <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-[10.5px] text-muted">
-          <Icon name="lock" className="size-3" />
-          Enter untuk kirim · Shift+Enter baris baru · Jawaban hanya dari jurnal posted
+        <p className="mt-1.5 text-center text-[10.5px] text-muted">
+          Enter kirim · Shift+Enter baris baru
         </p>
       </div>
     </div>
@@ -267,27 +256,115 @@ export default function AskThread({
 }
 
 /**
- * Reveals an answer progressively like a streaming response. Uses pure CSS
- * word-by-word animation (no timers): readers/tests see the complete text
- * immediately, and reduced-motion users get the whole answer at once.
+ * Safe, zero-dependency markdown renderer for assistant messages.
+ * Supports paragraphs, unordered/ordered lists, **bold**, *italic*, and `code`.
+ * Normalizes any stray em/en dashes to clean punctuation.
  */
-function StreamText({ text, animate }: { text: string; animate: boolean }) {
-  if (!animate) return <>{text}</>;
-  const parts = text.split(/(\s+)/);
-  const words = parts.filter((p) => p.trim() !== "").length || 1;
-  const total = Math.min(1700, Math.max(420, words * 26));
-  let wordIndex = 0;
+function FormattedText({ text }: { text: string }) {
+  const clean = text.replace(/\s*[—–]\s*/g, ", ");
+  const rawLines = clean.split("\n");
+  const blocks: Array<{ kind: "p" | "ul" | "ol"; items: string[] }> = [];
+
+  for (const rawLine of rawLines) {
+    const line = rawLine.trim();
+    if (!line) {
+      if (blocks.length > 0 && blocks[blocks.length - 1].kind !== "p") {
+        // break list
+      }
+      blocks.push({ kind: "p", items: [] });
+      continue;
+    }
+    const ulMatch = line.match(/^(?:[-*•])\s+(.*)$/);
+    if (ulMatch) {
+      const last = blocks[blocks.length - 1];
+      if (last && last.kind === "ul") last.items.push(ulMatch[1]);
+      else blocks.push({ kind: "ul", items: [ulMatch[1]] });
+      continue;
+    }
+    const olMatch = line.match(/^\d+\.\s+(.*)$/);
+    if (olMatch) {
+      const last = blocks[blocks.length - 1];
+      if (last && last.kind === "ol") last.items.push(olMatch[1]);
+      else blocks.push({ kind: "ol", items: [olMatch[1]] });
+      continue;
+    }
+    const last = blocks[blocks.length - 1];
+    if (last && last.kind === "p" && last.items.length > 0) {
+      last.items.push(line);
+    } else if (last && last.kind === "p" && last.items.length === 0) {
+      last.items.push(line);
+    } else {
+      blocks.push({ kind: "p", items: [line] });
+    }
+  }
+
+  const nonEmpty = blocks.filter((b) => b.items.length > 0);
+  if (nonEmpty.length === 0) return null;
+
   return (
     <>
-      {parts.map((part, i) => {
-        if (part.trim() === "") return <span key={i}>{part}</span>;
-        const delay = Math.round((wordIndex++ / words) * total);
+      {nonEmpty.map((block, bi) => {
+        if (block.kind === "ul") {
+          return (
+            <ul key={bi} className="list-disc space-y-1 pl-4 marker:text-muted">
+              {block.items.map((item, ii) => (
+                <li key={ii}>{renderInline(item)}</li>
+              ))}
+            </ul>
+          );
+        }
+        if (block.kind === "ol") {
+          return (
+            <ol key={bi} className="list-decimal space-y-1 pl-4 marker:text-muted">
+              {block.items.map((item, ii) => (
+                <li key={ii}>{renderInline(item)}</li>
+              ))}
+            </ol>
+          );
+        }
         return (
-          <span key={i} className="animate-word-in" style={{ animationDelay: `${delay}ms` }}>
-            {part}
-          </span>
+          <p key={bi}>
+            {block.items.map((line, li) => (
+              <span key={li}>
+                {li > 0 ? <br /> : null}
+                {renderInline(line)}
+              </span>
+            ))}
+          </p>
         );
       })}
     </>
   );
+}
+
+function renderInline(text: string): ReactNode[] {
+  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`\n]+`)/g);
+  return tokens.map((tok, i) => {
+    if (!tok) return null;
+    if (tok.startsWith("**") && tok.endsWith("**") && tok.length > 4) {
+      return (
+        <strong key={i} className="font-semibold text-ink">
+          {tok.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (tok.startsWith("*") && tok.endsWith("*") && tok.length > 2) {
+      return (
+        <em key={i} className="italic">
+          {tok.slice(1, -1)}
+        </em>
+      );
+    }
+    if (tok.startsWith("`") && tok.endsWith("`") && tok.length > 2) {
+      return (
+        <code
+          key={i}
+          className="rounded border border-line bg-paper px-1 py-px font-mono text-[11.5px] text-ink-soft"
+        >
+          {tok.slice(1, -1)}
+        </code>
+      );
+    }
+    return <span key={i}>{tok}</span>;
+  });
 }

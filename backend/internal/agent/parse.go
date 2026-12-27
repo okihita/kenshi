@@ -35,17 +35,24 @@ const (
 	DocKindReceipt       = "receipt"
 )
 
+// LineItem is one itemized line on an invoice/receipt (e.g. coffee purchase + shipping).
+type LineItem struct {
+	Description string `json:"description"`
+	Amount      int64  `json:"amount"`
+}
+
 // ParsedItem is one normalised transaction or supporting document row.
 type ParsedItem struct {
-	Kind         string `json:"kind"` // bank | doc
-	Date         string `json:"date"` // YYYY-MM-DD
-	Description  string `json:"description"`
-	Counterparty string `json:"counterparty,omitempty"`
-	Reference    string `json:"reference,omitempty"`
-	Amount       int64  `json:"amount"`               // always positive rupiah (incl. PPN when stated)
-	TaxAmount    int64  `json:"tax_amount,omitempty"` // PPN stated on the document (0 = none)
-	Direction    string `json:"direction"`            // in | out
-	Raw          string `json:"raw"`
+	Kind         string     `json:"kind"` // bank | doc
+	Date         string     `json:"date"` // YYYY-MM-DD
+	Description  string     `json:"description"`
+	Counterparty string     `json:"counterparty,omitempty"`
+	Reference    string     `json:"reference,omitempty"`
+	Amount       int64      `json:"amount"`               // always positive rupiah (incl. PPN when stated)
+	TaxAmount    int64      `json:"tax_amount,omitempty"` // PPN stated on the document (0 = none)
+	Direction    string     `json:"direction"`            // in | out
+	LineItems    []LineItem `json:"line_items,omitempty"`
+	Raw          string     `json:"raw"`
 }
 
 // ParseDocument sniffs the format and returns the document kind plus parsed items.
@@ -423,6 +430,24 @@ func abs64(v int64) int64 {
 
 func parseKeyValueDocument(filename, content string) (string, []ParsedItem, error) {
 	fields := map[string]string{}
+	var lineItems []LineItem
+	pendingDesc := ""
+
+	isDescKey := func(k string) bool {
+		switch k {
+		case "description", "deskripsi", "keterangan", "uraian", "rincian", "item", "produk":
+			return true
+		}
+		return false
+	}
+	isLineAmtKey := func(k string) bool {
+		switch k {
+		case "jumlah", "nominal", "harga", "subtotal", "amount", "nilai":
+			return true
+		}
+		return false
+	}
+
 	for _, line := range strings.Split(content, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "//") {
@@ -434,8 +459,27 @@ func parseKeyValueDocument(filename, content string) (string, []ParsedItem, erro
 		}
 		key := normHeader(line[:i])
 		val := strings.TrimSpace(line[i+1:])
-		if key != "" && val != "" {
+		if key == "" || val == "" {
+			continue
+		}
+		// Keep the first occurrence of header fields so trailing address/dept
+		// lines (e.g. a second "Dari: Bagian Penagihan") do not overwrite them.
+		if _, exists := fields[key]; !exists {
 			fields[key] = val
+		}
+		// Collect ordered (Deskripsi, Jumlah) pairs into structured LineItems.
+		if isDescKey(key) {
+			pendingDesc = val
+			continue
+		}
+		if isLineAmtKey(key) && pendingDesc != "" {
+			if v, err := ParseAmount(val); err == nil && abs64(v) > 0 {
+				lineItems = append(lineItems, LineItem{
+					Description: pendingDesc,
+					Amount:      abs64(v),
+				})
+				pendingDesc = ""
+			}
 		}
 	}
 	if len(fields) == 0 {
@@ -451,7 +495,8 @@ func parseKeyValueDocument(filename, content string) (string, []ParsedItem, erro
 	}
 
 	dateRaw := get("tanggal", "tgl", "date", "invoicedate", "tanggalinvoice", "transactiondate", "tanggaltransaksi")
-	totalRaw := get("total", "amount", "jumlah", "nominal", "harga", "nilai", "totaltagihan", "totalharga")
+	// Grand-total keys MUST take precedence over generic line-level keys like "jumlah".
+	totalRaw := get("totaltagihan", "grandtotal", "totalharga", "totalbayar", "total", "amount", "jumlah", "nominal", "harga", "nilai")
 	if totalRaw == "" {
 		return "", nil, fmt.Errorf("%w: dokumen tidak memiliki nominal (total/amount)", ErrUnreadableDocument)
 	}
@@ -472,7 +517,10 @@ func parseKeyValueDocument(filename, content string) (string, []ParsedItem, erro
 	customer := get("customer", "pelanggan", "pembeli", "kepada", "buyer", "client", "namapelanggan")
 	vendor := get("vendor", "merchant", "supplier", "penjual", "toko", "namavendor", "namasupplier", "dari")
 	description := get("description", "deskripsi", "keterangan", "memo", "uraian", "rincian", "item", "produk")
-	reference := get("invoice", "invoiceno", "invoicenumber", "nofaktur", "nomorinvoice", "nomorinvoice", "ref", "referensi", "noreferensi")
+	if len(lineItems) >= 2 {
+		description = fmt.Sprintf("%s (+%d item)", lineItems[0].Description, len(lineItems)-1)
+	}
+	reference := get("invoice", "invoiceno", "invoicenumber", "nofaktur", "nomorinvoice", "noinvoice", "ref", "referensi", "noreferensi")
 
 	counterparty := vendor
 	docKind := docKindFromText(get("type", "tipe", "jenis", "doctype", "jenisdokumen"), filename)
@@ -517,6 +565,7 @@ func parseKeyValueDocument(filename, content string) (string, []ParsedItem, erro
 		Amount:       amount,
 		TaxAmount:    tax,
 		Direction:    direction,
+		LineItems:    lineItems,
 		Raw:          raw,
 	}
 	return docKind, []ParsedItem{item}, nil

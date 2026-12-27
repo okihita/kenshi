@@ -20,7 +20,7 @@ test("system-design diagrams are horizontal left-to-right Mermaid flowcharts", (
   assert.match(SYSTEM_ARCHITECTURE_MERMAID, /Mock browser/);
   assert.match(SYSTEM_ARCHITECTURE_MERMAID, /Go API \+ PostgreSQL/);
   assert.match(SYSTEM_ARCHITECTURE_MERMAID, /\/llm\/chat/);
-  assert.match(SYSTEM_ARCHITECTURE_MERMAID, /Command Code/);
+  assert.match(SYSTEM_ARCHITECTURE_MERMAID, /Penyedia LLM/);
 });
 
 test("system-design limits stay honest about LLM, RAG and Go parity", () => {

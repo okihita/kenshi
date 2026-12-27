@@ -54,17 +54,6 @@ export default function BantuanPage() {
       <PageHeader
         title="Bantuan"
         description="Panduan praktis memakai Kenshi untuk pencatatan harian, persetujuan draf, dan tutup periode."
-        actions={
-          <>
-            <Link href="/box?mode=manual" className={buttonStyles("secondary", "md")}>
-              Catat manual
-            </Link>
-            <Link href="/box" className={buttonStyles("primary", "md")}>
-              <Icon name="plus" className="h-4 w-4" />
-              Masukkan dokumen
-            </Link>
-          </>
-        }
       />
 
       <div className="space-y-5">

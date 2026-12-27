@@ -323,7 +323,7 @@ export default function SettingsPage() {
               <p>
                 Tanpa kunci LLM di server, tidak ada data yang dikirim keluar; jika{" "}
                 <span className="font-mono text-[10.5px] text-ink-soft">KENSHI_LLM_API_KEY</span> dikonfigurasi,
-                pertanyaan chat dan ringkasan buku besar dikirim ke penyedia AI (Command Code) untuk dirumuskan ulang —
+                pertanyaan chat dan ringkasan buku besar dikirim ke penyedia AI eksternal untuk dirumuskan ulang,
                 semua angka tetap dihitung deterministik oleh mesin.
               </p>
             </div>
