@@ -598,7 +598,7 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
       },
       {
         layer: "APP",
-        file: "backend/internal/app/compliance_mutate.go",
+        file: "backend/internal/app/compliance_queries.go",
         symbol: "ComplianceOverview",
         does: "baca state + snapshot, kembalikan buildOverview",
       },
@@ -660,7 +660,7 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
       },
       {
         layer: "APP",
-        file: "backend/internal/app/compliance_mutate.go",
+        file: "backend/internal/app/compliance_queries.go",
         symbol: "ComplianceStatements",
         does: "baca state + snapshot; status draft/final mengikuti periode",
       },
@@ -708,7 +708,7 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
       },
       {
         layer: "APP",
-        file: "backend/internal/app/compliance_mutate.go",
+        file: "backend/internal/app/compliance_queries.go",
         symbol: "ComplianceTax",
         does: "pilih regime dari kebijakan tax_regime",
       },
@@ -762,19 +762,19 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
       },
       {
         layer: "APP",
-        file: "backend/internal/app/compliance_mutate.go",
+        file: "backend/internal/app/compliance_disclosures.go",
         symbol: "DraftDisclosure",
         does: "buat draf deterministik + ai_meta, status ai_draft",
       },
       {
         layer: "APP",
-        file: "backend/internal/app/compliance_mutate.go",
+        file: "backend/internal/app/compliance_disclosures.go",
         symbol: "ConfirmDisclosure",
         does: "validasi ≥ 20 karakter, catat origin ai/human/ledger",
       },
       {
         layer: "APP",
-        file: "backend/internal/app/compliance_mutate.go",
+        file: "backend/internal/app/compliance_disclosures.go",
         symbol: "MarkDisclosureNotApplicable",
         does: "wajib alasan ≥ 5 karakter + audit",
       },
@@ -809,7 +809,7 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
       },
       {
         layer: "APP",
-        file: "backend/internal/app/compliance_mutate.go",
+        file: "backend/internal/app/compliance_queries.go",
         symbol: "CompliancePolicies",
         does: "filter kebijakan yang berlaku untuk kerangka aktif",
       },
@@ -842,7 +842,7 @@ export const CODE_MAP_ENTRIES: readonly CodeMapEntry[] = [
       },
       {
         layer: "APP",
-        file: "backend/internal/app/compliance_mutate.go",
+        file: "backend/internal/app/compliance_queries.go",
         symbol: "ComplianceMapping",
         does: "baca akun dari basis data",
       },
