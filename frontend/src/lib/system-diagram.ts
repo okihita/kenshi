@@ -38,7 +38,7 @@ export const SYSTEM_ARCHITECTURE_MERMAID = `flowchart LR
   UI["UI Browser<br/>Next 16 · React 19 · shadcn"]:::client
   AD["Adaptor API<br/>lib/api.ts + hooks"]:::neutral
   MOCK["Mock browser<br/>localStorage · IndexedDB"]:::mock
-  GO["Go API + PostgreSQL<br/>57 rute · Cloud Run"]:::go
+  GO["Go API + PostgreSQL<br/>61 rute · Cloud Run"]:::go
   GCS["Artifact Store<br/>GCS / local disk"]:::external
   LLM["Route /llm/chat · /llm/ocr<br/>server-only · frasa & OCR"]:::llm
   CC["Penyedia LLM<br/>server-side API"]:::external

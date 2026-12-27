@@ -17,6 +17,8 @@ import {
 import ApprovalRulesForm from "@/components/ApprovalRulesForm";
 import ComplianceProfileForm from "@/components/ComplianceProfileForm";
 import { AddAccountInline, CashAccountsCard } from "@/components/SettingsMasterData";
+import { AccountingPoliciesCard } from "@/components/settings/AccountingPoliciesCard";
+import { CounterpartiesCard } from "@/components/settings/CounterpartiesCard";
 import SlideCommit from "@/components/reactbits/SlideCommit";
 import { useToast } from "@/components/toast";
 import { notifyDataChanged, useApi } from "@/lib/hooks";
@@ -241,6 +243,8 @@ export default function SettingsPage() {
           </Card>
 
           <CashAccountsCard accounts={company?.cash_accounts ?? []} disabled={mock} />
+          <AccountingPoliciesCard />
+          <CounterpartiesCard accounts={accountsApi.data?.accounts ?? []} />
 
           {/* Chart of accounts — full width bottom (mobile order 4) */}
           <Card className="order-5 min-w-0 p-5 sm:p-6 @min-[860px]:order-6 @min-[860px]:col-span-2">

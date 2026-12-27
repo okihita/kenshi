@@ -29,7 +29,7 @@ const EVAL_METRICS = [
   { label: "Classification accuracy", value: "25/25", detail: "100% golden dataset" },
   { label: "Balanced journal drafts", value: "25/25", detail: "Debit = Kredit invariant" },
   { label: "Required-doc rules", value: "7/7", detail: "Deterministic, zero LLM" },
-  { label: "Backend surface", value: "57 routes", detail: "Go API + PostgreSQL" },
+  { label: "Backend surface", value: "61 routes", detail: "Go API + PostgreSQL" },
 ];
 
 export default function SystemDesignPage() {

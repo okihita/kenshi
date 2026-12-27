@@ -245,8 +245,12 @@ func (a *App) RunAgent(ctx context.Context) (RunResult, error) {
 	}
 
 	var plans []journalPlan
+	knownCounterparties, _ := a.ListCounterparties(ctx)
 
-	classifyWithLLM := func(direction, text string) agent.Suggestion {
+	classifyWithLLM := func(direction, counterparty, text string) agent.Suggestion {
+		if cp, ok := lookupCounterpartyInList(knownCounterparties, counterparty); ok && cp.DefaultDirection == direction {
+			return suggestionFromCounterparty(cp)
+		}
 		sugg := agent.Classify(direction, text)
 		if a.llm != nil && sugg.Confidence < 0.80 {
 			if s2, err := a.llm.Classify(ctx, direction, text, ledger.Accounts()); err == nil && s2.Confidence > sugg.Confidence {
@@ -258,7 +262,7 @@ func (a *App) RunAgent(ctx context.Context) (RunResult, error) {
 
 	for bi, it := range bankItems {
 		text := strings.TrimSpace(it.Description + " " + it.Counterparty)
-		sugg := classifyWithLLM(it.Direction, text)
+		sugg := classifyWithLLM(it.Direction, it.Counterparty, text)
 		in := agent.BankDraftInput{Item: parsedItem(it), Suggestion: sugg}
 		matchStatus := "bank"
 		var extra *SourceItem
@@ -289,7 +293,7 @@ func (a *App) RunAgent(ctx context.Context) (RunResult, error) {
 		if it.Direction == "in" {
 			sugg = agent.ClassifySalesInvoice()
 		} else {
-			sugg = classifyWithLLM(it.Direction, text)
+			sugg = classifyWithLLM(it.Direction, it.Counterparty, text)
 		}
 		draft, err := agent.BuildStandaloneDraft(agent.DocDraftInput{Item: parsedItem(it), Suggestion: sugg})
 		if err != nil {

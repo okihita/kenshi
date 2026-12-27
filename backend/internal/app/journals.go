@@ -442,6 +442,7 @@ func (a *App) ApproveJournal(ctx context.Context, id string) (Journal, error) {
 	if err := insertLedgerLines(ctx, tx, id, j.Lines, now); err != nil {
 		return Journal{}, err
 	}
+	learnCounterpartyFromJournal(ctx, tx, j, now)
 	amount := ledger.JournalAmount(j.Lines)
 	if err := audit(ctx, tx, now, "user", "journal.approved", "journal", id,
 		fmt.Sprintf("Jurnal %s disetujui dan diposting: %s (%s)", id, j.Description, FormatIDR(amount)),
