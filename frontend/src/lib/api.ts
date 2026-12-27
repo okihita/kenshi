@@ -304,6 +304,55 @@ export interface ReconciliationView {
   items: ReconciliationItem[];
 }
 
+export interface AgingItem {
+  journal_id: string;
+  date: string;
+  description: string;
+  account_code: string;
+  side: "ar" | "ap";
+  amount: number;
+  days_old: number;
+  bucket: "0-30" | "31-60" | "61-90" | ">90";
+}
+
+export interface AgingBucketSummary {
+  bucket: string;
+  label: string;
+  ar_total: number;
+  ar_count: number;
+  ap_total: number;
+  ap_count: number;
+}
+
+export interface AgingReport {
+  as_of_date: string;
+  ar_total: number;
+  ap_total: number;
+  buckets: AgingBucketSummary[];
+  ar_items: AgingItem[];
+  ap_items: AgingItem[];
+}
+
+export interface ExpenseBreakdownRow {
+  account_code: string;
+  account_name: string;
+  latest: number;
+  previous: number;
+  delta: number;
+  change_pct: number;
+  share_pct: number;
+}
+
+export interface ExpenseBreakdownReport {
+  latest_month: string;
+  latest_label: string;
+  previous_month?: string;
+  previous_label?: string;
+  total_latest: number;
+  total_previous: number;
+  rows: ExpenseBreakdownRow[];
+}
+
 export interface Overview {
   company: Company;
   metrics: Metrics;

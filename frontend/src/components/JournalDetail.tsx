@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { Icon } from "./icons";
 import { PdfThumbnail } from "./PdfThumbnail";
 import {
@@ -386,11 +387,59 @@ export function JournalDrawer({
 }) {
   const { data, error, loading, reload } = useApi<Journal>(journalId ? `/api/journals/${encodeURIComponent(journalId)}` : null);
   const accountsApi = useApi<{ accounts: Account[] }>(journalId ? "/api/accounts" : null);
+  const toast = useToast();
   const accountsMap = useMemo(() => {
     const m: Record<string, string> = {};
     for (const a of accountsApi.data?.accounts ?? []) m[a.code] = a.name;
     return m;
   }, [accountsApi.data]);
+
+  const settlementHref = useMemo(() => {
+    if (!data || data.status !== "posted") return null;
+    const arLine = data.lines.find((l) => l.account_code === "1-1200" && l.debit > l.credit);
+    if (arLine) {
+      const qs = new URLSearchParams({
+        mode: "manual",
+        intent: "in",
+        amount: String(arLine.debit - arLine.credit),
+        category: "1-1200",
+        desc: `Pelunasan ${data.id} ${data.description}`.slice(0, 140),
+      });
+      return `/box?${qs.toString()}`;
+    }
+    const apLine = data.lines.find((l) => l.account_code === "2-1000" && l.credit > l.debit);
+    if (apLine) {
+      const qs = new URLSearchParams({
+        mode: "manual",
+        intent: "out",
+        amount: String(apLine.credit - apLine.debit),
+        category: "2-1000",
+        desc: `Pelunasan ${data.id} ${data.description}`.slice(0, 140),
+      });
+      return `/box?${qs.toString()}`;
+    }
+    return null;
+  }, [data]);
+
+  const copySummary = async () => {
+    if (!data) return;
+    const lines = data.lines.map((l) => {
+      const name = accountsMap[l.account_code] ?? "";
+      const side = l.debit > 0 ? `Dr ${formatIDR(l.debit)}` : `Cr ${formatIDR(l.credit)}`;
+      return `- ${l.account_code} ${name}: ${side}`;
+    });
+    const text = [
+      `${data.id} (${data.date}) - ${data.description}`,
+      ...lines,
+      `Total: ${formatIDR(data.amount)}`,
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.push({ tone: "success", title: "Ringkasan jurnal disalin" });
+    } catch {
+      toast.push({ tone: "error", title: "Gagal menyalin ringkasan" });
+    }
+  };
 
   return (
     <Drawer
@@ -399,13 +448,32 @@ export function JournalDrawer({
       subtitle={`Jurnal ${journalId ?? ""}`}
       title={data?.description ?? (loading ? "Memuat jurnal…" : journalId)}
       footer={
-        <button
-          type="button"
-          onClick={onClose}
-          className="h-9 cursor-pointer rounded-lg border border-line-strong bg-card px-3.5 text-[13px] font-medium text-ink shadow-[0_1px_2px_rgba(13,33,55,0.06)] transition-colors hover:bg-paper active:translate-y-px"
-        >
-          Tutup
-        </button>
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {data ? (
+              <Button type="button" variant="secondary" size="sm" onClick={() => void copySummary()}>
+                Salin ringkasan
+              </Button>
+            ) : null}
+            {settlementHref ? (
+              <Link
+                href={settlementHref}
+                onClick={onClose}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-forest/25 bg-lime-soft px-3 text-[12px] font-medium text-forest transition-colors hover:bg-lime"
+              >
+                Catat pelunasan
+                <Icon name="arrow-right" className="h-3.5 w-3.5" />
+              </Link>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-9 cursor-pointer rounded-lg border border-line-strong bg-card px-3.5 text-[13px] font-medium text-ink shadow-[0_1px_2px_rgba(13,33,55,0.06)] transition-colors hover:bg-paper active:translate-y-px"
+          >
+            Tutup
+          </button>
+        </div>
       }
     >
       {error ? (

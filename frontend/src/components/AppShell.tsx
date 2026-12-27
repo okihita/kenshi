@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "./icons";
 import { cx } from "./ui";
 import CommandPalette from "./CommandPalette";
+import { ShortcutModal } from "./ShortcutModal";
 import { AssistantProvider, useAssistant } from "./AssistantProvider";
 import AssistantPanel from "./AssistantPanel";
 import { useApi } from "@/lib/hooks";
@@ -53,6 +54,7 @@ function Shell({ children }: { children: ReactNode }) {
   const complianceBlockers = compliance && compliance.period.status !== "closed" ? compliance.status.blockers : 0;
   const company = overview?.company;
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarRestored, setSidebarRestored] = useState(false);
@@ -102,6 +104,19 @@ function Shell({ children }: { children: ReactNode }) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen(true);
+        return;
+      }
+      if (e.key === "?" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        const isEditable =
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          Boolean((e.target as HTMLElement | null)?.isContentEditable);
+        if (!isEditable) {
+          e.preventDefault();
+          setShortcutsOpen(true);
+        }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -625,6 +640,7 @@ function Shell({ children }: { children: ReactNode }) {
       <AssistantPanel />
 
       {paletteOpen ? <CommandPalette onClose={() => setPaletteOpen(false)} /> : null}
+      <ShortcutModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>
   );
 }

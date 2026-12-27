@@ -142,6 +142,23 @@ export function ManualEntryPanel({ company }: { company?: Company }) {
   useEffect(() => {
     const id = window.setTimeout(() => {
       setDate((cur) => cur || todayISO());
+      const sp = new URLSearchParams(window.location.search);
+      const qIntent = sp.get("intent");
+      if (qIntent === "in" || qIntent === "out" || qIntent === "transfer") {
+        setIntent(qIntent);
+      }
+      const qAmount = sp.get("amount");
+      if (qAmount && /^\d{1,15}$/.test(qAmount) && Number.isSafeInteger(Number(qAmount)) && Number(qAmount) > 0) {
+        setAmountInput(qAmount);
+      }
+      const qCat = sp.get("category");
+      if (qCat) {
+        setCategoryCode(qCat);
+      }
+      const qDesc = sp.get("desc");
+      if (qDesc) {
+        setDescription(qDesc.slice(0, 200));
+      }
     }, 0);
     return () => window.clearTimeout(id);
   }, []);
