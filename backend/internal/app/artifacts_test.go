@@ -80,3 +80,22 @@ func TestBackfillSeedArtifactsUpgradesLegacyRows(t *testing.T) {
 		t.Fatalf("unexpected backfill result: filename=%s url=%s mime=%s", filename, url, mime)
 	}
 }
+
+func TestLocalArtifactStoreRoundTrip(t *testing.T) {
+	s := localArtifactStore{baseDir: t.TempDir()}
+	ctx := context.Background()
+	want := []byte("%PDF-1.4 sample")
+	if err := s.Put(ctx, "artifacts/DOC-1.pdf", "application/pdf", want); err != nil {
+		t.Fatalf("Put failed: %v", err)
+	}
+	got, err := s.Get(ctx, "artifacts/DOC-1.pdf")
+	if err != nil {
+		t.Fatalf("Get failed: %v", err)
+	}
+	if string(got) != string(want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if _, err := s.Get(ctx, "artifacts/MISSING.pdf"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound, got %v", err)
+	}
+}
