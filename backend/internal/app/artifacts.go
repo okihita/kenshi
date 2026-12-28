@@ -258,19 +258,12 @@ func (a *App) SaveArtifact(ctx context.Context, docID, filename, rawMime string,
 	sum := sha256.Sum256(data)
 	shaHex := hex.EncodeToString(sum[:])
 	obj := objectNameFor(docID, mime)
-	if b := gcsBucket(); b != "" {
-		if err := putGCSObject(ctx, b, obj, mime, data); err != nil {
-			return Document{}, fmt.Errorf("simpan artefak GCS: %w", err)
-		}
-	} else {
-		dir := filepath.Join(artifactDir(), "artifacts")
-		if err := os.MkdirAll(dir, 0o750); err != nil {
-			return Document{}, fmt.Errorf("buat direktori artefak: %w", err)
-		}
-		ext := allowedArtifactMimes[mime]
-		if err := os.WriteFile(filepath.Join(dir, docID+ext), data, 0o640); err != nil {
-			return Document{}, fmt.Errorf("tulis artefak: %w", err)
-		}
+	store := a.artifacts
+	if store == nil {
+		store = defaultArtifactStore()
+	}
+	if err := store.Put(ctx, obj, mime, data); err != nil {
+		return Document{}, err
 	}
 
 	artURL := "/api/documents/" + docID + "/artifact"
@@ -317,18 +310,11 @@ func (a *App) LoadArtifact(ctx context.Context, docID string) (ArtifactPayload, 
 		return ArtifactPayload{Filename: filename, Mime: mime, SHA256: sha, RedirectURL: artURL}, nil
 	}
 	obj := objectNameFor(docID, mime)
-	if b := gcsBucket(); b != "" {
-		data, err := getGCSObject(ctx, b, obj)
-		if err != nil {
-			return ArtifactPayload{}, err
-		}
-		return ArtifactPayload{Filename: filename, Mime: mime, SHA256: sha, Data: data}, nil
+	store := a.artifacts
+	if store == nil {
+		store = defaultArtifactStore()
 	}
-	ext := allowedArtifactMimes[mime]
-	data, err := os.ReadFile(filepath.Join(artifactDir(), "artifacts", docID+ext))
-	if errors.Is(err, os.ErrNotExist) {
-		return ArtifactPayload{}, fmt.Errorf("%w: file asli %s tidak ditemukan", ErrNotFound, docID)
-	}
+	data, err := store.Get(ctx, obj)
 	if err != nil {
 		return ArtifactPayload{}, err
 	}
