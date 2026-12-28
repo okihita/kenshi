@@ -1,0 +1,68 @@
+[
+  {
+    "id": "holdout-01-mixed-rp",
+    "split": "holdout",
+    "raw_text": "TAGIHAN LISTRIK PLN\nTanggal: 2026-12-18\nNo: PLN-99102\nTotal Tagihan: Rp 1.250.000,00\nKeterangan: Pembayaran listrik ruko Desember 2026",
+    "expected": {
+      "direction": "out",
+      "amount": 1250000,
+      "account_code": "6-2000",
+      "category": "Listrik / utilitas"
+    }
+  },
+  {
+    "id": "holdout-02-coffee-beans",
+    "split": "holdout",
+    "raw_text": "INVOICE PEMBELIAN\nVendor: CV Roastery Nusantara\nTanggal: 2026-12-19\nItem: Biji Kopi Arabica 20kg\nTotal: Rp 3.400.000",
+    "expected": {
+      "direction": "out",
+      "amount": 3400000,
+      "account_code": "5-1000",
+      "category": "Bahan baku / HPP"
+    }
+  },
+  {
+    "id": "holdout-03-sales-qris",
+    "split": "holdout",
+    "raw_text": "REKAP PENJUALAN HARIAN\nSumber: Settlement QRIS BCA\nTanggal: 2026-12-20\nUang Masuk: Rp 4.850.000\nKeterangan: Penjualan kopi & pastry harian",
+    "expected": {
+      "direction": "in",
+      "amount": 4850000,
+      "account_code": "4-1000",
+      "category": "Pendapatan penjualan"
+    }
+  },
+  {
+    "id": "holdout-04-rent",
+    "split": "holdout",
+    "raw_text": "KWITANSI SEWA\nPenerima: PT Properti Sejahtera\nTanggal: 2026-12-01\nTotal Dibayar: Rp 8.000.000\nKeterangan: Sewa kedai kopi bulan Desember 2026",
+    "expected": {
+      "direction": "out",
+      "amount": 8000000,
+      "account_code": "6-1000",
+      "category": "Sewa"
+    }
+  },
+  {
+    "id": "holdout-05-payroll",
+    "split": "holdout",
+    "raw_text": "SLIP GAJI BARISTA\nTanggal: 2026-12-25\nJumlah: Rp 6.500.000\nKeterangan: Pembayaran gaji karyawan barista Desember",
+    "expected": {
+      "direction": "out",
+      "amount": 6500000,
+      "account_code": "6-3000",
+      "category": "Gaji & upah"
+    }
+  },
+  {
+    "id": "holdout-06-internet",
+    "split": "holdout",
+    "raw_text": "TAGIHAN INTERNET\nVendor: Biznet Networks\nTanggal: 2026-12-15\nTotal: Rp 550.000\nKeterangan: Langganan internet WiFi kedai",
+    "expected": {
+      "direction": "out",
+      "amount": 550000,
+      "account_code": "6-2000",
+      "category": "Listrik / air / internet"
+    }
+  }
+]

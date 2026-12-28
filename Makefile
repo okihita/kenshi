@@ -122,6 +122,9 @@ vet:
 eval:
 	cd backend && $(GO) run ./cmd/eval
 
+eval-e2e:
+	node eval/run_eval.mjs
+
 check: test-db-up
 	cd backend && $(GO) vet ./... && $(GO) test ./... && $(GO) run ./cmd/eval
 	cd frontend && npm test && npm run lint && npm run build
