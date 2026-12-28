@@ -257,6 +257,13 @@ func (a *App) SaveArtifact(ctx context.Context, docID, filename, rawMime string,
 
 	sum := sha256.Sum256(data)
 	shaHex := hex.EncodeToString(sum[:])
+	var dupID, dupName string
+	if err := a.db.QueryRowContext(ctx,
+		`SELECT id, filename FROM documents WHERE artifact_sha256 = $1 AND id <> $2 ORDER BY uploaded_at ASC LIMIT 1`,
+		shaHex, docID,
+	).Scan(&dupID, &dupName); err == nil {
+		return Document{}, fmt.Errorf("%w: file dokumen identik sudah pernah diunggah (%s · %s)", ErrConflict, dupID, dupName)
+	}
 	obj := objectNameFor(docID, mime)
 	store := a.artifacts
 	if store == nil {
