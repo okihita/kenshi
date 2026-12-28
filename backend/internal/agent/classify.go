@@ -31,7 +31,7 @@ var outRules = []rule{
 	{ledger.AccountRent, []string{"sewa", "rent", "ruko"}, 0.96},
 	{ledger.AccountUtilities, []string{"listrik", "pln", "token", "internet", "indihome", "wifi", "telkom", "pulsa", "kuota"}, 0.95},
 	{ledger.AccountMarketing, []string{"iklan", "ads", "promosi", "marketing", "brosur", "sponsor", "endorse"}, 0.92},
-	{ledger.AccountTransport, []string{"ojek", "ojol", "grab", "gojek", "bensin", "pertamax", "pertalite", "kurir", "pengiriman", "parkir", "tol", "transport", "ekspedisi", "grabexpress"}, 0.90},
+	{ledger.AccountTransport, []string{"ojek", "ojol", "grab", "gojek", "bensin", "pertamax", "pertalite", "kurir", "pengiriman", "ongkos kirim", "ongkir", "biaya kirim", "parkir", "tol", "transport", "ekspedisi", "grabexpress"}, 0.90},
 	{ledger.AccountMaintenance, []string{"servis", "service", "perbaikan", "maintenance", "reparasi", "tukang", "peralatan", "mesin"}, 0.88},
 	{ledger.AccountSoftware, []string{"saas", "software", "hosting", "cloud", "aws", "gcp", "vercel", "cloudflare", "domain", "notion", "slack", "zoom", "adobe", "google workspace", "microsoft 365", "langganan software", "langganan cloud", "subscription"}, 0.90},
 	{ledger.AccountProfessional, []string{"notaris", "akuntan", "konsultan", "advokat", "pengacara", "jasa hukum", "jasa legal", "jasa audit"}, 0.89},
