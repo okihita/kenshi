@@ -1,0 +1,33 @@
+# Industry-standard, low-noise Go linter configuration for Kenshi.
+# Run with: golangci-lint run ./...
+run:
+  timeout: 3m
+  tests: true
+
+linters:
+  enable:
+    - bodyclose      # Ensure HTTP response bodies are closed
+    - errcheck       # Catch unchecked error returns
+    - errorlint      # Enforce errors.Is / errors.As / %w wrapping
+    - gofmt          # Standard Go formatting
+    - govet          # Standard Go static checks
+    - ineffassign    # Detect ineffectual assignments
+    - nilerr         # Catch returning nil when err != nil
+    - staticcheck    # Deep Go correctness & simplification checks
+    - unused         # Detect unused constants, variables, functions, types
+    - misspell       # Catch common English typos in comments/strings
+
+linters-settings:
+  errcheck:
+    check-type-assertions: false
+    check-blank: false
+  govet:
+    enable:
+      - printf
+      - nilness
+      - unusedresult
+
+issues:
+  exclude-use-default: true
+  max-issues-per-linter: 0
+  max-same-issues: 0
