@@ -42,6 +42,7 @@ var (
 type App struct {
 	db         *sql.DB
 	llm        *agent.LLM
+	artifacts  ArtifactStore
 	now        func() time.Time
 	undoWindow time.Duration
 	mu         sync.Mutex
@@ -52,6 +53,15 @@ type Option func(*App)
 
 // WithLLM enables the optional LLM categoriser.
 func WithLLM(l *agent.LLM) Option { return func(a *App) { a.llm = l } }
+
+// WithArtifactStore injects the binary artifact backend (GCS, local disk, or test fake).
+func WithArtifactStore(s ArtifactStore) Option {
+	return func(a *App) {
+		if s != nil {
+			a.artifacts = s
+		}
+	}
+}
 
 // WithClock injects a deterministic clock (tests).
 func WithClock(now func() time.Time) Option {
@@ -81,7 +91,12 @@ func Open(dsn string, opts ...Option) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{db: db, now: time.Now, undoWindow: DefaultUndoWindow}
+	a := &App{
+		db:         db,
+		artifacts:  defaultArtifactStore(),
+		now:        time.Now,
+		undoWindow: DefaultUndoWindow,
+	}
 	for _, opt := range opts {
 		opt(a)
 	}
