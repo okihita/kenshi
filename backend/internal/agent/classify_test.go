@@ -1,6 +1,10 @@
 package agent
 
-import "testing"
+import (
+	"testing"
+
+	"kenshi/internal/ledger"
+)
 
 func TestClassifyOutgoing(t *testing.T) {
 	cases := []struct {
@@ -122,5 +126,17 @@ func TestClassificationEval(t *testing.T) {
 	t.Logf("classification eval accuracy: %.1f%% (%d/%d)", acc*100, correct, len(samples))
 	if acc < 0.90 {
 		t.Fatalf("accuracy %.1f%% below 90%% threshold", acc*100)
+	}
+}
+
+func TestClassifyShippingFees(t *testing.T) {
+	for _, text := range []string{"Ongkos kirim", "ongkir jne", "biaya kirim paket"} {
+		s := Classify("out", text)
+		if s.AccountCode != ledger.AccountTransport {
+			t.Fatalf("Classify(%q) = %s, want %s", text, s.AccountCode, ledger.AccountTransport)
+		}
+		if s.Confidence < 0.85 {
+			t.Fatalf("Classify(%q) confidence = %v, want >= 0.85", text, s.Confidence)
+		}
 	}
 }
