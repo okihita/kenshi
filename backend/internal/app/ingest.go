@@ -112,6 +112,13 @@ func (a *App) IngestDocument(ctx context.Context, filename, content string) (Ing
 	if err := ensureActivePeriodOpenTx(ctx, tx); err != nil {
 		return IngestResult{}, err
 	}
+	var dupID, dupName string
+	if err := tx.QueryRowContext(ctx,
+		`SELECT id, filename FROM documents WHERE content = $1 ORDER BY uploaded_at ASC LIMIT 1`,
+		content,
+	).Scan(&dupID, &dupName); err == nil {
+		return IngestResult{}, fmt.Errorf("%w: dokumen identik sudah pernah diunggah (%s · %s)", ErrConflict, dupID, dupName)
+	}
 	for _, p := range parsed {
 		if err := ensureDateOpenTx(ctx, tx, p.Date); err != nil {
 			return IngestResult{}, err
