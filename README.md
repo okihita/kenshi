@@ -117,6 +117,8 @@ Hosted on Google Cloud + Neon + Firebase Hosting (`asia-southeast1` / `aws-ap-so
 
 ## Repository Layout & Module Relations
 
+Start with [ARCHITECTURE.md](ARCHITECTURE.md) for the 1-page mental model and "Where do I change X?" lookup table.
+
 ```mermaid
 flowchart LR
   subgraph FE["frontend/src"]
@@ -152,6 +154,7 @@ frontend/src/
     box/                   AI Box workbench & manual entry panel
     ledger/                6 focused accounting tabs (P&L, Trial Balance, Ledger, Aging, Tax, Recon)
     review/                DraftCard & HistoryRow extracted from /review
+    settings/              AccountingPoliciesCard & CounterpartiesCard
     compliance/            Disclosure register & SAK EP UI
     system/                MermaidDiagram & filterable CodeMap
   lib/
@@ -161,10 +164,11 @@ backend/
   cmd/                     server, seed, eval (25 golden cases)
   internal/
     httpapi/               api.go (route table), middleware.go, respond.go,
-                           handlers_{company,documents,journals,reports}.go,
+                           handlers_{company,documents,journals,counterparties,reports}.go,
                            compliance.go, analytics.go, power_features.go
-    app/                   app.go, journals.go, ingest.go, artifacts.go, analytics.go,
-                           compliance_{core,statements,tax_mapping,mutate,overview,store,seed,types}.go
+    app/                   app.go, journals.go, ingest.go, artifact_store.go, artifacts.go,
+                           counterparties.go, analytics.go,
+                           compliance_{core,statements,tax_mapping,queries,disclosures,mutate,overview,store,seed,types}.go
     agent/                 Pure deterministic pipeline (parse, classify, match, draft, required_docs)
     ledger/                Chart of accounts & debit == credit double-entry invariants
     reportpdf/             Typst financial statement PDF generator
